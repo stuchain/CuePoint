@@ -1459,10 +1459,16 @@ function registerIpcHandlers(): void {
     updateNotes.dismissWhatsNew();
   });
   handle("updates:getNotes", () => updateNotes.getNotes());
+  // "installer": after an install that did not take, that version's installer for this computer
+  // (a GitHub download under the same releases prefix), else its release page (ELECTRON-F).
   handle("updates:openReleasePage", async (_event, which: unknown) => {
     if (which === "current" && !updater.enabled) return false;
     const address =
-      which === "current" ? (await updateNotes.getNotes()).releaseUrl : updater.getState().releaseUrl;
+      which === "current"
+        ? (await updateNotes.getNotes()).releaseUrl
+        : which === "installer"
+          ? (updater.installerUrl() ?? updater.getState().releaseUrl)
+          : updater.getState().releaseUrl;
     return openReleasePage(address, shell);
   });
   // A link in a release's notes, which are untrusted text: only GitHub and CuePoint's own site.

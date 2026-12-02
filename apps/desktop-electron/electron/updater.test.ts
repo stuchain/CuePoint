@@ -904,6 +904,26 @@ describe("an install that did not take (DIST-06)", () => {
     expect(s.report).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["win-x64", "https://github.com/stuchain/CuePoint/releases/download/v1.5.0/CuePoint-1.5.0-win-x64-setup.exe"],
+    ["mac-arm64", "https://github.com/stuchain/CuePoint/releases/download/v1.5.0/CuePoint-1.5.0-mac-arm64.dmg"],
+    ["mac-x64", "https://github.com/stuchain/CuePoint/releases/download/v1.5.0/CuePoint-1.5.0-mac-x64.dmg"],
+  ] as const)("on %s offers that version's installer and its release page (ELECTRON-F)", (target, installer) => {
+    const s = setup({ target });
+    expect(s.updater.installerUrl()).toBeNull();
+    s.settings.pendingInstall = "1.5.0"; // app is 1.4.0
+    s.updater.reportPendingInstall();
+    expect(s.updater.installerUrl()).toBe(installer);
+    expect(s.updater.getState().releaseUrl).toBe("https://github.com/stuchain/CuePoint/releases/tag/v1.5.0");
+  });
+
+  it("offers no installer on Linux, which updates by hand", () => {
+    const s = setup({ target: "linux-x64" });
+    s.settings.pendingInstall = "1.5.0";
+    s.updater.reportPendingInstall();
+    expect(s.updater.installerUrl()).toBeNull();
+  });
+
   it("is cleared without a report once the app has caught up", () => {
     const s = setup();
     s.settings.pendingInstall = "1.4.0"; // app is 1.4.0

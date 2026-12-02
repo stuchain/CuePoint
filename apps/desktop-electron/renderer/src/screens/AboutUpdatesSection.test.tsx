@@ -91,7 +91,8 @@ describe("the state in words", () => {
     [{ status: "idle" }, "Not checked yet"],
     [{ status: "failed", error: "could-not-check" }, "Could not check for updates. You may be offline."],
     [{ status: "failed", error: "download-failed" }, "The update did not download. CuePoint will try again later."],
-    [{ status: "failed", error: "install-failed" }, "The update did not install. CuePoint will try again later."],
+    [{ status: "failed", error: "install-failed" }, "The update did not install."],
+    [{ status: "failed", error: "install-failed", version: "1.0.5" }, "CuePoint 1.0.5 did not install."],
     [
       { status: "manual", manualReason: "linux", version: "1.0.1" },
       "Updates on Linux are installed by hand.",
@@ -272,6 +273,28 @@ describe("an update to fetch by hand", () => {
     expect(await screen.findByText("CuePoint 1.0.1 is out")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Download" }));
     expect(fake.bridge.openReleasePage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("an update that did not install (ELECTRON-F)", () => {
+  it("says what to do, and Download 1.0.5 opens that version's installer", async () => {
+    setup({ status: "failed", error: "install-failed", version: "1.0.5" });
+    expect(
+      await screen.findByText(
+        "CuePoint will try again later, or download the installer and run it. Your library and settings stay as they are.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Download 1.0.5" }));
+    expect(fake.bridge.openReleasePage).toHaveBeenCalledWith("installer");
+  });
+
+  it.each([
+    { status: "failed", error: "download-failed", version: "1.0.5" },
+    { status: "failed", error: "could-not-check" },
+  ] as Partial<UpdateState>[])("has no Download after %j", async (state) => {
+    setup(state);
+    await screen.findByRole("button", { name: "Check for updates" });
+    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
   });
 });
 

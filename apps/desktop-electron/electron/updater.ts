@@ -151,6 +151,16 @@ export function targetForPlatform(platform: NodeJS.Platform, arch: string): Upda
   return null;
 }
 
+/**
+ * The installer a person downloads by hand for a target (electron-builder's `artifactName`s):
+ * the setup .exe on Windows, the .dmg on a Mac, none on Linux (updated by hand already).
+ */
+export function installerFileName(version: string, target: UpdateTarget | null): string | null {
+  if (target === "win-x64") return `CuePoint-${version}-win-x64-setup.exe`;
+  if (target === "mac-arm64" || target === "mac-x64") return `CuePoint-${version}-${target}.dmg`;
+  return null;
+}
+
 /** An error that is the person's connection or GitHub's limit, not CuePoint's (DEC-153). */
 export function isNetworkError(error: unknown): boolean {
   if (error instanceof MacUpdateError) return error.kind === "network";
@@ -267,6 +277,17 @@ export class Updater {
     return { ...this.state };
   }
 
+  /**
+   * After an install that did not take (ELECTRON-F): the direct link to that version's
+   * installer for this computer, so the person can run it by hand. Null in any other state.
+   */
+  installerUrl(): string | null {
+    const { status, error, version } = this.state;
+    if (status !== "failed" || error !== "install-failed" || !version || !parseVersion(version)) return null;
+    const file = installerFileName(version, this.target);
+    return file ? `${this.downloadBase(`v${version}`)}${file}` : null;
+  }
+
   subscribe(listener: (state: UpdateState) => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -346,7 +367,13 @@ export class Updater {
     const error = new Error(
       `The update to ${pending} did not install; CuePoint is still ${this.deps.appVersion}.${log ? `\n${log}` : ""}`,
     );
-    this.set({ status: "failed", error: "install-failed", version: pending, progress: null });
+    this.set({
+      status: "failed",
+      error: "install-failed",
+      version: pending,
+      progress: null,
+      releaseUrl: `https://github.com/${RELEASES_REPOSITORY}/releases/tag/v${pending}`,
+    });
     this.report("install", error, pending, true);
   }
 

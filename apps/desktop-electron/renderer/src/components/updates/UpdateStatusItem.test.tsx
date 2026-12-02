@@ -57,10 +57,18 @@ describe("the item", () => {
     expect(screen.queryByText(/CuePoint/)).toBeNull();
   });
 
-  it("is not there after a failure", async () => {
-    setup(updateState({ status: "failed", error: "could-not-check" }));
+  it.each(["could-not-check", "download-failed"] as const)("is not there after %s", async (error) => {
+    setup(updateState({ status: "failed", error }));
     await act(async () => {});
     expect(screen.queryByText(/./)).toBeNull();
+  });
+
+  it("says an update did not install, politely, and Download opens its installer (ELECTRON-F)", async () => {
+    setup(updateState({ status: "failed", error: "install-failed", version: "1.0.5" }));
+    const text = await screen.findByText("CuePoint 1.0.5 did not install");
+    expect(text.closest("[aria-live='polite']")).not.toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(fake.bridge.openReleasePage).toHaveBeenCalledWith("installer");
   });
 
   it("is not there without the bridge", () => {

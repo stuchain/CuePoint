@@ -16,6 +16,11 @@
   font-size: var(--control-font-size);
 }
 
+/* An install that did not take: the theme's warning text, as Settings writes it. */
+.cp-update-item__text--warning {
+  color: var(--warning-text);
+}
+
 /* The standard small button at the strip's own height; only its place is its own. */
 .cp-update-item__button {
   flex: none;

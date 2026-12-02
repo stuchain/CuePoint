@@ -7,6 +7,7 @@ import { Notice } from "../components/Notice";
 import { SettingsActions, SettingsHint, SettingsStatus } from "./SettingsParts";
 import { formatDayTimeInSentence } from "../format/dates";
 import { WhatsNew } from "../components/updates/WhatsNew";
+import { downloadWords, installFailed } from "../components/updates/UpdateReadyPanel";
 import { useRestartFlow } from "../components/updates/useRestartFlow";
 import { useUpdateState } from "../components/updates/useUpdateState";
 import { whenWorkEnds } from "../components/updates/restartStore";
@@ -53,13 +54,18 @@ function stateWords(state: UpdateState | null, installed: boolean | null): { mai
               : "CuePoint cannot replace itself from where it is installed. Download the new version.",
       };
     case "failed":
+      if (state.error === "install-failed") {
+        // ELECTRON-F: the Download button beside it runs the installer by hand.
+        return {
+          main: state.version ? `CuePoint ${state.version} did not install.` : "The update did not install.",
+          more: "CuePoint will try again later, or download the installer and run it. Your library and settings stay as they are.",
+        };
+      }
       return {
         main:
           state.error === "download-failed"
             ? "The update did not download. CuePoint will try again later."
-            : state.error === "install-failed"
-              ? "The update did not install. CuePoint will try again later."
-              : "Could not check for updates. You may be offline.",
+            : "Could not check for updates. You may be offline.",
       };
   }
 }
@@ -184,6 +190,11 @@ export function AboutUpdatesSection({ actions }: { actions?: ReactNode } = {}) {
         {status === "manual" && (
           <Button variant="primary" onClick={() => void bridge?.openReleasePage("update")}>
             Download
+          </Button>
+        )}
+        {installFailed(state) && (
+          <Button variant="primary" onClick={() => void bridge?.openReleasePage("installer").catch(() => undefined)}>
+            {downloadWords(state?.version ?? null)}
           </Button>
         )}
         {bridge && (

@@ -533,7 +533,10 @@ contextBridge.exposeInMainWorld("cuepoint", withEngineWords({
     dismissWhatsNew: () => ipcRenderer.invoke("updates:dismissWhatsNew"),
     getNotes: () => ipcRenderer.invoke("updates:getNotes"),
     openReleasePage: (which) =>
-      ipcRenderer.invoke("updates:openReleasePage", which === "current" ? "current" : "update"),
+      ipcRenderer.invoke(
+        "updates:openReleasePage",
+        which === "current" ? "current" : which === "installer" ? "installer" : "update",
+      ),
     // A link in the release notes; main opens it only when it is on GitHub or CuePoint's site.
     openLink: (url) => ipcRenderer.invoke("updates:openLink", url),
     subscribe: (listener) => {

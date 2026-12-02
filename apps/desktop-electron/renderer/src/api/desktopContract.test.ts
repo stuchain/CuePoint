@@ -2688,7 +2688,9 @@ describe("desktop contract", () => {
 
     it("never lets the page choose an address to open", () => {
       const block = preload.slice(preload.indexOf("updates: {"), preload.indexOf("updates: {") + 1800);
-      expect(block).toMatch(/updates:openReleasePage",\s*which === "current" \? "current" : "update"/);
+      expect(block).toMatch(
+        /updates:openReleasePage",\s*which === "current" \? "current" : which === "installer" \? "installer" : "update"/,
+      );
       expect(block).not.toMatch(/openExternal|shell\./);
     });
 

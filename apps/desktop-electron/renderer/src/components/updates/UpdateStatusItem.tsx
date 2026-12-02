@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { UpdateState } from "../../api/cuepointBridge.types";
 import { Button } from "../Button";
-import { UpdateReadyPanel, updateTitle } from "./UpdateReadyPanel";
+import { UpdateReadyPanel, installFailed, updateTitle } from "./UpdateReadyPanel";
 import { whenWorkEnds } from "./restartStore";
 import { useRestartFlow } from "./useRestartFlow";
 import { useUpdateState } from "./useUpdateState";
@@ -42,16 +42,40 @@ function ManualItem({ state }: { state: UpdateState }) {
 }
 
 /**
+ * An update that did not install (ELECTRON-F): one line, and a Download that opens its installer.
+ * Settings says the rest; the strip only makes sure the failure is seen.
+ */
+function InstallFailedItem({ state }: { state: UpdateState }) {
+  const named = state.version?.trim();
+  return (
+    <>
+      <span className="cp-update-item__text cp-update-item__text--warning">
+        {named ? `CuePoint ${named} did not install` : "The update did not install"}
+      </span>
+      <Button
+        variant="secondary"
+        className="cp-update-item__button"
+        onClick={() => void window.cuepoint?.updates?.openReleasePage("installer").catch(() => undefined)}
+      >
+        Download
+      </Button>
+    </>
+  );
+}
+
+/**
  * The quiet update item in the status strip (DIST-07, DEC-171). Nothing shows while idle,
- * checking, up to date or after a failure; a download is a line of status text; a ready update
- * (or one to fetch by hand) is a button that opens its notes. Keyed by state, so each arrival
+ * checking, up to date or after a failed check or download; a download is a line of status text; a ready update
+ * (or one to fetch by hand) is a button that opens its notes; an install that did not take says so,
+ * with a Download. Keyed by state, so each arrival
  * plays the strip's feedback motion once, and changes are announced politely.
  */
 export function UpdateStatusItem() {
   const state = useUpdateState();
   if (!state) return null;
   const { status } = state;
-  const shown = status === "downloading" || status === "ready" || status === "manual";
+  const failedInstall = installFailed(state);
+  const shown = status === "downloading" || status === "ready" || status === "manual" || failedInstall;
   const percent = status === "downloading" && state.progress !== null ? `${Math.round(state.progress)}%` : null;
 
   return (
@@ -67,6 +91,8 @@ export function UpdateStatusItem() {
               <span className="cp-update-item__text">{`Downloading CuePoint ${state.version ?? ""}…`}</span>
             ) : status === "ready" ? (
               <ReadyItem state={state} />
+            ) : failedInstall ? (
+              <InstallFailedItem state={state} />
             ) : (
               <ManualItem state={state} />
             )}

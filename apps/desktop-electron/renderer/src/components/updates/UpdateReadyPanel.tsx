@@ -21,6 +21,17 @@ export function updateTitle(version: string | null | undefined, word: "out" | "r
   return named ? `CuePoint ${named} is ${word}` : `A new version of CuePoint is ${word}`;
 }
 
+/** An update that downloaded but did not install (ELECTRON-F): its installer can be run by hand. */
+export function installFailed(state: UpdateState | null | undefined): boolean {
+  return state?.status === "failed" && state.error === "install-failed";
+}
+
+/** "Download 1.0.5", the button that opens the installer of the version that did not install. */
+export function downloadWords(version: string | null | undefined): string {
+  const named = version?.trim();
+  return named ? `Download ${named}` : "Download";
+}
+
 /**
  * The panel the status strip's update item opens (DIST-07, DEC-171): the release notes, and
  * Restart now or Later (Download or Later when the person has to fetch it).
