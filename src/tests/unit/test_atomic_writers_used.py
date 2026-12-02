@@ -111,6 +111,13 @@ TYPESCRIPT_ALLOWED: Dict[str, List[Tuple[str, str]]] = {
         ("await fs.appendFile(", "logging"),
         ("if (keep > 1) await fs.rename(", "log rotation (logging)"),
     ],
+    "apps/desktop-electron/electron/windowsInstall.ts": [
+        (
+            "fs.writeFileSync(file, stamp(line));",
+            "starts the update install log afresh (logging)",
+        ),
+        ("fs.appendFileSync(file, stamp(line));", "the update install log (logging)"),
+    ],
     "apps/desktop-electron/electron/beatportSignInLog.ts": [
         ("appendFile", "logging"),
         ("rename", "log rotation (logging)"),
