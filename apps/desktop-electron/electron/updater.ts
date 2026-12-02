@@ -81,6 +81,26 @@ export interface WindowsUpdater {
   downloadUpdate: () => Promise<unknown>;
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void;
   on: (event: string, listener: (arg: never) => void) => unknown;
+  /** Where it writes what it does; set only while an install is being started (ELECTRON-F). */
+  logger?: unknown;
+  /** How it starts the installer (`BaseUpdater.spawnLog`); wrapped so the installer is watched. */
+  spawnLog?: (command: string, args: string[]) => Promise<boolean>;
+}
+
+/** The Windows install's trace (ELECTRON-F): `windowsInstall.ts`, given by main. */
+export interface WindowsInstallTrace {
+  /** `updates/install.log`, which `readInstallLog` attaches to a failed install's report. */
+  start: (line: string) => void;
+  write: (line: string) => void;
+  /** Stops CuePoint processes still running from the install folder, noting each in the log. */
+  stopLeftovers: (log: (line: string) => void) => void;
+  /** Starts the installer through a watcher that writes its exit code; `fallback` starts it directly. */
+  spawnWatched: (
+    command: string,
+    args: string[],
+    log: (line: string) => void,
+    fallback: (command: string, args: string[]) => Promise<boolean>,
+  ) => Promise<boolean>;
 }
 
 export interface UpdaterDeps {
@@ -106,8 +126,10 @@ export interface UpdaterDeps {
   locateMacBundle: () => BundleLocation;
   /** `fs.existsSync`; whether a downloaded app is still on disk. */
   pathExists: (target: string) => boolean;
-  /** The tail of the Mac install script's log, scrubbed, or null. Attached to a failed install's report. */
+  /** The tail of `updates/install.log` (the Mac script's, or the Windows trace), scrubbed, or null. Attached to a failed install's report. */
   readInstallLog?: () => string | null;
+  /** Windows only: the install's log, leftover processes and watched installer (ELECTRON-F). */
+  windowsInstall?: WindowsInstallTrace;
   prepareMac: (options: Pick<PrepareMacUpdateOptions, "version" | "target" | "downloadBase" | "onProgress" | "allowLocalHttp">) => Promise<PreparedMacUpdate>;
   /** Starts the detached install script. */
   installMac: (options: { pid: number; oldApp: string; newApp: string; relaunch: boolean }) => void;
@@ -204,6 +226,10 @@ export class Updater {
   private installStarted = false;
   /** Set when the quit goes ahead (`will-quit`): an install not started by then waits for the next quit. */
   private installsClosed = false;
+  /** While the Windows installer is being started: `electron-updater`'s log lines and errors go to the trace. */
+  private windowsInstalling = false;
+  /** An error `electron-updater` raised while it was being asked to install. */
+  private windowsInstallError: Error | null = null;
   /** The version `electron-updater` last announced with `update-available`. */
   private announced: string | null = null;
   /** The state last sent, so a change that alters nothing sends nothing. */
@@ -369,6 +395,10 @@ export class Updater {
    * - Windows: `quitAndInstall` in silent mode, running the app afterwards only
    *   after Restart now. `autoInstallOnAppQuit` is off, because its own quit
    *   handler would start the installer without waiting for the cleanup.
+   *   First it starts `updates/install.log`, stops any CuePoint process still
+   *   running from the install folder, and the installer is started by a watcher
+   *   that writes its exit code there, so an install that did not take is
+   *   reported with what happened (ELECTRON-F).
    * - Linux: never; nothing downloaded.
    *
    * After `closeInstalls` (the 5 s limit let the quit through) nothing starts.
@@ -382,15 +412,36 @@ export class Updater {
     const ready = this.ready;
     if (this.target === "win-x64") {
       this.installStarted = true;
+      const trace = this.deps.windowsInstall;
+      const note = (line: string) => trace?.write(line);
+      trace?.start(`CuePoint ${this.deps.appVersion} installing ${ready.version}${this.relaunch ? ", then opening it" : ""}`);
+      try {
+        trace?.stopLeftovers(note);
+      } catch (error) {
+        note(`could not look for leftover processes: ${error instanceof Error ? error.message : String(error)}`);
+      }
       this.notePending(ready.version);
+      this.windowsInstalling = true;
+      this.windowsInstallError = null;
       try {
         this.windows().quitAndInstall(true, this.relaunch);
-        return true;
       } catch (error) {
+        this.windowsInstalling = false;
+        note(`the install could not start: ${error instanceof Error ? error.message : String(error)}`);
         this.notePending(null);
         this.report("install", error, ready.version);
         return false;
       }
+      // `electron-updater` answers a refusal (no downloaded file, an install already asked for)
+      // with an `error` event and no installer, not a throw: then nothing started.
+      if (this.windowsInstallError !== null) {
+        const error = this.windowsInstallError;
+        this.windowsInstalling = false;
+        this.notePending(null);
+        this.report("install", error, ready.version);
+        return false;
+      }
+      return true;
     }
     const mac = this.target === "mac-arm64" || this.target === "mac-x64";
     if (!mac || !ready.newApp) return false;
@@ -638,7 +689,25 @@ export class Updater {
       this.announced = info?.version ?? null;
     }) as (arg: never) => void);
     // A failure is the rejected promise's; without a listener an `error` event would throw.
-    updater.on("error", (() => undefined) as (arg: never) => void);
+    // While the installer is being started there is no promise: the error is the only word of it.
+    updater.on("error", ((error: unknown) => {
+      if (!this.windowsInstalling) return;
+      const err = error instanceof Error ? error : new Error(String(error));
+      this.windowsInstallError ??= err;
+      this.deps.windowsInstall?.write(`error: ${err.message}`);
+    }) as (arg: never) => void);
+    const trace = this.deps.windowsInstall;
+    if (trace) {
+      // Its own account of the install (which file, which arguments, elevation), into the trace.
+      const line = (level: string) => (message: unknown) => {
+        if (this.windowsInstalling) trace.write(`${level}${String(message)}`);
+      };
+      updater.logger = { info: line(""), warn: line("warn: "), error: line("error: "), debug: () => undefined };
+      const original = updater.spawnLog?.bind(updater);
+      if (original) {
+        updater.spawnLog = (command, args) => trace.spawnWatched(command, args, (line) => trace.write(line), original);
+      }
+    }
     this.windowsReady = updater;
     return updater;
   }

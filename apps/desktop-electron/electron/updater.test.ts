@@ -794,6 +794,100 @@ describe("Rosetta", () => {
   });
 });
 
+describe("the Windows install leaves a trace (ELECTRON-F)", () => {
+  function trace() {
+    const lines: string[] = [];
+    const t = {
+      lines,
+      start: vi.fn((line: string) => {
+        lines.length = 0;
+        lines.push(line);
+      }),
+      write: vi.fn((line: string) => {
+        lines.push(line);
+      }),
+      stopLeftovers: vi.fn((log: (line: string) => void) => log("still running: cuepoint-engine.exe (pid 9), stopped")),
+      spawnWatched: vi.fn(async () => true),
+    };
+    return t;
+  }
+
+  it("is not taken as started when electron-updater refuses with an error event instead of a throw", async () => {
+    const t = trace();
+    const s = setup({ windowsInstall: t });
+    await settle(s.updater);
+    s.win.quitAndInstall.mockImplementation(() => {
+      s.win.emit("error", new Error("No valid update available, can't quit and install"));
+    });
+    expect(s.updater.installAtQuit(7)).toBe(false);
+    expect(s.settings.pendingInstall).toBeNull();
+    expect(s.report).toHaveBeenCalledTimes(1);
+    const [key, error] = s.report.mock.calls[0]! as [string, Error];
+    expect(key).toBe("updater.install.1.5.0");
+    expect(error.message).toContain("No valid update available");
+    expect(t.lines.join("\n")).toContain("error: No valid update available");
+  });
+
+  it("starts the log and stops leftover processes before the installer, then notes the version", async () => {
+    const t = trace();
+    const s = setup({ windowsInstall: t });
+    await settle(s.updater);
+    s.win.quitAndInstall.mockImplementation(() => {
+      expect(t.stopLeftovers).toHaveBeenCalledTimes(1);
+      expect(s.settings.pendingInstall).toBe("1.5.0");
+    });
+    expect(s.updater.installAtQuit(7)).toBe(true);
+    expect(t.lines[0]).toBe("CuePoint 1.4.0 installing 1.5.0");
+    expect(t.lines).toContain("still running: cuepoint-engine.exe (pid 9), stopped");
+    expect(s.report).not.toHaveBeenCalled();
+  });
+
+  it("says a Restart now install opens the app after", async () => {
+    const t = trace();
+    const s = setup({ windowsInstall: t });
+    await settle(s.updater);
+    s.updater.restart();
+    s.updater.installAtQuit(7);
+    expect(t.lines[0]).toBe("CuePoint 1.4.0 installing 1.5.0, then opening it");
+  });
+
+  it("still installs when looking for leftovers throws", async () => {
+    const t = trace();
+    t.stopLeftovers.mockImplementation(() => {
+      throw new Error("no powershell");
+    });
+    const s = setup({ windowsInstall: t });
+    await settle(s.updater);
+    expect(s.updater.installAtQuit(7)).toBe(true);
+    expect(s.win.quitAndInstall).toHaveBeenCalledWith(true, false);
+    expect(t.lines.join("\n")).toContain("could not look for leftover processes: no powershell");
+  });
+
+  it("writes electron-updater's own lines only while the install starts, and starts its installer through the watcher", async () => {
+    const t = trace();
+    const original = vi.fn(async () => true);
+    const s = setup({ windowsInstall: t });
+    (s.win as unknown as { spawnLog: typeof original }).spawnLog = original;
+    await settle(s.updater);
+    const logger = (s.win as unknown as { logger: { info: (m: string) => void } }).logger;
+    logger.info("Checking for update"); // during a check: not the install's business
+    s.win.quitAndInstall.mockImplementation(() => {
+      logger.info("Install: isSilent: true, isForceRunAfter: false");
+      void (s.win as unknown as { spawnLog: (c: string, a: string[]) => Promise<boolean> }).spawnLog("C:\\setup.exe", ["--updated", "/S"]);
+    });
+    s.updater.installAtQuit(7);
+    expect(t.lines).not.toContain("Checking for update");
+    expect(t.lines).toContain("Install: isSilent: true, isForceRunAfter: false");
+    expect(t.spawnWatched).toHaveBeenCalledTimes(1);
+    const [command, args, , fallback] = t.spawnWatched.mock.calls[0]! as unknown as [string, string[], unknown, (c: string, a: string[]) => Promise<boolean>];
+    expect(command).toBe("C:\\setup.exe");
+    expect(args).toEqual(["--updated", "/S"]);
+    expect(original).not.toHaveBeenCalled();
+    await fallback("C:\\setup.exe", ["--updated"]);
+    expect(original).toHaveBeenCalledWith("C:\\setup.exe", ["--updated"]);
+  });
+});
+
 describe("an install that did not take (DIST-06)", () => {
   it("is reported once at the next launch, with the script's log, and the note is cleared", () => {
     const s = setup({ target: "mac-arm64", readInstallLog: () => "2026-10-08 could not move the new app in" });

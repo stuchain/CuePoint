@@ -82,7 +82,8 @@ import { createRendererWatchdog, type RendererWatchdog } from "./rendererWatchdo
 import { UpdateNotes, openNoteLink, openReleasePage, pruneInstalledUpdates } from "./updateNotes";
 import { compareVersions, isTestVersion } from "./updateRule";
 import { Backups, RESTORE_TIMEOUT_MS, validBackupName } from "./backups";
-import { Updater, type UpdateState, type WindowsUpdater } from "./updater";
+import { Updater, type UpdateState, type WindowsInstallTrace, type WindowsUpdater } from "./updater";
+import { makeInstallLog, spawnInstallerWatched, stopLeftovers } from "./windowsInstall";
 import {
   E2E_DISPLAY_ENV,
   displayChoice,
@@ -665,6 +666,25 @@ const netFetch = ((input: string | URL | Request, init?: RequestInit) =>
 
 const updatesDir = (): string => path.join(app.getPath("userData"), "updates");
 
+/** The Windows install's trace (ELECTRON-F): its log, leftover processes, and the watched installer. */
+function windowsInstallTrace(): WindowsInstallTrace {
+  const log = makeInstallLog(updatesDir());
+  return {
+    start: log.start,
+    write: log.write,
+    stopLeftovers: (note) => {
+      stopLeftovers({
+        installDir: path.dirname(process.execPath),
+        ownExe: process.execPath,
+        ownPid: process.pid,
+        log: note,
+      });
+    },
+    spawnWatched: (command, args, note, fallback) =>
+      spawnInstallerWatched(command, args, { logPath: log.path, log: note, fallback }),
+  };
+}
+
 const updater = new Updater({
   packaged: app.isPackaged,
   e2e: displayChoice(process.env[E2E_DISPLAY_ENV]) !== null,
@@ -690,6 +710,7 @@ const updater = new Updater({
       tokens: [],
     });
   },
+  windowsInstall: process.platform === "win32" ? windowsInstallTrace() : undefined,
   prepareMac: (options) =>
     prepareMacUpdate({
       ...options,

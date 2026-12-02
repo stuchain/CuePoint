@@ -1,0 +1,244 @@
+/**
+ * The Windows half of an update's install that leaves a trace (ELECTRON-F).
+ *
+ * `electron-updater` starts the NSIS installer silently and the app exits; the installer
+ * keeps no log, and nothing waited for it. When an update did not take, the next launch
+ * could only say "did not install". This file gives that report the facts:
+ *
+ * - `makeInstallLog` writes `updates/install.log` (the file the Mac script writes, and
+ *   `readInstallLog` already attaches): what was started, with what, and what came back.
+ * - `stopLeftovers` stops any CuePoint process still running from the install folder
+ *   (an engine or a player that outlived its stop) before the installer starts, since
+ *   those hold the files it has to replace. CuePoint.exe itself is left to the installer,
+ *   which closes the app's own processes.
+ * - `spawnInstallerWatched` starts the installer through PowerShell, which waits for it
+ *   and writes its exit code to the log. When PowerShell cannot start, the installer is
+ *   started as before, so an install never does less than it did.
+ */
+import { spawn, spawnSync, type SpawnOptions } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+export const INSTALL_LOG_NAME = "install.log";
+
+export interface InstallLog {
+  /** Starts a new log for this install; the last one's lines are dropped. */
+  start: (line: string) => void;
+  write: (line: string) => void;
+  path: string;
+}
+
+/** `updates/install.log`. Writing it never throws: a log that cannot be written loses its lines only. */
+export function makeInstallLog(updatesDir: string, now: () => Date = () => new Date()): InstallLog {
+  const file = path.join(updatesDir, INSTALL_LOG_NAME);
+  const stamp = (line: string) => `${now().toISOString()} ${line}\n`;
+  return {
+    path: file,
+    start: (line) => {
+      try {
+        fs.mkdirSync(updatesDir, { recursive: true });
+        fs.writeFileSync(file, stamp(line));
+      } catch {
+        // Lines only.
+      }
+    },
+    write: (line) => {
+      try {
+        fs.appendFileSync(file, stamp(line));
+      } catch {
+        // Lines only.
+      }
+    },
+  };
+}
+
+export interface WindowsProcess {
+  pid: number;
+  path: string;
+}
+
+export type RunCapture = (command: string, args: string[]) => { status: number | null; stdout: string; error?: Error };
+
+const runCapture: RunCapture = (command, args) => {
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    windowsHide: true,
+    timeout: 8_000,
+  });
+  return { status: result.status, stdout: typeof result.stdout === "string" ? result.stdout : "", error: result.error };
+};
+
+/** Every process with its program's path, or null when they could not be listed. */
+export function listWindowsProcesses(run: RunCapture = runCapture): WindowsProcess[] | null {
+  const result = run("powershell.exe", [
+    "-NoProfile",
+    "-NonInteractive",
+    "-Command",
+    "Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath } | Select-Object ProcessId,ExecutablePath | ConvertTo-Json -Compress",
+  ]);
+  if (result.error || result.status !== 0) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout.trim() || "[]");
+  } catch {
+    return null;
+  }
+  const rows = Array.isArray(parsed) ? parsed : [parsed];
+  const found: WindowsProcess[] = [];
+  for (const row of rows) {
+    if (row && typeof row === "object") {
+      const { ProcessId, ExecutablePath } = row as { ProcessId?: unknown; ExecutablePath?: unknown };
+      if (typeof ProcessId === "number" && typeof ExecutablePath === "string") {
+        found.push({ pid: ProcessId, path: ExecutablePath });
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * The processes running a program from `installDir` other than this app's own executable
+ * (its helpers share that name, and the installer closes those itself) and this process.
+ */
+export function leftoversIn(installDir: string, ownExe: string, ownPid: number, processes: WindowsProcess[]): WindowsProcess[] {
+  const folder = installDir.replace(/[\\/]+$/, "").toLowerCase() + "\\";
+  const ownName = path.win32.basename(ownExe).toLowerCase();
+  return processes.filter((proc) => {
+    const where = proc.path.replace(/\//g, "\\").toLowerCase();
+    return proc.pid !== ownPid && where.startsWith(folder) && path.win32.basename(where) !== ownName;
+  });
+}
+
+/**
+ * Stops what still runs from the install folder before the installer replaces its files,
+ * and says so in the log. Best effort: a list or a kill that fails is noted and the
+ * install goes ahead.
+ */
+export function stopLeftovers(
+  options: { installDir: string; ownExe: string; ownPid: number; log: (line: string) => void },
+  { list = listWindowsProcesses, run = runCapture }: { list?: () => WindowsProcess[] | null; run?: RunCapture } = {},
+): WindowsProcess[] {
+  const all = list();
+  if (all === null) {
+    options.log("could not list running processes; the installer closes what it can");
+    return [];
+  }
+  const left = leftoversIn(options.installDir, options.ownExe, options.ownPid, all);
+  if (left.length === 0) {
+    options.log("no CuePoint process left running besides the app");
+    return [];
+  }
+  for (const proc of left) {
+    const result = run("taskkill", ["/T", "/F", "/PID", String(proc.pid)]);
+    const outcome = !result.error && result.status === 0 ? "stopped" : `could not be stopped (${result.error?.message ?? `exit ${result.status}`})`;
+    options.log(`still running: ${path.win32.basename(proc.path)} (pid ${proc.pid}), ${outcome}`);
+  }
+  return left;
+}
+
+/**
+ * One argument as Windows programs read it back: libuv's own quoting (`quote_cmd_arg`), so
+ * the installer gets the very command line `spawn` would have given it.
+ */
+export function quoteWindowsArg(arg: string): string {
+  if (arg === "") return '""';
+  if (!/[ \t"]/.test(arg)) return arg;
+  if (!/["\\]/.test(arg)) return `"${arg}"`;
+  const out: string[] = [];
+  let quoteHit = true;
+  for (let i = arg.length; i > 0; i -= 1) {
+    const c = arg[i - 1]!;
+    out.push(c);
+    if (quoteHit && c === "\\") {
+      out.push("\\");
+    } else if (c === '"') {
+      quoteHit = true;
+      out.push("\\");
+    } else {
+      quoteHit = false;
+    }
+  }
+  return `"${out.reverse().join("")}"`;
+}
+
+/**
+ * The watcher: starts the program, waits for it, writes its exit code. No double quote in it,
+ * so it reaches PowerShell as one argument unchanged; the paths travel in the environment.
+ */
+export const WATCH_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "$log = $env:CUEPOINT_INSTALL_LOG",
+  "function Note($text) { try { Add-Content -LiteralPath $log -Value ((Get-Date).ToUniversalTime().ToString('o') + ' ' + $text) } catch {} }",
+  "try {",
+  "  $p = Start-Process -FilePath $env:CUEPOINT_INSTALL_FILE -ArgumentList $env:CUEPOINT_INSTALL_ARGS -PassThru",
+  "  $null = $p.Handle",
+  "  Note ('installer started, pid ' + $p.Id)",
+  "  $p.WaitForExit()",
+  "  Note ('installer exited with code ' + $p.ExitCode)",
+  "} catch {",
+  "  Note ('installer could not start: ' + $_.Exception.Message)",
+  "  exit 1",
+  "}",
+].join("; ").replace(/\{; /g, "{ ").replace(/; \}/g, " }");
+
+export type SpawnDetached = (command: string, args: string[], options: SpawnOptions) => {
+  pid?: number;
+  on: (event: "error", listener: (error: Error) => void) => unknown;
+  unref: () => void;
+};
+
+/**
+ * `electron-updater`'s `spawnLog`, watched: the same program and arguments, started by a
+ * hidden PowerShell that writes the exit code to the log. Resolves true once the watcher
+ * runs; when it cannot start, `fallback` (the original `spawnLog`) starts the program.
+ */
+export function spawnInstallerWatched(
+  command: string,
+  args: string[],
+  options: {
+    logPath: string;
+    log: (line: string) => void;
+    fallback: (command: string, args: string[]) => Promise<boolean>;
+    env?: NodeJS.ProcessEnv;
+    spawnImpl?: SpawnDetached;
+  },
+): Promise<boolean> {
+  const spawnImpl = options.spawnImpl ?? (spawn as unknown as SpawnDetached);
+  const argList = args.map(quoteWindowsArg).join(" ");
+  options.log(`starting ${path.win32.basename(command)} ${args.map((arg) => (arg.startsWith("--package-file=") ? "--package-file=…" : arg)).join(" ")}`);
+  const fallBack = (why: string): Promise<boolean> => {
+    options.log(`the watcher could not start (${why}); starting the installer directly`);
+    return options.fallback(command, args);
+  };
+  return new Promise<boolean>((resolve, reject) => {
+    let settled = false;
+    const done = (promise: Promise<boolean>) => {
+      if (settled) return;
+      settled = true;
+      promise.then(resolve, reject);
+    };
+    try {
+      const child = spawnImpl(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", WATCH_SCRIPT],
+        {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true,
+          env: {
+            ...(options.env ?? process.env),
+            CUEPOINT_INSTALL_LOG: options.logPath,
+            CUEPOINT_INSTALL_FILE: command,
+            CUEPOINT_INSTALL_ARGS: argList,
+          },
+        },
+      );
+      child.on("error", (error) => done(fallBack(error.message)));
+      child.unref();
+      if (child.pid !== undefined) done(Promise.resolve(true));
+    } catch (error) {
+      done(fallBack(error instanceof Error ? error.message : String(error)));
+    }
+  });
+}
