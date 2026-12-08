@@ -478,6 +478,8 @@ describe("engine errors (fact 3)", () => {
 
     expect(sent).toEqual([]);
     expect(crumbs()).toEqual([]);
+    // ELECTRON-E: an older app opening a library a newer one wrote is not a bug.
+    expect(EXPECTED_ENGINE_CODES).toContain("DB_SCHEMA_TOO_NEW");
     // The ones that are bugs when they come up out of the blue still are reported.
     for (const code of ["DB_UNREADABLE", "DB_MIGRATION_FAILED"]) {
       expect(EXPECTED_ENGINE_CODES).not.toContain(code);

@@ -254,7 +254,10 @@ class WaveformService(IWaveformService):
         decoder = self._decoder()
         if decoder is None:
             return AnalysisOutcome(
-                track_id, OUTCOME_UNAVAILABLE, REASON_DECODER_MISSING
+                track_id,
+                OUTCOME_UNAVAILABLE,
+                REASON_DECODER_MISSING,
+                unavailable_detail="no decoder was found beside the app",
             )
         if cancel is not None and cancel():
             return AnalysisOutcome(track_id, OUTCOME_CANCELLED)
@@ -296,7 +299,10 @@ class WaveformService(IWaveformService):
         if computed.outcome == COMPUTED_UNAVAILABLE:
             # The decoder cannot analyse anything, so no file is blamed.
             return AnalysisOutcome(
-                track_id, OUTCOME_UNAVAILABLE, REASON_DECODER_MISSING
+                track_id,
+                OUTCOME_UNAVAILABLE,
+                REASON_DECODER_MISSING,
+                unavailable_detail=computed.unavailable_detail,
             )
         if computed.outcome == COMPUTED_FAILED:
             reason = computed.reason

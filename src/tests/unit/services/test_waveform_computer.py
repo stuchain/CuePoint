@@ -79,7 +79,7 @@ class TestOutcomes:
 
     def test_a_decoder_that_cannot_analyse(self):
         assert compute(DecoderUnavailable("x")) == Computed(
-            COMPUTED_UNAVAILABLE, REASON_DECODER_MISSING
+            COMPUTED_UNAVAILABLE, REASON_DECODER_MISSING, unavailable_detail="x"
         )
 
     def test_a_failed_file_carries_its_reason(self):

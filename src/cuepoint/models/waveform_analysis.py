@@ -199,6 +199,9 @@ class AnalysisRunResult:
             whole-library run that drained the library prunes.
         decode_errors: Errors the decoder logged for files that still gave a
             waveform.
+        unavailable_detail: When it stopped because the decoder cannot analyse
+            audio, what the decoder said. For the error report only (PYTHON-1E):
+            not in :meth:`to_dict`, so the job result and Activity are unchanged.
     """
 
     trigger: str
@@ -212,6 +215,7 @@ class AnalysisRunResult:
     stopped: Optional[str] = None
     pruned: int = 0
     decode_errors: int = 0
+    unavailable_detail: Optional[str] = None
 
     def __post_init__(self) -> None:
         """Validate the result."""

@@ -88,6 +88,8 @@ class Computed:
         detail: The encoded detail, when ready and asked for.
         decode_errors: How many errors the decoder reported on a file that
             still decoded.
+        unavailable_detail: For ``unavailable``, what the decoder said, for the
+            error report only (PYTHON-1E).
     """
 
     outcome: str
@@ -97,6 +99,7 @@ class Computed:
     loudness: Loudness = NOT_MEASURED
     detail: Optional[bytes] = None
     decode_errors: int = 0
+    unavailable_detail: Optional[str] = None
 
     def __post_init__(self) -> None:
         if self.outcome not in COMPUTED_OUTCOMES:
@@ -159,9 +162,14 @@ class InProcessComputer:
             return Computed(COMPUTED_FILE_GONE)
         except DecodeCancelled:
             return Computed(COMPUTED_CANCELLED)
-        except DecoderUnavailable:
-            # The decoder cannot analyse anything, so no file is blamed.
-            return Computed(COMPUTED_UNAVAILABLE, REASON_DECODER_MISSING)
+        except DecoderUnavailable as unavailable:
+            # The decoder cannot analyse anything, so no file is blamed. What it said goes
+            # with the report (PYTHON-1E): missing, would not start, no log, or wrong build.
+            return Computed(
+                COMPUTED_UNAVAILABLE,
+                REASON_DECODER_MISSING,
+                unavailable_detail=unavailable.detail,
+            )
         except DecodeFailed as failure:
             return Computed(COMPUTED_FAILED, failure.reason)
 

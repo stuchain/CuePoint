@@ -422,6 +422,7 @@ class _Run:
         self._exhausted = False
         self._whole = False
         self._stopped: Optional[str] = None
+        self._unavailable_detail: Optional[str] = None
         self._error: Optional[BaseException] = None
         self._counted = WorkPlan(0, 0, 0)
         self._since_count = 0
@@ -507,6 +508,8 @@ class _Run:
             # other file is tried.
             if self._stopped is None:
                 self._stopped = STOP_UNAVAILABLE
+            if self._unavailable_detail is None:
+                self._unavailable_detail = outcome.unavailable_detail
         elif kind == OUTCOME_CANCELLED:
             if self._stopped is None:
                 self._stopped = STOP_CANCELLED
@@ -590,6 +593,7 @@ class _Run:
             stopped=self._stopped,
             pruned=pruned,
             decode_errors=self._decode_errors,
+            unavailable_detail=self._unavailable_detail,
         )
 
 

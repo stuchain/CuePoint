@@ -150,6 +150,22 @@ DETAIL_RECHECK_SECONDS = 1.0
 
 #: Why a cancel ended the job, beside ``JOB_CANCELLED``.
 ERROR_DECODER_UNAVAILABLE = "WAVEFORM_DECODER_UNAVAILABLE"
+
+
+def decoder_unavailable_cause(detail: Optional[str]) -> RuntimeError:
+    """The failed run's cause for the error report (PYTHON-1E).
+
+    Its message stays the bare code, so reports keep grouping under one issue; what the
+    decoder said (missing, would not start, no log with its exit code, wrong build) rides
+    as ``report_extra``, which the report scrubs like any other text.
+    """
+    cause = RuntimeError(ERROR_DECODER_UNAVAILABLE)
+    cause.report_extra = {  # type: ignore[attr-defined]
+        "decoder_failure": detail or "the decoder gave no reason"
+    }
+    return cause
+
+
 ERROR_ANALYSIS_FAILED = "WAVEFORM_ANALYSIS_FAILED"
 
 
@@ -795,6 +811,7 @@ class AnalysisCoordinator:
                 self.store.finish(job, state=JobState.SUCCEEDED, result=payload)
             elif result.stopped == STOP_UNAVAILABLE:
                 self._decoder_refused = True
+                job.cause = decoder_unavailable_cause(result.unavailable_detail)
                 self.store.finish(
                     job,
                     state=JobState.FAILED,

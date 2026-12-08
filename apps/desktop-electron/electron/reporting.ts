@@ -339,6 +339,8 @@ export const EXPECTED_ENGINE_CODES: readonly string[] = [
   "BACKUP_NEEDS_SPACE",
   "DB_UPGRADING",
   "LIBRARY_BUSY",
+  // A library a newer CuePoint wrote (ELECTRON-E): the screen says so; not a bug.
+  "DB_SCHEMA_TOO_NEW",
 ];
 
 /**

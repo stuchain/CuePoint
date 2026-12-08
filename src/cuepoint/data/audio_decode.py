@@ -1347,7 +1347,8 @@ def _outcome(
     if log_text is None:
         said = err.decode("utf-8", errors="replace").strip()
         raise DecoderUnavailable(
-            "the decoder wrote no log" + (f": {said[:200]!r}" if said else "")
+            f"the decoder wrote no log (exit {returncode})"
+            + (f": {said[:200]!r}" if said else "")
         )
     log = read_decoder_log(log_text)
     if log.filter_failed or (log.outputs and not log.negotiated):

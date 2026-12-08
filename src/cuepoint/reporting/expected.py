@@ -82,6 +82,8 @@ EXPECTED_ROUTE_ERROR_CODES: frozenset[str] = frozenset(
         "DB_NEEDS_SPACE",
         "BACKUP_NEEDS_SPACE",
         "DB_UPGRADING",
+        # A library a newer CuePoint wrote (ELECTRON-E): the screen says so.
+        "DB_SCHEMA_TOO_NEW",
     }
 )
 

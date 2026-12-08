@@ -649,6 +649,27 @@ class TestFailures:
         assert analysis.request([lib.id("a")]) is None
         assert len(lib.decoder.opened) == 1
 
+    def test_the_decoders_reason_rides_with_the_report_pythone1e(self, lib, engine):
+        """PYTHON-1E: the report carried only the code; the decoder's reason was dropped."""
+        store, analysis = engine
+        lib.add("a")
+        lib.decoder.default = DecoderUnavailable(
+            "could not run 'C:\\Program Files\\CuePoint\\mpv.exe': [WinError 5] Access is denied"
+        )
+        seen = []
+        store.add_listeners(
+            ended=lambda job: seen.append(
+                (str(job.cause), getattr(job.cause, "report_extra", None))
+            )
+        )
+
+        analysis.start("file_check")
+        settle(store)
+
+        message, extra = seen[-1]
+        assert message == ERROR_DECODER_UNAVAILABLE
+        assert "WinError 5" in extra["decoder_failure"]
+
     def test_a_store_that_cannot_be_written_fails_the_job(
         self, lib, engine, monkeypatch
     ):

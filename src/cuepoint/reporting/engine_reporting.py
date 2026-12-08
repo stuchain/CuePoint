@@ -547,14 +547,19 @@ def report_unexpected(
     route: Optional[str] = None,
     job_type: Optional[str] = None,
     error_code: Optional[str] = None,
+    extra: Optional[Mapping[str, Any]] = None,
 ) -> Optional[str]:
     """Report ``exc`` and return the 32-hex event id, or None. Never raises.
+
+    ``extra`` goes on the event's extra data, which the scrubber walks like any text.
 
     None when reporting is not set up, the flag is off, the event was dropped (a refusal) or it
     repeats one already reported.
     """
     if not _active:
-        _hold_report(exc, route=route, job_type=job_type, error_code=error_code)
+        _hold_report(
+            exc, route=route, job_type=job_type, error_code=error_code, extra=extra
+        )
         return None
     try:
         import sentry_sdk
@@ -570,6 +575,8 @@ def report_unexpected(
                 scope.set_tag("route", route)
             if job_type:
                 scope.set_tag("job_type", job_type)
+            for key, value in (extra or {}).items():
+                scope.set_extra(key, value)
             incoming = _trace_headers.get()
             if incoming:
                 scope.continue_trace(incoming)
@@ -579,7 +586,7 @@ def report_unexpected(
         return None
 
 
-def _hold_report(exc: BaseException, **context: Optional[str]) -> None:
+def _hold_report(exc: BaseException, **context: Any) -> None:
     """Keep a report made before the setup finished (bounded), unless the user has said no."""
     if not _pending or not reporting_enabled():
         return
@@ -676,12 +683,14 @@ def watch_jobs(store: "JobStore") -> None:
             code, cause if isinstance(cause, BaseException) else None
         ):
             return
+        extra = getattr(cause, "report_extra", None)
         report_unexpected(
             cause
             if isinstance(cause, BaseException)
             else RuntimeError(str(code or "JOB_FAILED")),
             job_type=job.type,
             error_code=str(code) if code else None,
+            extra=extra if isinstance(extra, Mapping) else None,
         )
 
     store.add_listeners(started=started, ended=ended)

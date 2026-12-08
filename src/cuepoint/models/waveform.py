@@ -377,12 +377,15 @@ class AnalysisOutcome:
             unavailable.
         decode_errors: Errors the decoder logged for a file that still gave a
             waveform, such as a truncated download.
+        unavailable_detail: For ``unavailable``, what the decoder said, for the
+            error report only (PYTHON-1E).
     """
 
     track_id: int
     outcome: str
     reason: Optional[str] = None
     decode_errors: int = 0
+    unavailable_detail: Optional[str] = None
 
     def __post_init__(self) -> None:
         """Validate the outcome."""

@@ -1008,6 +1008,32 @@ def test_a_job_event_carries_the_error_code_tag(reporting):
     assert reporting.events[0]["tags"]["error_code"] == "MATCH_STORAGE_FAILED"
 
 
+def test_a_job_cause_can_carry_scrubbed_extra_data(reporting):
+    """PYTHON-1E: the decoder's reason goes with the report, scrubbed, under one issue."""
+    store = JobStore()
+    engine_reporting.watch_jobs(store)
+
+    def runner(job):
+        cause = RuntimeError("WAVEFORM_DECODER_UNAVAILABLE")
+        cause.report_extra = {  # type: ignore[attr-defined]
+            "decoder_failure": "no decoder at '/home/anna/apps/CuePoint/mpv'"
+        }
+        job.cause = cause
+        store.finish(
+            job,
+            state=JobState.FAILED,
+            error={"code": "WAVEFORM_DECODER_UNAVAILABLE", "message": "x"},
+        )
+
+    _run_job(store, "waveform_analysis", runner)
+    _flush()
+    event = reporting.events[0]
+    assert event["exception"]["values"][0]["value"] == "WAVEFORM_DECODER_UNAVAILABLE"
+    failure = event["extra"]["decoder_failure"]
+    assert failure.startswith("no decoder at ")
+    assert "anna" not in failure
+
+
 def test_a_job_failing_on_a_missing_file_records_nothing(reporting):
     store = JobStore()
     engine_reporting.watch_jobs(store)
