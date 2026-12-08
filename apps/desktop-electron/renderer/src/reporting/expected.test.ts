@@ -105,7 +105,10 @@ describe("the expected job codes", () => {
       expect(end).toBeGreaterThan(start);
       return [...py.slice(start, end).matchAll(/^\s+"([^"]+)",/gm)].map((m) => m[1]!);
     };
-    const engine = [...block("EXPECTED_JOB_ERROR_CODES"), ...block("EXPECTED_ROUTE_ERROR_CODES")].sort();
+    // A code can be in both engine lists (DB_SCHEMA_TOO_NEW is a job's and a route's); count it once.
+    const engine = [
+      ...new Set([...block("EXPECTED_JOB_ERROR_CODES"), ...block("EXPECTED_ROUTE_ERROR_CODES")]),
+    ].sort();
     expect([...EXPECTED_JOB_ERROR_CODES].sort()).toEqual(engine);
   });
 });
