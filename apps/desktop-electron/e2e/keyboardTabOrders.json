@@ -160,6 +160,7 @@
     "region \"Appearance\" | checkbox | Color key chips",
     "region \"Appearance\" | combobox | Keys written as",
     "region \"Motion\" | radio | Follow system (now: reduced)",
+    "region \"Motion\" | checkbox | Dancing crowd",
     "region \"Playback\" | combobox | Output device",
     "region \"Waveforms\" | radio | Three bands",
     "region \"Waveforms\" | button | What the colors mean",
