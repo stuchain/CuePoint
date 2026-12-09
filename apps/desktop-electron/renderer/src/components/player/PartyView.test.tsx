@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 
 import { useLayerStack } from "../../hooks/useLayerStack";
-import { PartyView } from "./PartyView";
+import { LEAVE_RETRY_MS, LEAVE_TRIES, PartyView } from "./PartyView";
 import partyCss from "./party-view.css?raw";
 import { CROWD_SETTING_KEY, resetCrowdSettingForTests } from "./crowdSetting";
 import { closePartyView, resetPartyViewStateForTests, setPartyViewOpen, usePartyViewOpen } from "./partyViewState";
@@ -336,6 +336,42 @@ describe("full screen", () => {
     clock += 1000;
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.getByTestId("open")).toHaveTextContent("false");
+  });
+
+  it("asks again when the first request to leave full screen is lost (a Mac still moving into full screen)", () => {
+    vi.useFakeTimers();
+    try {
+      open();
+      fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+      // macOS drops a leave that arrives while the window is still animating into full screen.
+      exit.mockImplementationOnce(() => Promise.resolve());
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(exit).toHaveBeenCalledTimes(1);
+      expect(fullscreenElement).not.toBeNull();
+      act(() => vi.advanceTimersByTime(LEAVE_RETRY_MS));
+      expect(exit).toHaveBeenCalledTimes(2);
+      expect(fullscreenElement).toBeNull();
+      expect(screen.getByRole("dialog", { name: "Party view" })).toBeTruthy();
+      // Once out, nothing more is asked.
+      act(() => vi.advanceTimersByTime(LEAVE_RETRY_MS * 5));
+      expect(exit).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops asking to leave after a few tries, and when the view closes", () => {
+    vi.useFakeTimers();
+    try {
+      open();
+      fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+      exit.mockImplementation(() => Promise.resolve());
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      act(() => vi.advanceTimersByTime(LEAVE_RETRY_MS * 20));
+      expect(exit.mock.calls.length).toBeLessThanOrEqual(LEAVE_TRIES);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("treats an Escape right after the browser left full screen as that Escape: the view stays", () => {

@@ -77,6 +77,19 @@ function useSceneBox(shown: boolean) {
 const ESCAPE_LEFT_MS = 150;
 
 /**
+ * A request to leave full screen that did not take is made again after this long (ms), up to
+ * `LEAVE_TRIES` requests in all. macOS drops one that arrives while the window is still animating
+ * into full screen, which left the view stuck in full screen after a quick Escape.
+ */
+export const LEAVE_RETRY_MS = 400;
+export const LEAVE_TRIES = 6;
+
+/** Asks the document to leave full screen. */
+function exitDocumentFullScreen() {
+  void document.exitFullscreen?.()?.catch?.(() => undefined);
+}
+
+/**
  * Full screen for the view's own element (`requestFullscreen`; in Electron's renderer it fills the
  * window's screen). Unavailable where the document cannot (`fullscreenEnabled` is not true): the
  * button is then not shown. Left too when the view closes or unmounts, and when focus moves outside
@@ -89,18 +102,33 @@ function useFullScreen(shown: boolean, element: RefObject<HTMLElement | null>) {
   const was = useRef(false);
   const leftAt = useRef(-Infinity);
   const available = typeof document !== "undefined" && document.fullscreenEnabled === true;
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const stopLeaving = () => {
+    clearTimeout(retry.current);
+    retry.current = undefined;
+  };
+  /** Leaves full screen, asking again until it takes or the tries run out. */
+  const leave = (tries = LEAVE_TRIES) => {
+    stopLeaving();
+    if (!document.fullscreenElement || tries <= 0) return;
+    exitDocumentFullScreen();
+    if (tries > 1) retry.current = setTimeout(() => leave(tries - 1), LEAVE_RETRY_MS);
+  };
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
   useEffect(() => {
     if (!shown) return undefined;
     const sync = () => {
       const now = element.current !== null && document.fullscreenElement === element.current;
       if (was.current && !now) leftAt.current = performance.now();
+      if (!now) stopLeaving();
       was.current = now;
       setFull(now);
     };
     const onFocus = (event: FocusEvent) => {
       const target = event.target;
       if (!document.fullscreenElement || !(target instanceof Node) || element.current?.contains(target)) return;
-      void document.exitFullscreen?.()?.catch?.(() => undefined);
+      leaveRef.current();
     };
     document.addEventListener("fullscreenchange", sync);
     document.addEventListener("focusin", onFocus);
@@ -109,17 +137,18 @@ function useFullScreen(shown: boolean, element: RefObject<HTMLElement | null>) {
       document.removeEventListener("fullscreenchange", sync);
       document.removeEventListener("focusin", onFocus);
       // The view is closing (or the page changed): leave full screen first.
-      if (document.fullscreenElement) void document.exitFullscreen?.()?.catch?.(() => undefined);
+      stopLeaving();
+      if (document.fullscreenElement) exitDocumentFullScreen();
       was.current = false;
       setFull(false);
     };
   }, [shown, element]);
   const toggle = () => {
-    if (document.fullscreenElement) void document.exitFullscreen?.()?.catch?.(() => undefined);
+    if (document.fullscreenElement) leave();
     else void element.current?.requestFullscreen?.()?.catch?.(() => undefined);
   };
   const justLeft = () => performance.now() - leftAt.current < ESCAPE_LEFT_MS;
-  return { available, full, toggle, justLeft };
+  return { available, full, toggle, justLeft, leave };
 }
 
 /**
@@ -173,7 +202,7 @@ export function PartyView() {
       event.preventDefault();
       // The first Escape in full screen only leaves it: this one, or the one the browser just used for it.
       if (document.fullscreenElement) {
-        void document.exitFullscreen?.()?.catch?.(() => undefined);
+        fullScreenRef.current.leave();
         return;
       }
       if (fullScreenRef.current.justLeft()) return;
