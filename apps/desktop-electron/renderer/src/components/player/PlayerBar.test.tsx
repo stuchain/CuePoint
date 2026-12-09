@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import playerBarCss from "./PlayerBar.css?raw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -1117,6 +1117,40 @@ describe("a bar too narrow for its timeline (item 2, at 2x in 1264x735)", () => 
       expect(menu).toBeInTheDocument();
     } finally {
       width.mockRestore();
+    }
+  });
+
+  it("folds the Party view and zoomed waveform first, so the queue keeps its own button when that is enough", async () => {
+    // The timeline is at its floor only while the Party view button is on the bar.
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("cp-player-bar__wave")) {
+        return document.querySelector('[aria-label="Party view"]') ? TIMELINE_MIN_PX : TIMELINE_MIN_PX * 2;
+      }
+      if (this.classList.contains("cp-player-bar")) return 1000;
+      return 40;
+    });
+    // The five buttons' cluster, as laid out before the first fold: the room it needs to come back.
+    const cluster = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("cp-player-bar__order") ? 200 : 40;
+    });
+    try {
+      installBridge(snapshot());
+      render(<PlayerBar queueOpen={false} onToggleQueue={() => undefined} />);
+      const more = await screen.findByRole("button", { name: "More player controls" });
+      expect(screen.getByRole("button", { name: /^Show the queue/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Shuffle/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Party view" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /zoomed waveform/ })).toBeNull();
+      // More sits after the queue, and holds only the two it took.
+      const queue = screen.getByRole("button", { name: /^Show the queue/ });
+      expect(queue.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      fireEvent.click(more);
+      const menu = await screen.findByRole("menu", { name: "More player controls" });
+      const names = within(menu).getAllByRole("menuitemcheckbox").map((entry) => entry.textContent);
+      expect(names).toEqual(["Party view", "Zoomed waveform"]);
+    } finally {
+      width.mockRestore();
+      cluster.mockRestore();
     }
   });
 

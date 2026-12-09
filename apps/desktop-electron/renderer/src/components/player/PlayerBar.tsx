@@ -103,8 +103,9 @@ interface PlayerBarProps {
 
 /**
  * The narrowest the timeline gets, before scale (item 2). The stylesheet's floor under
- * `.cp-player-bar__wave` is this number too; at it, shuffle, repeat, the queue and the zoomed
- * waveform fold into one More menu so the timeline is not squeezed further.
+ * `.cp-player-bar__wave` is this number too; at it, the Party view and zoomed waveform buttons
+ * fold into a More menu first, and if the timeline is still at its floor, shuffle, repeat and the
+ * queue follow, so the timeline is not squeezed further.
  */
 export const TIMELINE_MIN_PX = 96;
 
@@ -290,13 +291,19 @@ export function PlayerBar({
   }, []);
 
   // At 2x in a 1264-wide window the timeline went to nothing (item 2). It keeps a floor, and once
-  // it is at that floor the four utility buttons fold into one More menu; they come back once the
-  // bar is wider again by the room they took, so the bar does not flicker at the edge.
+  // it is at that floor the utility buttons fold into one More menu in two steps: first the Party
+  // view and zoomed waveform (the least used), so the queue keeps its own button at 1024 px; then
+  // shuffle, repeat and the queue. Each step comes back once the bar is wider again by the room it
+  // took, so the bar does not flicker at the edge.
   const scale = useScaleFactor();
   const compact = useCompactBar();
+  const partyOpen = usePartyViewOpen();
+  const [crowdOn] = useCrowdSetting();
   const barRef = useRef<HTMLDivElement>(null);
   const orderRef = useRef<HTMLDivElement>(null);
-  const [folded, setFolded] = useState(false);
+  // 0: every button on the bar; 1: Party view and zoom in More; 2: all of them in More.
+  const [fold, setFold] = useState<0 | 1 | 2>(0);
+  const folded = fold === 2;
   const unfoldAt = useRef(0);
   const moreMenu = useMenuButton();
   // Why it folded: pushed onto a second row (unfold once the bar is wider by the four buttons), or
@@ -304,6 +311,8 @@ export function PlayerBar({
   // smaller text size, where the floor itself shrinks).
   const foldedBy = useRef<"wrap" | "floor">("floor");
   const foldedRoom = useRef(0);
+  // The first step folds two buttons into one More: with fewer than two there is nothing to gain.
+  const firstStepGains = crowdOn && !compact;
   const measureBar = useCallback(() => {
     const bar = barRef.current;
     const timeline = bar?.querySelector<HTMLElement>(".cp-player-bar__wave");
@@ -312,10 +321,13 @@ export function PlayerBar({
     const width = bar.clientWidth;
     // The floor as drawn (it follows --scale), or the same number from here.
     const floor = parseFloat(getComputedStyle(timeline).minWidth) || TIMELINE_MIN_PX * scale;
-    if (folded) {
+    if (fold > 0) {
       const room = foldedBy.current === "wrap" ? width >= unfoldAt.current : timeline.clientWidth >= floor + foldedRoom.current;
-      if (room) setFolded(false);
-      return;
+      if (room) {
+        setFold(0);
+        return;
+      }
+      if (fold === 2) return;
     }
     // At its floor, or already pushed onto a second row with the controls: fold.
     const transport = bar.querySelector<HTMLElement>(".cp-player-bar__transport");
@@ -323,17 +335,21 @@ export function PlayerBar({
     const wrapped =
       !!transport && !!controls && transport.offsetHeight > 0 && controls.offsetTop >= transport.offsetTop + transport.offsetHeight;
     if (!wrapped && timeline.clientWidth > floor + 1) return;
-    foldedBy.current = wrapped ? "wrap" : "floor";
-    foldedRoom.current = Math.max(1, orderRef.current?.offsetWidth ?? 0);
-    unfoldAt.current = width + foldedRoom.current;
-    setFolded(true);
-  }, [folded, scale]);
+    // The room to come back is the whole cluster as it was before the first fold, so unfolding needs
+    // more than folding freed and the bar settles.
+    if (fold === 0) {
+      foldedBy.current = wrapped ? "wrap" : "floor";
+      foldedRoom.current = Math.max(1, orderRef.current?.offsetWidth ?? 0);
+      unfoldAt.current = width + foldedRoom.current;
+    }
+    setFold(fold === 0 && firstStepGains ? 1 : 2);
+  }, [fold, scale, firstStepGains]);
   // A new text size measures afresh.
   const measuredScale = useRef(scale);
   useEffect(() => {
     if (measuredScale.current === scale) return;
     measuredScale.current = scale;
-    setFolded(false);
+    setFold(0);
   }, [scale]);
   useLayoutEffect(measureBar, [measureBar, item?.title]);
   useEffect(() => {
@@ -421,8 +437,6 @@ export function PlayerBar({
   // keyboard focus: the slider is the one focusable piece.
   const seekReason = picture ? undefined : (waveformWords ?? undefined);
 
-  const partyOpen = usePartyViewOpen();
-  const [crowdOn] = useCrowdSetting();
   const partyWords = partyOpen ? "Close party view" : "Party view";
 
   const queueWords = queueOpen
@@ -442,7 +456,7 @@ export function PlayerBar({
           ? `${detailWords} · shown on Library, Prepare and Keys`
           : detailWords;
 
-  const moreBox = folded && moreMenu.open ? moreMenu.anchor.current?.getBoundingClientRect() : undefined;
+  const moreBox = fold > 0 && moreMenu.open ? moreMenu.anchor.current?.getBoundingClientRect() : undefined;
   const moreItems: TrackContextMenuItem[] = [
     { id: "shuffle", label: "Shuffle", checked: shuffle, onSelect: () => void toggleShuffle() },
     {
@@ -463,6 +477,33 @@ export function PlayerBar({
     // The short window draws no zoomed strip, so it offers no switch for one.
     ...(compact ? [] : [{ id: "zoom", label: "Zoomed waveform", title: detailHint, checked: detailOn, onSelect: () => setDetailOn(!detailOn) }]),
   ];
+  // The first fold step holds only the Party view and the zoomed waveform.
+  const shownMoreItems = fold === 1 ? moreItems.filter((entry) => entry.id === "party" || entry.id === "zoom") : moreItems;
+  const moreOn = fold === 1 ? crowdOn && partyOpen : shuffle || repeat !== "off" || queueOpen || (crowdOn && partyOpen);
+  const moreControl = (
+    <>
+      <Hint text="More player controls">
+        <button
+          type="button"
+          className={`cp-player-bar__button cp-player-bar__button--standard${moreOn ? " cp-player-bar__button--on" : ""}`}
+          aria-label="More player controls"
+          {...moreMenu.buttonProps}
+        >
+          <PixelIcon name="more" />
+        </button>
+      </Hint>
+      {moreMenu.open && moreBox && (
+        <TrackContextMenu
+          x={moreBox.left}
+          y={moreBox.top}
+          anchor={moreMenu.anchor}
+          onClose={moreMenu.close}
+          label="More player controls"
+          items={shownMoreItems}
+        />
+      )}
+    </>
+  );
 
   return (
     <div className="cp-player-bar" role="region" aria-label="Player" ref={barRef}>
@@ -595,28 +636,7 @@ export function PlayerBar({
       </div>
 
       <div className="cp-player-bar__controls">
-      {folded && (
-        <Hint text="More player controls">
-          <button
-            type="button"
-            className={`cp-player-bar__button cp-player-bar__button--standard${shuffle || repeat !== "off" || queueOpen || (crowdOn && partyOpen) ? " cp-player-bar__button--on" : ""}`}
-            aria-label="More player controls"
-            {...moreMenu.buttonProps}
-          >
-            <PixelIcon name="more" />
-          </button>
-        </Hint>
-      )}
-      {folded && moreMenu.open && moreBox && (
-        <TrackContextMenu
-          x={moreBox.left}
-          y={moreBox.top}
-          anchor={moreMenu.anchor}
-          onClose={moreMenu.close}
-          label="More player controls"
-          items={moreItems}
-        />
-      )}
+      {folded && moreControl}
       {!folded && (
       <div className="cp-player-bar__order" ref={orderRef}>
         <Hint text={shuffle ? "Shuffle: on" : "Shuffle: off"}>
@@ -676,7 +696,7 @@ export function PlayerBar({
             </button>
           </Hint>
         )}
-        {crowdOn && (
+        {fold === 0 && crowdOn && (
           <Hint text={partyWords}>
             <button
               type="button"
@@ -691,17 +711,20 @@ export function PlayerBar({
             </button>
           </Hint>
         )}
-        <Hint text={detailHint}>
-          <button
-            type="button"
-            className={`cp-player-bar__button cp-player-bar__button--standard cp-player-bar__button--zoom${detailOn ? " cp-player-bar__button--on" : ""}`}
-            onClick={() => setDetailOn(!detailOn)}
-            aria-label={detailWords}
-            aria-pressed={detailOn}
-          >
-            <PixelIcon name="waveform" />
-          </button>
-        </Hint>
+        {fold === 0 && (
+          <Hint text={detailHint}>
+            <button
+              type="button"
+              className={`cp-player-bar__button cp-player-bar__button--standard cp-player-bar__button--zoom${detailOn ? " cp-player-bar__button--on" : ""}`}
+              onClick={() => setDetailOn(!detailOn)}
+              aria-label={detailWords}
+              aria-pressed={detailOn}
+            >
+              <PixelIcon name="waveform" />
+            </button>
+          </Hint>
+        )}
+        {fold === 1 && moreControl}
       </div>
       )}
 
