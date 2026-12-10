@@ -4643,6 +4643,15 @@ export interface CuePointBridge {
    * Answers whether main took it.
    */
   setWindowTheme?: (theme: WindowThemeChoice) => Promise<boolean>;
+  /**
+   * The window's own full screen, for the Party view on macOS (the page's full screen strands the
+   * page when left during the system's animation). `set` answers whether main took it; a leave
+   * during the animation in waits for it to end. `onChanged` hears each change; returns the stop.
+   */
+  windowFullScreen?: {
+    set: (on: boolean) => Promise<boolean>;
+    onChanged: (listener: (on: boolean) => void) => () => void;
+  };
   /** End-to-end runs only: `enabled()` answers true, and the page may be made to throw (REPORT-06). */
   testHooks?: {
     enabled: () => Promise<boolean>;

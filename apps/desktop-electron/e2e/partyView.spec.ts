@@ -108,17 +108,36 @@ test.describe("Party view", () => {
       await win.waitForTimeout(1500);
       await shot(win, "2b-party-view-playing.png");
 
-      // Full screen: the view's own element fills the screen, the first Esc leaves it and keeps the view, the next closes it.
+      // Full screen: the view fills the screen, the first Esc leaves it and keeps the view, the next closes it.
+      // On macOS it is the window's own full screen, the view covering the window (an Escape during the
+      // system's animation in stranded the page's full screen); elsewhere the view's own element.
+      const mac = process.platform === "darwin";
+      const inFullScreen = async (): Promise<boolean> =>
+        mac
+          ? (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isFullScreen() ?? false)) &&
+            (await dialog.getAttribute("data-window-full")) !== null
+          : win.evaluate(() => document.fullscreenElement?.classList.contains("cp-party") ?? false);
+      const outOfFullScreen = async (): Promise<boolean> =>
+        mac
+          ? !(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isFullScreen() ?? false)) &&
+            (await dialog.getAttribute("data-window-full")) === null
+          : win.evaluate(() => document.fullscreenElement === null);
       const fullScreen = dialog.getByRole("button", { name: "Full screen" });
       await fullScreen.click();
-      await expect
-        .poll(() => win.evaluate(() => document.fullscreenElement?.classList.contains("cp-party") ?? false))
-        .toBe(true);
+      await expect.poll(inFullScreen, { timeout: 10_000 }).toBe(true);
       await expect(dialog.getByRole("button", { name: "Full screen" })).toHaveAttribute("aria-pressed", "true");
       await win.keyboard.press("Escape");
-      await expect.poll(() => win.evaluate(() => document.fullscreenElement === null)).toBe(true);
+      await expect.poll(outOfFullScreen, { timeout: 10_000 }).toBe(true);
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole("button", { name: "Full screen" })).toHaveAttribute("aria-pressed", "false");
+      if (mac) {
+        // An Escape at once, during the system's animation in: the window still ends up out of full screen.
+        await fullScreen.click();
+        await win.keyboard.press("Escape");
+        await win.waitForTimeout(2500);
+        await expect.poll(outOfFullScreen, { timeout: 10_000 }).toBe(true);
+        await expect(dialog).toBeVisible();
+      }
       // An Escape within 150 ms of leaving full screen counts as the same key (the view's own guard).
       await win.waitForTimeout(300);
 

@@ -21,6 +21,13 @@
   height: 100%;
 }
 
+/* macOS: the window itself is full screen (PartyView), so the view covers the whole window, sidebar and player bar too. */
+.cp-party[data-window-full] {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-activity) + 1);
+}
+
 .cp-party__corner {
   position: absolute;
   top: var(--space-md);
