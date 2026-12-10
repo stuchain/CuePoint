@@ -579,6 +579,16 @@ contextBridge.exposeInMainWorld("cuepoint", withEngineWords({
   // fields cross; main checks them again and applies them to the window it owns.
   setWindowTheme: (theme) =>
     ipcRenderer.invoke("window:setTheme", { background: theme?.background, scheme: theme?.scheme }),
+  // The window's own full screen, for the Party view on macOS: on or off, and each change as it
+  // happens (main waits out the system's animation before leaving). Only a true or false crosses.
+  windowFullScreen: {
+    set: (on) => ipcRenderer.invoke("window:setFullScreen", on === true),
+    onChanged: (listener) => {
+      const handler = (_event, on) => listener(on === true);
+      ipcRenderer.on("window:fullScreenChanged", handler);
+      return () => ipcRenderer.removeListener("window:fullScreenChanged", handler);
+    },
+  },
   // Whether this run is an end-to-end test (REPORT-06): the page may then be
   // made to throw, to see the error screen. Main answers false for a user.
   testHooks: {

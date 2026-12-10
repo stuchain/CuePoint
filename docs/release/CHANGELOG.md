@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **When waveforms cannot be made on a computer, the error report now says why.** The report for "the decoder is unavailable" now carries the decoder's own reason (which step failed, its exit code and its first error line, with paths removed), so the cause can be found from the report alone. Nothing changes on screen. (PYTHON-1E)
 - **Opening a library made by a newer CuePoint is no longer reported as an error.** After going back to an older version, the app already explains that the library was made by a newer version; that expected message is no longer sent as a crash report. (ELECTRON-E)
 - **The queue keeps its own button in a narrower window.** When the player bar runs short of room, the Party view and zoomed waveform buttons now fold into **More** first, so Shuffle, Repeat and the queue stay on the bar; only a still narrower window folds those in too.
+- **Esc out of the Party view's full screen on a Mac no longer leaves the app stuck.** On macOS the Party view now uses the window's own full screen, so pressing Esc or closing the view, even while the screen is still sliding in, always brings the window back and keeps the app usable.
 
 ## [1.0.4] - 2026-11-17
 

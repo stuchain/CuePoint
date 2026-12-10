@@ -63,6 +63,7 @@ import { inFlight, callsBetween, setEngineCallSink } from "./engineCallTiming";
 import { createMainLog, type MainLog } from "./mainLog";
 import { createPageSwitchLog, type PageSwitchLog } from "./pageSwitchLog";
 import { locateBundle, prepareMacUpdate, startInstall } from "./macInstaller";
+import { createWindowFullScreen, type WindowFullScreen } from "./windowFullScreen";
 import { fetchReleases } from "./releaseList";
 import { scrubText } from "./reportScrub";
 import { enforceSingleInstance, onlyIfFirst } from "./singleInstance";
@@ -314,6 +315,8 @@ function beatportAuth(): BeatportAuth {
 
 /** The app's one main window, which the sign-in window is modal to. */
 let mainWindow: BrowserWindow | null = null;
+/** The main window's own full screen, for the Party view on macOS (windowFullScreen.ts). */
+let mainWindowFullScreen: WindowFullScreen | null = null;
 
 /** Tells the window the library's state may have changed (a check failed, a "Try again" settled). */
 function libraryStateChanged(): void {
@@ -894,6 +897,12 @@ function registerIpcHandlers(): void {
   });
   // The app theme's background and light or dark: the window's own colour, and the system theme the
   // title bar and the native menu follow (M492, M495, M496). Remembered for the next launch.
+  // The window's own full screen, from the main window's page only (the Party view on macOS).
+  handle("window:setFullScreen", (event, on: unknown) => {
+    if (typeof on !== "boolean" || !mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return false;
+    mainWindowFullScreen?.set(on);
+    return true;
+  });
   handle("window:setTheme", (_event, theme: unknown) =>
     applyWindowTheme(
       {
@@ -1958,6 +1967,13 @@ async function createWindow(options: { startEngine?: boolean } = {}): Promise<vo
 
   mainWindow = win;
   watchRenderer(win);
+  const fullScreen = createWindowFullScreen(win, (on) => {
+    if (!win.isDestroyed()) win.webContents.send("window:fullScreenChanged", on);
+  });
+  mainWindowFullScreen = fullScreen;
+  win.on("closed", () => {
+    if (mainWindowFullScreen === fullScreen) mainWindowFullScreen = null;
+  });
   // macOS keeps the app running with no window; `dispose` stopped the renewal then, so restart it.
   beatportSignIn?.resume();
   win.on("closed", () => {

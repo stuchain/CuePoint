@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 
 import { useLayerStack } from "../../hooks/useLayerStack";
-import { LEAVE_RETRY_MS, LEAVE_TRIES, PartyView } from "./PartyView";
+import { PartyView } from "./PartyView";
 import partyCss from "./party-view.css?raw";
 import { CROWD_SETTING_KEY, resetCrowdSettingForTests } from "./crowdSetting";
 import { closePartyView, resetPartyViewStateForTests, setPartyViewOpen, usePartyViewOpen } from "./partyViewState";
@@ -338,42 +338,6 @@ describe("full screen", () => {
     expect(screen.getByTestId("open")).toHaveTextContent("false");
   });
 
-  it("asks again when the first request to leave full screen is lost (a Mac still moving into full screen)", () => {
-    vi.useFakeTimers();
-    try {
-      open();
-      fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
-      // macOS drops a leave that arrives while the window is still animating into full screen.
-      exit.mockImplementationOnce(() => Promise.resolve());
-      fireEvent.keyDown(document.body, { key: "Escape" });
-      expect(exit).toHaveBeenCalledTimes(1);
-      expect(fullscreenElement).not.toBeNull();
-      act(() => vi.advanceTimersByTime(LEAVE_RETRY_MS));
-      expect(exit).toHaveBeenCalledTimes(2);
-      expect(fullscreenElement).toBeNull();
-      expect(screen.getByRole("dialog", { name: "Party view" })).toBeTruthy();
-      // Once out, nothing more is asked.
-      act(() => vi.advanceTimersByTime(LEAVE_RETRY_MS * 5));
-      expect(exit).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("stops asking to leave after a few tries, and when the view closes", () => {
-    vi.useFakeTimers();
-    try {
-      open();
-      fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
-      exit.mockImplementation(() => Promise.resolve());
-      fireEvent.keyDown(document.body, { key: "Escape" });
-      act(() => vi.advanceTimersByTime(LEAVE_RETRY_MS * 20));
-      expect(exit.mock.calls.length).toBeLessThanOrEqual(LEAVE_TRIES);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("treats an Escape right after the browser left full screen as that Escape: the view stays", () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
@@ -433,5 +397,109 @@ describe("full screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go" }));
     expect(exit).toHaveBeenCalledTimes(1);
     expect(fullscreenElement).toBeNull();
+  });
+});
+
+/**
+ * On macOS the view uses the window's own full screen (2026-12-10): leaving the page's full screen
+ * during the system's half-second animation in left the page stranded in it for up to 2 minutes.
+ */
+describe("full screen on macOS", () => {
+  let changed: ((on: boolean) => void) | null;
+  let set: ReturnType<typeof vi.fn<(on: boolean) => Promise<boolean>>>;
+  let request: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    changed = null;
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    // The page's own full screen is there too: the view must not use it.
+    Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+    request = vi.fn(() => Promise.resolve());
+    (HTMLElement.prototype as unknown as { requestFullscreen: unknown }).requestFullscreen = request;
+    set = vi.fn<(on: boolean) => Promise<boolean>>(() => Promise.resolve(true));
+    (window as unknown as { cuepoint: unknown }).cuepoint = {
+      windowFullScreen: {
+        set,
+        onChanged: (listener: (on: boolean) => void) => {
+          changed = listener;
+          return () => {
+            changed = null;
+          };
+        },
+      },
+    };
+  });
+  afterEach(() => {
+    delete (window as unknown as { cuepoint?: unknown }).cuepoint;
+    delete (document as { fullscreenEnabled?: unknown }).fullscreenEnabled;
+    delete (HTMLElement.prototype as { requestFullscreen?: unknown }).requestFullscreen;
+  });
+
+  function open() {
+    render(
+      <>
+        <PartyView />
+        <Probe />
+      </>,
+    );
+    act(() => setPartyViewOpen(true));
+  }
+
+  it("asks for the window's full screen, not the page's, and covers the window while it is on", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    expect(set).toHaveBeenCalledWith(true);
+    expect(request).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "Party view" });
+    // It covers the window from the click, while the system animates the window in.
+    expect(dialog).toHaveAttribute("data-window-full");
+    act(() => changed?.(true));
+    expect(dialog).toHaveAttribute("data-window-full");
+    // The window never went in (main gave up): the view is back in its place.
+    act(() => changed?.(false));
+    expect(dialog).not.toHaveAttribute("data-window-full");
+    act(() => changed?.(true));
+    expect(screen.getByRole("button", { name: "Full screen" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("leaves on Escape and keeps the view open; the next Escape closes it", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    act(() => changed?.(true));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(set).toHaveBeenLastCalledWith(false);
+    expect(screen.getByTestId("open")).toHaveTextContent("true");
+    act(() => changed?.(false));
+    expect(screen.getByRole("dialog", { name: "Party view" })).not.toHaveAttribute("data-window-full");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.getByTestId("open")).toHaveTextContent("false");
+  });
+
+  it("counts as full screen from the click: an Escape or a close during the animation in still takes the window out", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    // The window has not said it is full screen yet (macOS animates for about half a second).
+    expect(screen.getByRole("button", { name: "Full screen" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(set).toHaveBeenLastCalledWith(false);
+    expect(screen.getByTestId("open")).toHaveTextContent("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    set.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Close party view" }));
+    expect(set).toHaveBeenCalledWith(false);
+  });
+
+  it("leaves the window's full screen when the view closes", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    act(() => changed?.(true));
+    fireEvent.click(screen.getByRole("button", { name: "Close party view" }));
+    expect(set).toHaveBeenLastCalledWith(false);
+    expect(changed).toBeNull();
+  });
+
+  it("covers the whole window from the stylesheet while the window is full screen", () => {
+    expect(partyCss).toMatch(/\.cp-party\[data-window-full\]\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;/);
   });
 });

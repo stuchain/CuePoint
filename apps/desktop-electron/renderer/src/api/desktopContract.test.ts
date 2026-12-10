@@ -2807,6 +2807,18 @@ describe("the window's frame follows the app (M491, M492, M495, M496, M498)", ()
     expect(handler).toContain("applyWindowTheme(");
   });
 
+  it("puts the window itself in full screen for the Party view on macOS, from the main window only", () => {
+    expect(invokedChannels(preload)).toContain("window:setFullScreen");
+    expect(handledChannels(main)).toContain("window:setFullScreen");
+    expect(preload).toContain('set: (on) => ipcRenderer.invoke("window:setFullScreen", on === true),');
+    expect(preload).toMatch(/ipcRenderer\.on\("window:fullScreenChanged"/);
+    expect(preload).toMatch(/ipcRenderer\.removeListener\("window:fullScreenChanged"/);
+    expect(main).toMatch(/\.send\("window:fullScreenChanged"/);
+    const handler = main.slice(main.indexOf('handle("window:setFullScreen"'), main.indexOf('handle("window:setFullScreen"') + 300);
+    expect(handler).toContain("event.sender !== mainWindow.webContents");
+    expect(bridgeTypes).toContain("windowFullScreen?: {");
+  });
+
   it("answers the computer's locale synchronously, from main, once (M498)", () => {
     expect(preload).toContain('ipcRenderer.sendSync("app:systemLocale")');
     expect(main).toContain('ipcMain.on("app:systemLocale"');
