@@ -451,9 +451,14 @@ describe("full screen on macOS", () => {
     expect(set).toHaveBeenCalledWith(true);
     expect(request).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog", { name: "Party view" });
-    expect(dialog).not.toHaveAttribute("data-window-full");
+    // It covers the window from the click, while the system animates the window in.
+    expect(dialog).toHaveAttribute("data-window-full");
     act(() => changed?.(true));
     expect(dialog).toHaveAttribute("data-window-full");
+    // The window never went in (main gave up): the view is back in its place.
+    act(() => changed?.(false));
+    expect(dialog).not.toHaveAttribute("data-window-full");
+    act(() => changed?.(true));
     expect(screen.getByRole("button", { name: "Full screen" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -468,6 +473,21 @@ describe("full screen on macOS", () => {
     expect(screen.getByRole("dialog", { name: "Party view" })).not.toHaveAttribute("data-window-full");
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.getByTestId("open")).toHaveTextContent("false");
+  });
+
+  it("counts as full screen from the click: an Escape or a close during the animation in still takes the window out", () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    // The window has not said it is full screen yet (macOS animates for about half a second).
+    expect(screen.getByRole("button", { name: "Full screen" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(set).toHaveBeenLastCalledWith(false);
+    expect(screen.getByTestId("open")).toHaveTextContent("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    set.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Close party view" }));
+    expect(set).toHaveBeenCalledWith(false);
   });
 
   it("leaves the window's full screen when the view closes", () => {

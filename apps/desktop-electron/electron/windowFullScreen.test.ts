@@ -60,6 +60,15 @@ describe("the window's full screen", () => {
     expect(win.setFullScreen.mock.calls).toEqual([[true], [false]]);
   });
 
+  it("tells the page it is out when the window never goes in (a locked or unfocused screen)", () => {
+    const win = fakeWindow();
+    const changed = vi.fn();
+    const fullScreen = createWindowFullScreen(win, changed);
+    fullScreen.set(true);
+    vi.advanceTimersByTime(ENTERING_LIMIT_MS);
+    expect(changed.mock.calls).toEqual([[false]]);
+  });
+
   it("keeps full screen when asked in again before the animation ends", () => {
     const win = fakeWindow();
     const fullScreen = createWindowFullScreen(win, () => undefined);

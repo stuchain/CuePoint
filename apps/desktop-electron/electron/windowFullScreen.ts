@@ -44,6 +44,13 @@ export function createWindowFullScreen(win: FullScreenWindow, changed: (on: bool
       leaveNow();
     }
   };
+  // The window never went in (macOS skips it for an unfocused or locked screen): the page, which
+  // counted itself in from its request, hears that it is out.
+  const gaveUp = (): void => {
+    const wasEntering = entering;
+    settled();
+    if (wasEntering && !win.isDestroyed() && !win.isFullScreen()) changed(false);
+  };
 
   win.on("enter-full-screen", () => {
     changed(true);
@@ -65,7 +72,7 @@ export function createWindowFullScreen(win: FullScreenWindow, changed: (on: bool
         if (win.isFullScreen() || entering) return;
         entering = true;
         clearTimeout(limit);
-        limit = setTimeout(settled, ENTERING_LIMIT_MS);
+        limit = setTimeout(gaveUp, ENTERING_LIMIT_MS);
         win.setFullScreen(true);
         return;
       }

@@ -146,7 +146,14 @@ function useFullScreen(shown: boolean, element: RefObject<HTMLElement | null>) {
   }, [shown, element, driver]);
   const toggle = () => {
     if (isFull()) leave();
-    else if (driver) void driver.set(true).catch(() => undefined);
+    else if (driver) {
+      // Counted as full screen from the request on: the window says so only after its half-second
+      // animation, and an Escape or a close in that time must still take the window out (main holds
+      // the leave until the animation ends).
+      fullRef.current = true;
+      setFull(true);
+      void driver.set(true).catch(() => undefined);
+    }
     else void element.current?.requestFullscreen?.()?.catch?.(() => undefined);
   };
   const justLeft = () => performance.now() - leftAt.current < ESCAPE_LEFT_MS;
