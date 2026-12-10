@@ -63,6 +63,7 @@ import { inFlight, callsBetween, setEngineCallSink } from "./engineCallTiming";
 import { createMainLog, type MainLog } from "./mainLog";
 import { createPageSwitchLog, type PageSwitchLog } from "./pageSwitchLog";
 import { locateBundle, prepareMacUpdate, startInstall } from "./macInstaller";
+import { holdEscapeWhileEnteringFullScreen } from "./macFullScreenEscape";
 import { fetchReleases } from "./releaseList";
 import { scrubText } from "./reportScrub";
 import { enforceSingleInstance, onlyIfFirst } from "./singleInstance";
@@ -1958,6 +1959,8 @@ async function createWindow(options: { startEngine?: boolean } = {}): Promise<vo
 
   mainWindow = win;
   watchRenderer(win);
+  // An Escape during macOS's animation into the Party view's full screen would leave the page stuck in it.
+  holdEscapeWhileEnteringFullScreen(win, process.platform);
   // macOS keeps the app running with no window; `dispose` stopped the renewal then, so restart it.
   beatportSignIn?.resume();
   win.on("closed", () => {
