@@ -56,6 +56,11 @@ are run.
 On 2026-11-17 the owner chose to ship 1.0.4 without these rows too. The rows keep their 2026-11-02
 result as written; read "deferred to 1.0.1" in them as deferred to 1.0.5, where they are run.
 
+## Owner's pick for 1.0.5: deferred again, to 1.0.6 (DEC-322)
+
+On 2026-12-10 the owner chose to ship 1.0.5 without these rows too. The rows keep their 2026-11-02
+result as written; read "deferred to 1.0.1" in them as deferred to 1.0.6, where they are run.
+
 ## How to read the table
 
 - **Check:** what to do or what has to be true, in plain words.

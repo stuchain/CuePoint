@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-10
+
+**CuePoint 1.0.5 adds a dancing crowd and fixes the problems people reported in 1.0.4.** The crowd button on the player bar opens the Party view, a pixel club whose crowd dances to the track that is playing. A Windows update that does not install now says why and offers the installer to download, waveform errors report their cause, and opening a library made by a newer version is no longer reported as a crash. Installed copies of 1.0.0 to 1.0.4 on Windows and Mac offer the update on their own.
+
+**Known issues.** What 1.0.5 ships with, and what to do about each, is in [Known issues](https://github.com/stuchain/CuePoint/blob/main/docs/release/known-issues.md).
+
 ### Added
 - **A dancing crowd.** The crowd button on the player bar opens the Party view: a pixel club that fills the window, with a packed crowd (more people in a wider window, each with a favourite move: clap, step, hop or turn) and a DJ who plays the set, in your theme's colours, dancing to the track that is playing. They sway when it is quiet, bob when the kick comes in and jump on the beat when it is loud, freeze at a sudden break and cheer at a new track; if the sound clips, the front row covers its ears and the booth shows "Clipping" for 2 seconds. The beams brighten softly on the beat and the floor glows on the drop; the booth screen shows the title, the BPM and a beat counter; a **Full screen** button fills the screen with the club. The player measures the sound as it plays without changing it. Turn the crowd off in **Settings → Motion → Dancing crowd**; with motion off it is a still picture. The website's home page has a strip of the same dancers under its first screen, a little smaller on short laptop screens.
 
