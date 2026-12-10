@@ -1171,6 +1171,41 @@ describe("a bar too narrow for its timeline (item 2, at 2x in 1264x735)", () => 
     }
   });
 
+  it("unfolds at once when the bar is back at a width every button fitted at (a full screen narrower than the window)", async () => {
+    // 1280 wide everything fits; a 1024-wide full screen folds; back at 1280 the timeline is inside the
+    // room-to-come-back margin, but every button fitted at that width a moment ago.
+    let bar = 1280;
+    let wave = 400;
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains("cp-player-bar__wave")) return wave;
+      if (this.classList.contains("cp-player-bar")) return bar;
+      return 40;
+    });
+    const cluster = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("cp-player-bar__order") ? 300 : 40;
+    });
+    try {
+      const harness = installBridge(snapshot());
+      render(<PlayerBar queueOpen={false} onToggleQueue={() => undefined} />);
+      await screen.findByRole("button", { name: /^Shuffle/ });
+      expect(screen.queryByRole("button", { name: "More player controls" })).toBeNull();
+
+      bar = 1024;
+      wave = TIMELINE_MIN_PX;
+      harness.push(snapshot({ items: [item({ id: "q2", title: "Strobe (full screen)" })] }));
+      expect(await screen.findByRole("button", { name: "More player controls" })).toBeInTheDocument();
+
+      bar = 1280;
+      wave = TIMELINE_MIN_PX + 100;
+      harness.push(snapshot({ items: [item({ id: "q3", title: "Strobe (back)" })] }));
+      await waitFor(() => expect(screen.queryByRole("button", { name: "More player controls" })).toBeNull());
+      expect(screen.getByRole("button", { name: /^Shuffle/ })).toBeInTheDocument();
+    } finally {
+      width.mockRestore();
+      cluster.mockRestore();
+    }
+  });
+
   it("keeps every control on the bar while the timeline has room", async () => {
     const width = narrow(400);
     try {

@@ -311,6 +311,10 @@ export function PlayerBar({
   // smaller text size, where the floor itself shrinks).
   const foldedBy = useRef<"wrap" | "floor">("floor");
   const foldedRoom = useRef(0);
+  // The last bar width at which every button fitted. A bar that shrank for a moment (a full screen
+  // narrower than the window, as on a 1024-wide display) and is back at that width unfolds at once,
+  // instead of staying folded inside the room-to-come-back margin.
+  const fitWidth = useRef(Number.POSITIVE_INFINITY);
   // The first step folds two buttons into one More: with fewer than two there is nothing to gain.
   const firstStepGains = crowdOn && !compact;
   const measureBar = useCallback(() => {
@@ -322,7 +326,9 @@ export function PlayerBar({
     // The floor as drawn (it follows --scale), or the same number from here.
     const floor = parseFloat(getComputedStyle(timeline).minWidth) || TIMELINE_MIN_PX * scale;
     if (fold > 0) {
-      const room = foldedBy.current === "wrap" ? width >= unfoldAt.current : timeline.clientWidth >= floor + foldedRoom.current;
+      const room =
+        width >= fitWidth.current ||
+        (foldedBy.current === "wrap" ? width >= unfoldAt.current : timeline.clientWidth >= floor + foldedRoom.current);
       if (room) {
         setFold(0);
         return;
@@ -334,10 +340,15 @@ export function PlayerBar({
     const controls = bar.querySelector<HTMLElement>(".cp-player-bar__controls");
     const wrapped =
       !!transport && !!controls && transport.offsetHeight > 0 && controls.offsetTop >= transport.offsetTop + transport.offsetHeight;
-    if (!wrapped && timeline.clientWidth > floor + 1) return;
+    if (!wrapped && timeline.clientWidth > floor + 1) {
+      if (fold === 0) fitWidth.current = width;
+      return;
+    }
     // The room to come back is the whole cluster as it was before the first fold, so unfolding needs
     // more than folding freed and the bar settles.
     if (fold === 0) {
+      // It no longer fits at a width it fitted at (its content grew): that width means nothing now.
+      if (width >= fitWidth.current) fitWidth.current = Number.POSITIVE_INFINITY;
       foldedBy.current = wrapped ? "wrap" : "floor";
       foldedRoom.current = Math.max(1, orderRef.current?.offsetWidth ?? 0);
       unfoldAt.current = width + foldedRoom.current;
@@ -349,6 +360,7 @@ export function PlayerBar({
   useEffect(() => {
     if (measuredScale.current === scale) return;
     measuredScale.current = scale;
+    fitWidth.current = Number.POSITIVE_INFINITY;
     setFold(0);
   }, [scale]);
   useLayoutEffect(measureBar, [measureBar, item?.title]);
