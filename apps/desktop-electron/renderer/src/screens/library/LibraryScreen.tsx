@@ -98,7 +98,7 @@ import { smartQuery, type SmartAttachment } from "./smartFilter";
 import { deletedLine, mergedLine, type TagPatch } from "./tagManager";
 import { describeRule, type ValueNames } from "./filterText";
 import { emptyStateFor, type EmptyActionId } from "./libraryEmpty";
-import { EmptyState, IMPORT_COLLECTION_LABEL } from "../../components/EmptyState";
+import { EmptyState } from "../../components/EmptyState";
 import { LibraryEmptyState } from "./LibraryEmptyState";
 import { LibraryKeyNote } from "./LibraryKeyNote";
 import { LibraryNoKeyNote } from "./LibraryNoKeyNote";
@@ -2129,7 +2129,7 @@ export function LibraryScreen({
     );
   }
 
-  // Nothing imported: the header's one button, and a plain empty state with the same button.
+  // Nothing imported: the header's one Import button, and a plain empty state with no second one.
   // The Get started guide in the right column teaches the rest.
   if (!summary || summary.library_empty || summary.source === null) {
     return (
@@ -2146,7 +2146,6 @@ export function LibraryScreen({
           icon="library"
           headline="No library yet"
           description="Import the file Rekordbox saved, and your tracks and playlists show up here."
-          action={{ label: IMPORT_COLLECTION_LABEL, onClick: () => void handleImport(), disabled: busy !== null }}
         />
         <RefreshPreviewDialog
           open={diff !== null}

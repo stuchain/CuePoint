@@ -599,23 +599,23 @@ describe("the empty state", () => {
     expect(screen.queryByTestId("library-track-count")).not.toBeInTheDocument();
   });
 
-  it("shows a plain empty state with its own Import button, beside the header's", async () => {
+  it("shows a plain empty state with the header's one Import button, not a second", async () => {
     renderScreen();
 
     await screen.findByText(/No library yet/i);
     expect(screen.queryByText("Nothing imported yet")).toBeNull();
     // The Get started guide teaches the rest, in the right column: no checklist here.
     expect(screen.queryByRole("list", { name: "First steps" })).toBeNull();
-    // The header's button is always shown, and the empty state has the same one.
+    // The header's button is always shown; the empty state does not repeat it.
     const imports = screen.getAllByRole("button", { name: "Import a Rekordbox file…" });
-    expect(imports).toHaveLength(2);
+    expect(imports).toHaveLength(1);
     expect(imports[0]).toHaveClass("cp-btn--primary");
   });
 
-  it("starts the import from the empty state's button", async () => {
+  it("starts the import from the header's button", async () => {
     renderScreen();
     await screen.findByText(/No library yet/i);
-    await userEvent.click(screen.getAllByRole("button", { name: "Import a Rekordbox file…" })[1]!);
+    await userEvent.click(screen.getByRole("button", { name: "Import a Rekordbox file…" }));
     expect(bridge.openXmlFileDialog).toHaveBeenCalledTimes(1);
   });
 
