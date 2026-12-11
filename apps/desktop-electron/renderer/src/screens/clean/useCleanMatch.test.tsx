@@ -13,7 +13,8 @@ import { act, render, waitFor } from "@testing-library/react";
 
 import { ToastProvider } from "../../components";
 import { resetJobsStoreForTests } from "../../api/jobsStore";
-import { secondsLeftOf, useCleanMatch, type CleanMatch } from "./useCleanMatch";
+import { secondsLeftOf, startPlaylistMatch, useCleanMatch, type CleanMatch } from "./useCleanMatch";
+import { MATCH_LABEL_LIMIT } from "./cleanFormat";
 
 type Fn = ReturnType<typeof vi.fn>;
 let bridge: Record<string, Fn>;
@@ -151,5 +152,55 @@ describe("secondsLeftOf", () => {
     expect(secondsLeftOf({ done: 11, total: 24 }, undefined)).toBeNull();
     expect(secondsLeftOf({ done: 11, total: 24 }, 0)).toBeNull();
     expect(secondsLeftOf({ done: 24, total: 24 }, 300)).toBeNull();
+  });
+});
+
+describe("startPlaylistMatch, the start a button outside Clean uses", () => {
+  const LONG = "p".repeat(MATCH_LABEL_LIMIT + 50);
+
+  it("asks the bridge for what useCleanMatch().start asks for, label clamped", async () => {
+    bridge.getJob.mockResolvedValue({ id: "m1", state: "succeeded" });
+    const push = vi.fn();
+    await startPlaylistMatch({ push, dismissKey: vi.fn(), selection: { track_ids: [1, 2] }, again: false, label: LONG });
+    const fromShared = bridge.startCleanMatch.mock.calls[0]![0];
+
+    bridge.startCleanMatch.mockClear();
+    render(
+      <Page mode="visible">
+        <Probe />
+      </Page>,
+    );
+    await act(async () => {
+      await latest.start("match-many", { track_ids: [1, 2] }, false, LONG);
+    });
+    expect(bridge.startCleanMatch.mock.calls[0]![0]).toEqual(fromShared);
+    expect(fromShared.label).toHaveLength(MATCH_LABEL_LIMIT);
+  });
+
+  it("says it started under the match toast key, then closes it and says it finished", async () => {
+    bridge.getJob.mockResolvedValue({ id: "m1", state: "succeeded" });
+    const push = vi.fn();
+    const dismissKey = vi.fn();
+    const ok = await startPlaylistMatch({ push, dismissKey, selection: { track_ids: [1] }, again: false, label: "Peak time" });
+    expect(ok).toBe(true);
+    expect(push).toHaveBeenCalledWith("Matching 24 tracks on Beatport", "info", undefined, { key: "clean-match-started" });
+    await waitFor(() => expect(push).toHaveBeenCalledWith("Matching finished", "success"));
+    expect(dismissKey).toHaveBeenCalledWith("clean-match-started");
+  });
+
+  it("says why when the engine refuses, and starts nothing to follow", async () => {
+    bridge.startCleanMatch.mockRejectedValue(new Error("busy"));
+    const push = vi.fn();
+    const ok = await startPlaylistMatch({ push, dismissKey: vi.fn(), selection: { track_ids: [1] }, again: false });
+    expect(ok).toBe(false);
+    expect(push).toHaveBeenCalledWith(expect.any(String), "warning");
+    expect(bridge.getJob).not.toHaveBeenCalled();
+  });
+
+  it("needs the desktop app when there is no bridge", async () => {
+    delete (window as unknown as { cuepoint?: unknown }).cuepoint;
+    const push = vi.fn();
+    expect(await startPlaylistMatch({ push, dismissKey: vi.fn(), selection: { track_ids: [1] }, again: false })).toBe(false);
+    expect(push).toHaveBeenCalledWith(expect.stringMatching(/desktop app/i), "warning");
   });
 });

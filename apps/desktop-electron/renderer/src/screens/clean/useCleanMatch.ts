@@ -15,6 +15,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BatchSelection, MatchRun, MatchStarted } from "../../api/cuepointBridge.types";
 import { useToast } from "../../components";
 import { useActiveJob } from "../../components/shell/useActiveJob";
+import { followJob } from "../library/followJob";
+import { jobErrorMessage } from "../library/libraryFormat";
+import { reportUnexpected } from "../../reporting/reporting";
 import { clampLabel, matchStartedLine } from "./cleanFormat";
 import { useCleanJob, type CleanMessageTone } from "./useCleanJob";
 import { needsDesktopApp, userMessage } from "../../api/userMessage";
@@ -85,6 +88,70 @@ export function secondsLeftOf(
 
 /** The key of the "Matching N tracks on Beatport." toast, closed when the match ends. */
 const MATCH_STARTED_TOAST = "clean-match-started";
+/** What a match that ends well says. */
+const MATCH_FINISHED_TEXT = "Matching finished";
+
+/** What a start asks the bridge for: the run's name is clamped to what the engine keeps. */
+function matchRequestFor(selection: BatchSelection, again: boolean, runLabel?: string) {
+  return { selection, rematch: again, ...(runLabel ? { label: clampLabel(runLabel) } : {}) };
+}
+
+/** A toast has no closing full stop; the Activity panel's line keeps its own. */
+function matchStartedToast(answer: MatchStarted): string {
+  return matchStartedLine(answer).replace(/[.]$/, "");
+}
+
+interface PlaylistMatchOptions {
+  push: (text: string, tone: CleanMessageTone, action?: undefined, options?: { key?: string }) => void;
+  dismissKey: (key: string) => void;
+  selection: BatchSelection;
+  again: boolean;
+  /** The run's name in Past searches ("Peak time"); clamped as every start's is. */
+  label?: string;
+}
+
+/**
+ * Start a match and see it through without a page to hold it: what a button outside Clean (the
+ * Get started guide) presses. It starts the run as `useCleanMatch().start` does, with the same
+ * request, the same "Matching N tracks on Beatport" toast under the same key, closed when the run
+ * ends, and the same "Matching finished" or failure line, so the two cannot drift. Nothing here
+ * depends on a component staying mounted: a panel that is hidden mid-run still says how it ended.
+ * Resolves to whether the engine started a job.
+ */
+export async function startPlaylistMatch({
+  push,
+  dismissKey,
+  selection,
+  again,
+  label,
+}: PlaylistMatchOptions): Promise<boolean> {
+  const bridge = window.cuepoint?.startCleanMatch;
+  if (!bridge) {
+    push(needsDesktopApp(), "warning");
+    return false;
+  }
+  let answer: MatchStarted;
+  try {
+    answer = await bridge(matchRequestFor(selection, again, label));
+  } catch (cause) {
+    reportUnexpected(cause);
+    push(userMessage(cause), "warning");
+    return false;
+  }
+  const jobId = answer.job_id ?? answer.id;
+  if (!jobId) {
+    push("CuePoint did not say which task to follow.", "warning");
+    return false;
+  }
+  push(matchStartedToast(answer), "info", undefined, { key: MATCH_STARTED_TOAST });
+  void followJob(jobId).finished.then((outcome) => {
+    dismissKey(MATCH_STARTED_TOAST);
+    if (outcome.state === "succeeded") push(MATCH_FINISHED_TEXT, "success");
+    else if (outcome.state === "cancelled") push("Stopped. What it had already done stays done.", "info");
+    else push(jobErrorMessage(outcome.error), "warning");
+  });
+  return true;
+}
 
 export function useCleanMatch(onEnded: () => void): CleanMatch {
   const { push, dismissKey } = useToast();
@@ -128,12 +195,11 @@ export function useCleanMatch(onEnded: () => void): CleanMatch {
         started: (answer) => {
           setStarted((count) => count + 1);
           onStarted?.(answer);
-          // A toast has no closing full stop; the Activity panel's line keeps its own.
-          return matchStartedLine(answer).replace(/[.]$/, "");
+          return matchStartedToast(answer);
         },
         startedKey: MATCH_STARTED_TOAST,
         // A run that has its own notice (a playlist's row) does not also say "finished".
-        succeeded: announced ? undefined : "Matching finished",
+        succeeded: announced ? undefined : MATCH_FINISHED_TEXT,
         onEnded: () => {
           // "Matching 18 tracks on Beatport." is only true while it runs.
           dismissKey(MATCH_STARTED_TOAST);
@@ -163,7 +229,7 @@ export function useCleanMatch(onEnded: () => void): CleanMatch {
         let began = false;
         void follow(
           key,
-          () => bridge({ selection, rematch: again, ...(runLabel ? { label: clampLabel(runLabel) } : {}) }),
+          () => bridge(matchRequestFor(selection, again, runLabel)),
           (answer) => {
             began = true;
             const jobId = answer.job_id ?? answer.id;
