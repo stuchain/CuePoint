@@ -318,7 +318,7 @@ and choose **Reload Tag** to see the new values. The same line closes the window
 after a Sync.
 
 If some of the ticked tracks are still **To check**, a warning above the buttons
-says **Includes N you haven't checked.** Sync confirms their matches too. **Leave
+says **Includes N you have not checked.** Sync confirms their matches too. **Leave
 them out** takes them out of this Sync: the files are read again for the smaller
 selection and the title and the button count only the rest. If every ticked track
 is unchecked the warning stays, with nothing to leave out.

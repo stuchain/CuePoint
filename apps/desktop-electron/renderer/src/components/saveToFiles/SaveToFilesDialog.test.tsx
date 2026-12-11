@@ -1024,7 +1024,7 @@ describe("Sync: ticked tracks that were never checked", () => {
   it("warns above the footer how many it includes, with a button to leave them out", async () => {
     sync();
     await ready();
-    const notice = screen.getByText("Includes 2 you haven't checked.").closest(".cp-notice")!;
+    const notice = screen.getByText("Includes 2 you have not checked.").closest(".cp-notice")!;
     expect(notice).toHaveClass("cp-notice--warning");
     expect(notice.textContent).toContain("Sync confirms their matches too.");
     expect(within(notice as HTMLElement).getByRole("button", { name: "Leave them out" })).toHaveClass("cp-btn--secondary");
@@ -1042,7 +1042,7 @@ describe("Sync: ticked tracks that were never checked", () => {
     expect(bridge.previewSync.mock.calls[1]![0].selection).toEqual({ track_ids: [1, 2, 3] });
     await ready();
     expect(screen.getByRole("dialog", { name: "Sync 3 tracks to your files" })).toBeInTheDocument();
-    expect(screen.queryByText(/Includes \d+ you haven't checked/)).toBeNull();
+    expect(screen.queryByText(/Includes \d+ you have not checked/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Leave them out" })).toBeNull();
   });
 
@@ -1050,7 +1050,7 @@ describe("Sync: ticked tracks that were never checked", () => {
     let resolve!: (value: unknown) => void;
     bridge.previewSync.mockReturnValueOnce(new Promise((done) => (resolve = done)));
     sync();
-    await screen.findByText("Includes 2 you haven't checked.");
+    await screen.findByText("Includes 2 you have not checked.");
     expect(screen.queryByRole("button", { name: "Leave them out" })).toBeNull();
     await act(async () => resolve({ preview: preview() }));
     expect(await screen.findByRole("button", { name: "Leave them out" })).toBeInTheDocument();
@@ -1063,10 +1063,10 @@ describe("Sync: ticked tracks that were never checked", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog.contains(document.activeElement)).toBe(true);
     expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "BPM" }));
-    const status = screen.getByText("Left out 2 tracks you haven't checked.");
+    const status = screen.getByText("Left out 2 tracks you have not checked.");
     expect(status).toHaveAttribute("role", "status");
     await ready();
-    expect(screen.getByText("Left out 2 tracks you haven't checked.")).toBeInTheDocument();
+    expect(screen.getByText("Left out 2 tracks you have not checked.")).toBeInTheDocument();
   });
 
   it("asks the footer total again for the new preview after Leave them out", async () => {
@@ -1083,19 +1083,19 @@ describe("Sync: ticked tracks that were never checked", () => {
   it("is not shown when nothing is unchecked", async () => {
     sync({ unchecked: [] });
     await ready();
-    expect(screen.queryByText(/you haven't checked/)).toBeNull();
+    expect(screen.queryByText(/you have not checked/)).toBeNull();
   });
 
   it("counts only the unchecked tracks that are in the selection", async () => {
     sync({ unchecked: [5, 99] });
     await ready();
-    expect(screen.getByText("Includes 1 you haven't checked.")).toBeInTheDocument();
+    expect(screen.getByText("Includes 1 you have not checked.")).toBeInTheDocument();
   });
 
   it("says it but does not offer Leave them out when every track is unchecked", async () => {
     sync({ selection: { track_ids: [4, 5] }, count: 2 });
     await ready();
-    expect(screen.getByText("Includes 2 you haven't checked.")).toBeInTheDocument();
+    expect(screen.getByText("Includes 2 you have not checked.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Leave them out" })).toBeNull();
   });
 });

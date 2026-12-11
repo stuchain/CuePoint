@@ -257,7 +257,7 @@ export const KEEP_LABEL = "Only fill empty values (keep what is already in the f
 /** What the warning says when ticked tracks were never checked: a bold lead, then the rest. */
 export function uncheckedLine(count: number): { lead: string; rest: string } {
   return {
-    lead: `Includes ${formatCount(count)} you haven't checked.`,
+    lead: `Includes ${formatCount(count)} you have not checked.`,
     rest: "Sync confirms their matches too.",
   };
 }

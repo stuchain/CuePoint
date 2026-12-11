@@ -710,7 +710,7 @@ export function SaveToFilesDialog({
             )}
             {variant === "sync" && leftOut.length > 0 && (
               <p role="status" className="save-dialog__note">
-                Left out {plural(leftOut.length, "track")} you haven't checked.
+                Left out {plural(leftOut.length, "track")} you have not checked.
               </p>
             )}
           </>

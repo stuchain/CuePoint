@@ -458,10 +458,10 @@ describe("the Sync window's Comment row", () => {
 describe("uncheckedLine", () => {
   it("says how many ticked tracks were never checked, and what Sync does with them", () => {
     expect(uncheckedLine(23)).toEqual({
-      lead: "Includes 23 you haven't checked.",
+      lead: "Includes 23 you have not checked.",
       rest: "Sync confirms their matches too.",
     });
-    expect(uncheckedLine(1000).lead).toBe("Includes 1,000 you haven't checked.");
+    expect(uncheckedLine(1000).lead).toBe("Includes 1,000 you have not checked.");
   });
 });
 
