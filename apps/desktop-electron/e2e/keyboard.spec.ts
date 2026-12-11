@@ -56,9 +56,6 @@ const CONDITIONAL_STOPS: RegExp[] = [
   /^status \| link \| Check files on the Clean page\.$/,
   /^[^|]+ \| button \| (Analyze waveforms|Analyze N waveforms|Analyze again)$/,
   /^region "Waveforms" \| button \| (Pause|Resume)$/,
-  // The Library header drops the First steps chip first when its line is too narrow (LibraryHeader.css),
-  // which depends on the runner's fonts and scale: seen gone on Windows CI.
-  /^banner \| button \| First steps N\/N done$/,
   // Shown only where the updater works: a packaged app (`installed`), or once a check has run.
   /^region "About & updates" \| button \| Check for updates$/,
   // The status strip's button, only while signed out of Beatport (F4 B): a computer with a token in its
@@ -160,7 +157,7 @@ async function tabOrder(window: Page): Promise<{ stops: string[]; orphans: strin
         region: regionOf(el),
         role: roleOf(el),
         // Counts, sizes and the rows a library happens to hold are data, not the page: a digit run is "N", so
-        // "First steps 1/4 done" and "Artist 0960" pin as the stable words around them.
+        // "Artist 0960" pins as the stable words around it.
         name: nameOf(el).slice(0, 60).replace(/\d+/g, "N"),
       };
     });

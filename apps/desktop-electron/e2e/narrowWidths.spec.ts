@@ -215,9 +215,9 @@ test.describe("the tightest rows at 1,024 px wide and 1.5x (P2)", () => {
         await (window as never as Bridge).cuepoint.player.pause();
       });
       await expect(win.locator(".cp-player-bar")).toContainText("Strobe", { timeout: 20_000 });
-      const dialog = win.getByRole("dialog", { name: "Getting started" });
-      // D24: Getting started has no Skip; its × (Close) skips it.
-      if (await dialog.count()) await dialog.getByRole("button", { name: "Close" }).click();
+      // The Get started panel, if this profile opened it, is put away with Hide.
+      const guide = win.getByRole("complementary", { name: "Get started" });
+      if (await guide.count()) await guide.getByRole("button", { name: "Hide" }).click();
       const meta = await win.evaluate(() => {
         const el = document.querySelector<HTMLElement>(".cp-player-bar__meta")!;
         return {

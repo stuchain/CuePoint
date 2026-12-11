@@ -181,13 +181,9 @@ test.describe("The Library page (LIBRARY-11)", () => {
       // DEC-020's registry: enabling one flag is what put this here.
       await openLibrary(window);
 
-      await expect(window.getByText(/Export Collection in xml format/i)).toBeVisible();
-      // One button carries the name: First steps' violet one; the header shows none beside it (C146).
-      await expect(
-        window.getByRole("list", { name: "First steps" }).getByRole("button", { name: "Import a Rekordbox file…" }),
-      ).toBeVisible();
-      await expect(window.getByRole("button", { name: "Import a Rekordbox file…" })).toHaveCount(1);
-      await expect(window.getByRole("button", { name: "How do I get one?" })).toBeVisible();
+      await expect(window.getByText("No library yet")).toBeVisible();
+      // The header's violet Import is always there, and the plain empty state has the same button.
+      await expect(window.getByRole("button", { name: "Import a Rekordbox file…" })).toHaveCount(2);
     } finally {
       await app.close();
     }
@@ -217,23 +213,16 @@ test.describe("The Library page (LIBRARY-11)", () => {
     }
   });
 
-  test("keeps the header buttons on one line beside the First steps chip", async () => {
+  test("keeps the header buttons on one line beside the title", async () => {
     const app = await launch(userDataDir, cuepointHome);
     try {
       const window = await ready(app);
       await importCollection(window, writeExport(workspace, [0, 1, 2, 3, 4, 5]));
       await openLibrary(window);
       await expect(window.getByTestId("library-track-count")).toHaveText("6 tracks");
-      // M106-M108 put the file menu, its state and "last read …" beside the title, and the header
-      // drops the chip first where they do not fit (A1); this looks at a window with room for all.
+      // M106-M108 put the file menu, its state and "last read …" beside the title; this looks at a
+      // window with room for all.
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1600, 900));
-
-      const chip = window.locator(".library-header").getByRole("button", { name: /^First steps/ });
-      await expect(chip).toBeVisible();
-      const title = (await window.locator(".library-header .cp-screen-header__display:visible").boundingBox())!;
-      const chipBox = (await chip.boundingBox())!;
-      expect(chipBox.x, "chip sits to the right of the heading").toBeGreaterThan(title.x);
-      expect(Math.abs(chipBox.y + chipBox.height / 2 - (title.y + title.height / 2))).toBeLessThan(title.height);
 
       const names = ["Check for changes", "Export to Rekordbox…"];
       const tops: number[] = [];
@@ -255,8 +244,6 @@ test.describe("The Library page (LIBRARY-11)", () => {
     const app = await launch(userDataDir, cuepointHome);
     try {
       const window = await ready(app);
-      // Measured without the First steps chip in the header (DEC-248).
-      await window.evaluate(() => localStorage.setItem("cuepoint-first-steps-done", "1"));
       await importCollection(
         window,
         writeExport(

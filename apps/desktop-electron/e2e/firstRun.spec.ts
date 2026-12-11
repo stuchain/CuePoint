@@ -1,7 +1,7 @@
 /**
- * The first run (PAGES-11, DEC-132): a fresh install shows the guide, its
- * import action reaches the Library's import, and a second launch does not
- * show it again.
+ * The first run (PAGES-11, DEC-323): a fresh install shows the Get started panel, its Choose the
+ * file button reaches the Library's import, and Hide leaves the sidebar entry: the next launch of
+ * the same profile does not open it by itself.
  *
  * Each launch gets its own `--user-data-dir` and `CUEPOINT_HOME`, so a run
  * never reads or writes the real CuePoint library. The native file chooser is
@@ -69,50 +69,49 @@ test.describe("The first-run guide (PAGES-11)", () => {
     for (const dir of [userDataDir, cuepointHome]) rmSync(dir, { recursive: true, force: true });
   });
 
-  test("a fresh install shows the guide, its import reaches the Library, and the second launch does not show it", async () => {
+  test("a fresh install shows the panel, its import reaches the Library, and a hidden panel stays hidden", async () => {
     const first = await launch(userDataDir, cuepointHome);
     try {
       const window = await firstWindow(first);
       await countFileChoices(first);
 
-      const guide = window.getByRole("dialog", { name: "Getting started" });
+      const guide = window.getByRole("complementary", { name: "Get started" });
       await expect(guide).toBeVisible();
-      await expect(guide.getByRole("img", { name: "Step 1 of 4" })).toBeVisible();
+      await expect(guide.getByText("0 of 6")).toBeVisible();
 
-      // A stray click on the backdrop does not end it.
-      await window.locator(".cp-modal__backdrop").click({ position: { x: 5, y: 5 } });
-      await expect(guide).toBeVisible();
-
-      await guide.getByRole("button", { name: "Next" }).click();
-      await expect(guide.getByRole("img", { name: "Step 2 of 4" })).toBeVisible();
-      await guide.getByRole("button", { name: "Import a Rekordbox file…" }).click();
-
-      await expect(guide).toBeHidden();
+      await guide.getByRole("button", { name: "Choose the file…" }).click();
       await expect.poll(() => fileChoices(first)).toBe(1);
       await expect(window.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
+      // The panel stays: it ticks by itself when the import is done.
+      await expect(guide).toBeVisible();
+
+      await guide.getByRole("button", { name: "Hide" }).click();
+      await expect(guide).toHaveCount(0);
+      await expect(window.getByRole("button", { name: /^Get started, 0 of 6 done$/ })).toBeVisible();
     } finally {
       await first.close();
     }
 
-    // The second launch of the same profile: no guide, and no update note either.
+    // The second launch of the same profile: it stays hidden, and the sidebar entry brings it back.
     const second = await launch(userDataDir, cuepointHome);
     try {
       const window = await firstWindow(second);
-      await expect(window.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
+      await expect(window.getByRole("complementary", { name: "Get started" })).toHaveCount(0);
       await expect(window.getByRole("dialog")).toHaveCount(0);
+      await window.getByRole("button", { name: /^Get started, 0 of 6 done$/ }).click();
+      await expect(window.getByRole("complementary", { name: "Get started" })).toBeVisible();
     } finally {
       await second.close();
     }
   });
 
-  test("the empty Library lists the first steps", async () => {
+  test("the empty Library has its Import button and a plain empty state", async () => {
     const app = await launch(userDataDir, cuepointHome);
     try {
       const window = await firstWindow(app);
-      await window.getByRole("dialog", { name: "Getting started" }).getByRole("button", { name: "Close" }).click();
-      const steps = window.getByRole("list", { name: "First steps" });
-      await expect(steps.getByRole("listitem")).toHaveCount(4);
-      await expect(steps.getByRole("listitem").first()).toHaveAttribute("data-done", "false");
+      await window.getByRole("complementary", { name: "Get started" }).getByRole("button", { name: "Hide" }).click();
+      await expect(window.getByText("No library yet")).toBeVisible();
+      await expect(window.getByRole("button", { name: "Import a Rekordbox file…" })).toHaveCount(2);
     } finally {
       await app.close();
     }

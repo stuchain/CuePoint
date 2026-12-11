@@ -12,7 +12,6 @@
     "navigation \"Main navigation\" | button | Collapse sidebar",
     "banner | button | collection.xml, file menu",
     "banner | button | Check for changes",
-    "banner | button | First steps N/N done",
     "banner | button | Export to Rekordbox…",
     "banner | button | Track details",
     "main | treeitem | All tracks N",
