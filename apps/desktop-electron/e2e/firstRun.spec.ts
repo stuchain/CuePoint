@@ -105,13 +105,13 @@ test.describe("The first-run guide (PAGES-11)", () => {
     }
   });
 
-  test("the empty Library has its Import button and a plain empty state", async () => {
+  test("the empty Library has one Import button and a plain empty state", async () => {
     const app = await launch(userDataDir, cuepointHome);
     try {
       const window = await firstWindow(app);
       await window.getByRole("complementary", { name: "Get started" }).getByRole("button", { name: "Hide" }).click();
       await expect(window.getByText("No library yet")).toBeVisible();
-      await expect(window.getByRole("button", { name: "Import a Rekordbox file…" })).toHaveCount(2);
+      await expect(window.getByRole("button", { name: "Import a Rekordbox file…" })).toHaveCount(1);
     } finally {
       await app.close();
     }

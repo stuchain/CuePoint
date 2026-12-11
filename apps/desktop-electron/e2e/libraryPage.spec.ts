@@ -182,8 +182,8 @@ test.describe("The Library page (LIBRARY-11)", () => {
       await openLibrary(window);
 
       await expect(window.getByText("No library yet")).toBeVisible();
-      // The header's violet Import is always there, and the plain empty state has the same button.
-      await expect(window.getByRole("button", { name: "Import a Rekordbox file…" })).toHaveCount(2);
+      // The header's violet Import is the one Import button: the plain empty state does not repeat it.
+      await expect(window.getByRole("button", { name: "Import a Rekordbox file…" })).toHaveCount(1);
     } finally {
       await app.close();
     }
