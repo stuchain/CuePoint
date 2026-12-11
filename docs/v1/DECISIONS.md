@@ -8908,3 +8908,15 @@ A newer push cancels the run in progress everywhere except on `main` and tags. P
 **Reason**: CI runs the end-to-end suite against the packaged app on all four systems, and 1.0.1 to 1.0.4 shipped the same way. 1.0.5 carries fixes for problems users reported through Sentry (ELECTRON-F, PYTHON-1E, ELECTRON-E) and the Party view (DEC-321), whose Mac Escape path was checked on the owner's Mac over Remote Control.
 
 **Decided with**: User (picks page, 10 Dec 2026, 14:01 Athens: "Ship now, defer them to 1.0.6"; Party view "Ship, then check on the installed 1.0.5") · **Date**: 2026-12-10
+
+## DEC-323 — Get Started Guide Replaces the First-Run Dialog and First Steps
+
+**Status**: Accepted · **Related**: DEC-132, DEC-207, DEC-248, `renderer/src/components/guide/`, `renderer/src/components/shell/RightColumn.tsx`, `renderer/src/components/firstRunMemory.ts`
+
+**Decision**: A new install opens **Get started**, a 320-wide panel in the right column in Track details' place, with six steps that tick from real state: import the Rekordbox file, sign in to Beatport, match one playlist, check its matches, sync into the files, see it in Rekordbox. The first-run dialog (four screens) and the Library's First steps list and chip are removed. The queue still wins over the panel; the header's Details toggle and Ctrl+I close the panel and show Track details. Import cannot be skipped, the others can, and **Skip all, I know CuePoint** marks all but Import skipped (with no library it only hides the panel). The progress is "N of 6" in the panel and as **Get started N/6** in the sidebar above Settings until the guide is done, when `cuepoint-onboarding-complete` is set. Someone who had finished the old tour keeps that key: the panel does not open by itself and the sidebar entry is hidden, and Help › Getting started still opens it. Progress is one JSON key, `cuepoint-guide` (skipped steps, the chosen playlist, "seen in Rekordbox", the files the last sync wrote, hidden, done). Step 3 suggests a playlist of 10 to 40 tracks with the most tracks not looked up yet (smallest with 5 or more when none is in range, never All tracks), from the counts Clean's Playlists table already reads, and starts the match with Clean's own request. Step 5 ticks when a Sync to files that wrote at least one file ends, seen as the job ends. Show me dims the page and outlines the real control. Help gains **Words CuePoint uses**, one list of terms that the guide's word cards are cut from.
+
+**Reason**: The dialog taught four things before anyone had a library and the checklist ticked work the guide never explained, so a new user met two onboarding surfaces and neither ended where the work ends, in Rekordbox. One panel that stays beside the pages being learned, ticks from what happened, and can be hidden and brought back replaces both.
+
+**Notes**: The files a sync wrote are remembered because the renderer sees only the job end. A Save to files uses the same job type as Sync to files, so it ticks step 5 too.
+
+**Decided with**: User (Batch 3 scope: Get started guide) · **Date**: 2026-12-11

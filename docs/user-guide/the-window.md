@@ -144,7 +144,7 @@ the small Help menu CuePoint used to draw inside the window.
 - **Go**: **Library** (**Ctrl+1**), **Clean** (**Ctrl+2**), **Keys** (**Ctrl+3**),
   **Statistics** (**Ctrl+4**), **Prepare** (**Ctrl+5**) and **Discover** (**Ctrl+6**), in the
   sidebar's order. On a Mac, Cmd takes the place of Ctrl. Settings keeps **Ctrl+,**.
-- **Help**: **Getting started**, **Keyboard shortcuts** (**Ctrl+/**), **Get help**, **How to get
+- **Help**: **Getting started** (opens the Get started panel), **Words CuePoint uses**, **Keyboard shortcuts** (**Ctrl+/**), **Get help**, **How to get
   your Rekordbox file**, **Privacy** (opens Settings → Privacy), and on Windows
   and Linux **About CuePoint**. **Get help** holds the note, the help file and, under
   **Details for support**, **Diagnostics** and **Log viewer**. A menu item ends in "…"
@@ -362,7 +362,7 @@ marked by its text and a bar at its edge, and the link you chose stays marked
 until you scroll, even for the last sections that cannot reach the top of the
 page. **About & updates** shows the version and has **Check for updates** and
 **What's new**, then **Get help**, **Keyboard shortcuts**, **About CuePoint** and
-**Getting started** (the first-run walkthrough again), the same as the Help menu;
+**Getting started** (the Get started panel again), the same as the Help menu;
 when updates cannot be checked, the reason is written above the buttons.
 
 ## Motion

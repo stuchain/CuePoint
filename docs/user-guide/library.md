@@ -44,8 +44,7 @@ yet**. Point at the name for the full path and when CuePoint last read the
 file. Two buttons sit on the right: **Check for changes** (it turns
 primary when the file changed or went missing) and **Export to Rekordbox…** —
 see [Exporting to Rekordbox](rekordbox-export.md). Their words are never cut:
-in a narrow window or at a large size the badge and the First steps chip
-beside the title go first, and the title row wraps before a button shrinks.
+in a narrow window or at a large size the badge beside the title goes first, and the title row wraps before a button shrinks.
 
 To switch to a different Rekordbox file, use **Change file…** in
 **Settings → Rekordbox**, or **File → Import a Rekordbox file…** (**Ctrl+O**).

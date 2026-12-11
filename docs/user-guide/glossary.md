@@ -28,7 +28,17 @@ as they are replaced.
 
 ## Terms
 
+**Help › Words CuePoint uses** lists the terms below that the Get started guide explains, with Key, Set, Collection, Dig and Wantlist, in one dialog.
+
 - **Rekordbox file**: The `rekordbox.xml` you import: a file Rekordbox saved with its tracks and playlists.
+- **Beatport sign-in**: Your Beatport account, so CuePoint can look tracks up and Discover can find new music. Beatport's own page opens for it; CuePoint never sees your password.
+- **To check**: A Beatport match CuePoint is not sure about. It waits for you to use it or leave it out.
+- **Confirmed**: A match you agreed with, or one CuePoint was sure about. Its values are ready to sync.
+- **Sync**: Writes the values you confirmed into your music files. It is the only time CuePoint changes a file, and Undo puts the files back.
+- **Reload Tag**: Rekordbox's own command that reads a track's file again. Needed after every Sync.
+- **Collection**: Your own list of tracks in CuePoint. Not Rekordbox's Collection, which is every track.
+- **Dig**: A search on Discover for new Beatport music, built from the artists and labels already in your library.
+- **Wantlist**: The Beatport tracks you want, kept on Discover with a note, until you have them.
 - **Key**: A track's musical key, written in the notation chosen in Settings
   (Camelot, "8A", by default; or Musical, "Am", or Both) with its name ("A
   minor") in Track details. It is the key you typed, or else the key of the
