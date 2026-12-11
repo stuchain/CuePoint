@@ -582,8 +582,12 @@ details > summary:has(.cp-disclosure)::before {
    list head, one inside a card) keeps 8 in at the sides. */
 .cp-toolbar {
   display: flex;
+  /* A bar that is too narrow for its controls wraps (R2 A): the right-end group (margin-inline-start:
+     auto) goes to the next line, right-aligned, and the rows are 6 apart. Nothing is clipped. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-md);
+  row-gap: var(--space-sm);
   box-sizing: border-box;
   min-height: var(--toolbar-height);
   margin: 0;
@@ -591,6 +595,12 @@ details > summary:has(.cp-disclosure)::before {
   padding-inline: 0;
   border: 0;
   background: transparent;
+}
+
+/* The main button of a bar never folds or shrinks (R2 A): it keeps the width of its words. */
+:where(.cp-toolbar) .cp-btn,
+:where(.cp-toolbar) > .cp-hint {
+  flex: none;
 }
 
 .cp-toolbar--ground,
@@ -607,6 +617,12 @@ details > summary:has(.cp-disclosure)::before {
 .cp-filter-bar__row.cp-toolbar,
 .keys-tracks__toolbar.cp-toolbar {
   padding-inline: var(--space-sm) calc(var(--space-sm) + var(--control-border-width));
+}
+
+/* The Keys tracks bar folds Select all and Open in Library into "•••" when its count is cut
+   (KeysTracks measures that), and the cut needs a bar that does not wrap (R2 A). */
+.keys-tracks__toolbar.cp-toolbar {
+  flex-wrap: nowrap;
 }
 
 /* Buttons in a row are 8 apart (C28). */

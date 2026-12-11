@@ -175,3 +175,14 @@ describe("motion (M373, M380, M381, M387)", () => {
     expect(body(motion, ":root[data-motion-entrance] .cp-inspector[data-ghost][data-ghost]")).toMatch(/cp-to-edge/);
   });
 });
+
+describe("a toolbar that folds or cuts with an ellipsis does not wrap (R2 A)", () => {
+  it("keeps the Keys tracks bar on one line so its count can be cut and the bar can fold", () => {
+    expect(body(index, ".keys-tracks__toolbar.cp-toolbar")).toMatch(/flex-wrap:\s*nowrap/);
+  });
+
+  it("keeps the review footer on one line, its facts give way with an ellipsis", () => {
+    const sheet = Object.entries(SHEETS).find(([name]) => name.endsWith("clean/match/match.css"))![1];
+    expect(body(sheet, ".review__footer")).toMatch(/flex-wrap:\s*nowrap/);
+  });
+});
