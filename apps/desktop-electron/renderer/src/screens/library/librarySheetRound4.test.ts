@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 
 import collectionsCss from "./CollectionsPane.css?raw";
 import filterBarCss from "./FilterBar.css?raw";
-import firstStepsCss from "./FirstSteps.css?raw";
 import headerCss from "./LibraryHeader.css?raw";
 import libraryCss from "./library.css?raw";
 import pickerCss from "./PickerDialog.css?raw";
@@ -26,9 +25,8 @@ function body(css: string, selector: string): string {
 }
 
 describe("the Library's menus (M69, M112, M288, M289)", () => {
-  it("opens the quick-filter list and the first-steps popover 2xs off their trigger (M69 A)", () => {
+  it("opens the quick-filter list 2xs off its trigger (M69 A)", () => {
     expect(body(quickCss, ".cp-quick__panel")).toMatch(/top:\s*calc\(100% \+ var\(--space-2xs\)\);/);
-    expect(body(firstStepsCss, ".first-steps-note__popover")).toMatch(/top:\s*calc\(100% \+ var\(--space-2xs\)\);/);
   });
 
   it("gives the Key grid its whole width (M112)", () => {
@@ -52,7 +50,6 @@ describe("the Library's menus (M69, M112, M288, M289)", () => {
 
   it("lets a leaving list or popover take no click (M380)", () => {
     expect(body(quickCss, ".cp-quick__panel[data-leaving]")).toMatch(/pointer-events:\s*none;/);
-    expect(body(firstStepsCss, ".first-steps-note__popover[data-leaving]")).toMatch(/pointer-events:\s*none;/);
   });
 });
 

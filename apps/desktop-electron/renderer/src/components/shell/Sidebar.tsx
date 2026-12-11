@@ -14,6 +14,7 @@ import {
 } from "./navRegistry";
 import { Kbd } from "../Kbd";
 import { onMac, shortcutLabel } from "./platformKeys";
+import { GuideSidebarEntry } from "../guide/GuideSidebarEntry";
 import { isDialogOpen } from "./shellKeyboard";
 import { emitShellCommand, useShellCommand } from "./shellCommands";
 import { reportViewState } from "../../api/menuViewState";
@@ -296,6 +297,7 @@ export function Sidebar() {
       <div className="cp-sidebar__group cp-sidebar__group--pinned" key={entry.group}>
         {label}
         {entry.destinations.slice(0, -1).map(renderLink)}
+        <GuideSidebarEntry collapsed={collapsed} />
         <div className="cp-sidebar__foot">
           {last ? renderLink(last) : null}
           {toggleButton}

@@ -8,6 +8,7 @@ import { DEFAULT_SCALE, SCALE_OPTIONS, type ScaleFactor } from "../tokens/scale"
 export const MENU_COMMAND_IDS = [
   "settings",
   "getting-started",
+  "words",
   "shortcuts",
   "privacy",
   "get-help",

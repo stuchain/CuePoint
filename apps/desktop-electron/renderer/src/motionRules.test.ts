@@ -254,7 +254,6 @@ const INTERFACE_ELEMENTS: RegExp[] = [
   /\.cp-hint__tip/,
   /\.cp-popover/,
   /\.cp-quick__panel/,
-  /\.first-steps-note__popover/,
   /\.cp-inspector/,
   /\.cp-queue(?![\w-])/,
   /\.cp-side-panel/,

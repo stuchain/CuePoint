@@ -112,7 +112,7 @@ test.describe("Engine startup", () => {
       await window.getByRole("link", { name: "Library" }).click();
 
       await expect(window.locator(".track-table__row").first()).toBeVisible({ timeout: 90_000 });
-      await expect(window.getByText(/Export Collection in xml format/i)).toHaveCount(0);
+      await expect(window.getByText("No library yet")).toHaveCount(0);
     } finally {
       await app.close();
     }

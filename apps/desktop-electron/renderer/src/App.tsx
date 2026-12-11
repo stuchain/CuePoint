@@ -4,7 +4,6 @@ import {
   AboutDialog,
   DiagnosticsDialog,
   LogViewerDialog,
-  OnboardingDialog,
   PrivacyDialog,
   RekordboxInstructionsDialog,
   GetHelpDialog,
@@ -51,6 +50,7 @@ import {
 import { sendExitClearing } from "./screens/exitClearing";
 import {
   importOpening,
+  importPath,
   libraryImportState,
   libraryExportState,
   exportOpening,
@@ -98,6 +98,10 @@ import { ScaleProvider } from "./tokens/ScaleContext";
 import { ThemeProvider } from "./tokens/ThemeContext";
 import { useNavigationBreadcrumbs, usePageTiming } from "./reporting";
 import { Phase14Note } from "./components/Phase14Note";
+import { GuideDock } from "./components/guide/GuideDock";
+import { GuideSpotlight } from "./components/guide/GuideSpotlight";
+import { initGuide, openGuide, useGuideOpen } from "./components/guide/guideState";
+import { WordsDialog } from "./components/guide/WordsDialog";
 import { WhatsNew } from "./components/updates/WhatsNew";
 import { phase14NoteDue, shouldShowOnboarding } from "./components/firstRunMemory";
 import { applyFreshStart } from "./freshStart";
@@ -134,9 +138,10 @@ function AppShell() {
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
-  // A new user sees the guide; someone who finished the old tour sees the note once
-  // (DEC-207). Never both: the guide marks the note seen when it is finished.
-  const [onboardingOpen, setOnboardingOpen] = useState(() => shouldShowOnboarding());
+  // A new user sees the Get started guide in the right column; someone who finished the old tour
+  // sees the note once (DEC-207). Never both: the guide marks the note seen when it is finished.
+  const guideOpen = useGuideOpen();
+  const [wordsOpen, setWordsOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(() => !shouldShowOnboarding() && phase14NoteDue());
   const [rekordboxOpen, setRekordboxOpen] = useState(false);
   const [logViewerOpen, setLogViewerOpen] = useState(false);
@@ -277,13 +282,12 @@ function AppShell() {
             refreshWith={refreshOpening(slotLocation)}
             trackWith={trackOpening(slotLocation)}
             importWith={importOpening(slotLocation)}
+            importPathWith={importPath(slotLocation)}
             exportWith={exportOpening(slotLocation)}
             onOpeningApplied={clearOpening}
-            onOpenRekordboxInstructions={() => setRekordboxOpen(true)}
             onOpenInClean={openInClean}
             onOpenMissingFiles={openMissingFiles}
             onOpenMatch={openMatching}
-            onOpenToken={() => navigate("/settings", { state: settingsFocusState("beatport-token") })}
             onOpenEntity={openEntity}
             onOpenSimilar={openSimilar}
             onOpenInPrepare={openInPrepare}
@@ -322,7 +326,7 @@ function AppShell() {
         return (
           <SettingsScreen
             onOpenPrivacy={() => setPrivacyOpen(true)}
-            onOpenOnboarding={() => setOnboardingOpen(true)}
+            onOpenOnboarding={openGuide}
             // M489: About & updates opens these as the native menu does.
             onOpenHelp={() => setGetHelpOpen(true)}
             onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -339,7 +343,8 @@ function AppShell() {
   // Check for changes are the Library's own buttons, reached by way of the Library.
   useMenuCommands({
     settings: () => navigate("/settings"),
-    "getting-started": () => setOnboardingOpen(true),
+    "getting-started": openGuide,
+    words: () => setWordsOpen(true),
     shortcuts: () => setShortcutsOpen(true),
     // The choices live in Settings → Privacy; the dialog only explains them.
     privacy: () => navigate("/settings", { state: settingsFocusState("privacy") }),
@@ -407,7 +412,7 @@ function AppShell() {
         onBlockedClick={() => setBannerPulse((n) => n + 1)}
         sidebar={<Sidebar />}
         inspector={
-          <RightColumn>
+          <RightColumn guide={<GuideDock />}>
             <TrackInspector>
               <InspectorSlotOutlet />
             </TrackInspector>
@@ -475,33 +480,17 @@ function AppShell() {
         }}
       />
       <DiagnosticsDialog open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
-      <OnboardingDialog
-        open={onboardingOpen}
-        covered={rekordboxOpen}
-        onComplete={() => setOnboardingOpen(false)}
-        onShowExport={() => setRekordboxOpen(true)}
-        onImport={() => navigate("/library", { state: libraryImportState() })}
-        onMatch={() => openMatching()}
-        onSignIn={() => {
-          // The guide stays open and ticks through onBeatportAuthChanged; Settings reports a
-          // failed sign-in. Without the bridge, Settings is where to go instead.
-          const signIn = window.cuepoint?.beatportSignIn;
-          if (signIn) {
-            signIn().catch(() => {});
-            return;
-          }
-          setOnboardingOpen(false);
-          navigate("/settings", { state: settingsFocusState("beatport-token") });
-        }}
-      />
       <Phase14Note
         open={noteOpen}
         onClose={closeNote}
         onChangeSize={() => navigate("/settings", { state: settingsFocusState("size") })}
         onMatch={() => openMatching()}
       />
-      {/* After the guide and the Phase 14 note: one dialog at a time (DIST-07). */}
-      <WhatsNew hold={onboardingOpen || noteOpen} />
+      {/* After the Get started panel and the Phase 14 note: one dialog at a time (DIST-07). */}
+      <WhatsNew hold={guideOpen || noteOpen} />
+      <WordsDialog open={wordsOpen} onClose={() => setWordsOpen(false)} />
+      {/* Show me: the spotlight on a real control, for the guide's steps. */}
+      <GuideSpotlight />
       <RekordboxInstructionsDialog open={rekordboxOpen} onClose={() => setRekordboxOpen(false)} />
       <LogViewerDialog open={logViewerOpen} onClose={() => setLogViewerOpen(false)} />
     </>
@@ -514,6 +503,8 @@ export default function App() {
   useState(applyLaunchDestination);
   // Clean on Match → Playlists and Discover on New dig, once per start (a session keeps its tabs).
   useState(applyFreshStart);
+  // Whether the Get started guide opens by itself, from what storage remembers.
+  useState(initGuide);
 
   return (
     <HashRouter>

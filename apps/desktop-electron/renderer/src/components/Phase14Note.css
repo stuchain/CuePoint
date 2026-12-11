@@ -1,0 +1,14 @@
+/* The one note someone who updates sees (DEC-207): each line is its own short paragraph. */
+.phase14-note__line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-md);
+}
+
+.phase14-note__line p {
+  margin: 0;
+  font-family: var(--font-data);
+  line-height: 1.5;
+}

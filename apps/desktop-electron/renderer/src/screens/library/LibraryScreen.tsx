@@ -98,8 +98,7 @@ import { smartQuery, type SmartAttachment } from "./smartFilter";
 import { deletedLine, mergedLine, type TagPatch } from "./tagManager";
 import { describeRule, type ValueNames } from "./filterText";
 import { emptyStateFor, type EmptyActionId } from "./libraryEmpty";
-import { FirstSteps, FirstStepsNote } from "./FirstSteps";
-import { firstStepsDone } from "../../components/firstRunMemory";
+import { EmptyState, IMPORT_COLLECTION_LABEL } from "../../components/EmptyState";
 import { LibraryEmptyState } from "./LibraryEmptyState";
 import { LibraryKeyNote } from "./LibraryKeyNote";
 import { LibraryNoKeyNote } from "./LibraryNoKeyNote";
@@ -209,8 +208,6 @@ const BUSY_LABEL: Record<Exclude<Busy, null>, string> = {
 };
 
 export interface LibraryScreenProps {
-  /** Opens the "how do I export from Rekordbox" dialog the shell owns. */
-  onOpenRekordboxInstructions?: () => void;
   /**
    * Rules to open the whole library filtered by (CLEAN-12, DEC-075).
    *
@@ -234,6 +231,8 @@ export interface LibraryScreenProps {
    * "Import a Rekordbox file…" (FLW-20) does what the Library's own button does.
    */
   importWith?: string | null;
+  /** The file `importWith` reads without asking, when the guide sent one (a file dropped on it). */
+  importPathWith?: string | null;
   /** Open the Export to Rekordbox dialog once, for the navigation this token names (M497). */
   exportWith?: string | null;
   /**
@@ -278,16 +277,14 @@ export interface LibraryScreenProps {
    * `App.tsx`. Absent, nothing offers it.
    */
   onOpenInPrepare?: (setId: number) => void;
-  /** Open Settings at the Beatport token (RUN-3's checklist). A prop so routing stays in `App.tsx`. */
-  onOpenToken?: () => void;
 }
 
 export function LibraryScreen({
-  onOpenRekordboxInstructions,
   openWith,
   refreshWith,
   trackWith,
   importWith,
+  importPathWith,
   exportWith,
   onOpeningApplied,
   onOpenInClean,
@@ -297,7 +294,6 @@ export function LibraryScreen({
   onOpenEntity,
   onOpenSimilar,
   onOpenInPrepare,
-  onOpenToken,
 }: LibraryScreenProps) {
   const playMarks = useTrackPlayMarks(trackIdOf);
   const { push } = useToast();
@@ -1808,13 +1804,13 @@ export function LibraryScreen({
     return picked.canceled ? null : picked.filePath;
   }, [push]);
 
-  const handleImport = useCallback(async () => {
+  const handleImport = useCallback(async (givenPath?: string | null) => {
     const start = window.cuepoint?.startLibraryImport;
     if (!start) {
       push(NEEDS_DESKTOP, "warning");
       return;
     }
-    const xmlPath = await pickFile();
+    const xmlPath = givenPath || (await pickFile());
     if (!xmlPath) return;
 
     setLastApplied(null);
@@ -1880,8 +1876,8 @@ export function LibraryScreen({
     if (!importWith || importedWith.current === importWith) return;
     importedWith.current = importWith;
     onOpeningApplied?.();
-    void handleImport();
-  }, [handleImport, importWith, onOpeningApplied]);
+    void handleImport(importPathWith);
+  }, [handleImport, importPathWith, importWith, onOpeningApplied]);
 
   const handleApply = useCallback(
     async ({ confirmReferences }: { confirmReferences: boolean }) => {
@@ -2133,26 +2129,24 @@ export function LibraryScreen({
     );
   }
 
-  // Nothing imported: the header's one button, and the checklist whose first step teaches it
-  // (LIB-2, K16); it ticks from real state (RUN-3, PAGES-11).
+  // Nothing imported: the header's one button, and a plain empty state with the same button.
+  // The Get started guide in the right column teaches the rest.
   if (!summary || summary.library_empty || summary.source === null) {
     return (
       <div className="screen screen--stack screen--scroll library-screen">
         <LibraryHeader
           summary={summary}
-          importInFirstSteps={!firstStepsDone()}
           busy={busy}
           busyLabel={busy ? BUSY_LABEL[busy] : null}
           onCheck={() => void handleCheck()}
           onImport={() => void handleImport()}
           onExport={() => openExport(NOTHING_TICKED)}
         />
-        <FirstSteps
-          imported={false}
-          onMatch={() => onOpenMatch?.()}
-          onAddToken={() => onOpenToken?.()}
-          onImport={() => void handleImport()}
-          onHowToExport={onOpenRekordboxInstructions}
+        <EmptyState
+          icon="library"
+          headline="No library yet"
+          description="Import the file Rekordbox saved, and your tracks and playlists show up here."
+          action={{ label: IMPORT_COLLECTION_LABEL, onClick: () => void handleImport(), disabled: busy !== null }}
         />
         <RefreshPreviewDialog
           open={diff !== null}
@@ -2213,9 +2207,6 @@ export function LibraryScreen({
         onImport={() => void handleImport()}
         onExport={() => openExport(NOTHING_TICKED)}
         appliedLine={lastApplied ? appliedLine(lastApplied) : null}
-        extra={
-          <FirstStepsNote onMatch={() => onOpenMatch?.()} onAddToken={() => onOpenToken?.()} />
-        }
       />
 
       <div className="library-screen__body">

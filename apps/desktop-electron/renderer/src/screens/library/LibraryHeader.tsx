@@ -62,8 +62,6 @@ interface LibraryHeaderProps {
   scopeTrail?: readonly string[];
   /** A folder is selected: its facts line says what it holds instead of "0 tracks" (R7-5). */
   folder?: { count: number; noun: "playlist" | "Collection" } | null;
-  /** First steps is showing its own violet Import, so the header shows none: one Import, not two (C146). */
-  importInFirstSteps?: boolean;
   /**
    * The file the library was read from is shown on All tracks only (D14, M108): a Collection or a
    * playlist is not "from" a file, so its title row has none. Defaults to true.
@@ -268,7 +266,6 @@ export function LibraryHeader({
   onCopyPath,
   onSaveToFiles,
   scopeNote = null,
-  importInFirstSteps = false,
   facts = null,
   fallbackCount = 0,
   busy,
@@ -292,11 +289,9 @@ export function LibraryHeader({
         <ScreenHeader
           title="Library"
           actions={
-            importInFirstSteps ? undefined : (
-              <Button variant="primary" onClick={onImport} disabled={disabled}>
-                {busy === "importing" ? busyLabel : "Import a Rekordbox file…"}
-              </Button>
-            )
+            <Button variant="primary" onClick={onImport} disabled={disabled}>
+              {busy === "importing" ? busyLabel : "Import a Rekordbox file…"}
+            </Button>
           }
         />
       </div>

@@ -1,10 +1,10 @@
 /**
- * The first run, wired (PAGES-11): a fresh install shows the guide, its actions
- * reach the Library's import and Clean's match window, a second start does not
- * show it, and someone who finished the old tour is told once what changed.
+ * The first run, wired: a fresh install opens the Get started guide in the right column, its
+ * actions reach the Library's import and Settings, Hide leaves the sidebar entry that brings it
+ * back, and someone who finished the old tour is not shown it and is told once what changed.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import App from "./App";
@@ -14,12 +14,9 @@ type Send = (id: string) => void;
 let send: Send;
 let bridge: Record<string, unknown>;
 
-const guide = () => screen.queryByRole("dialog", { name: "Getting started" });
+const guide = () => screen.queryByRole("complementary", { name: "Get started" });
+const entry = () => screen.queryByRole("button", { name: /^Get started, \d of 6 done$/ });
 const note = () => screen.queryByRole("dialog", { name: "What changed" });
-
-async function toScreen(step: number) {
-  for (let i = 1; i < step; i += 1) await userEvent.click(screen.getByRole("button", { name: "Next" }));
-}
 
 beforeEach(() => {
   localStorage.clear();
@@ -61,41 +58,50 @@ afterEach(() => {
 });
 
 describe("a fresh install", () => {
-  it("shows the guide, and not the update note", async () => {
+  it("opens the guide in the right column, and not the update note", async () => {
     render(<App />);
     expect(guide()).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /^Step 1 of 4/ })).toBeInTheDocument();
+    expect(within(guide()!).getByText("0 of 6")).toBeInTheDocument();
+    expect(within(guide()!).getByRole("button", { name: "Choose the file…" })).toBeInTheDocument();
     expect(note()).toBeNull();
+    // It is in Track details' place.
+    expect(screen.queryByRole("complementary", { name: "Track details" })).toBeNull();
   });
 
-  it("Import a Rekordbox file… reaches the Library's import", async () => {
-    // With a library already imported the step shows its done line instead of the action.
+  it("Choose the file… reaches the Library's import", async () => {
     bridge.getLibraryHealth = vi.fn().mockResolvedValue({ track_count: 0, counts: [], detections: [], unavailable_roots: [] });
     render(<App />);
-    await toScreen(2);
-    await userEvent.click(within(guide()!).getByRole("button", { name: "Import a Rekordbox file…" }));
-    expect(guide()).toBeNull();
+    await userEvent.click(within(guide()!).getByRole("button", { name: "Choose the file…" }));
     await waitFor(() => expect(bridge.openXmlFileDialog).toHaveBeenCalledTimes(1));
     expect(window.location.hash).toBe("#/library");
+    // The panel stays: it ticks when the import is done.
+    expect(guide()).toBeInTheDocument();
   });
 
-  it("Match tracks… opens Clean", async () => {
+  it("imports a file dropped on it, from the path the bridge gives, without the file dialog", async () => {
+    bridge.getLibraryHealth = vi.fn().mockResolvedValue({ track_count: 0, counts: [], detections: [], unavailable_roots: [] });
+    bridge.resolveDroppedFilePath = vi.fn().mockReturnValue("/Users/dj/Downloads/rekordbox.xml");
+    bridge.startLibraryImport = vi.fn().mockRejectedValue(new Error("stopped here"));
     render(<App />);
-    await toScreen(3);
-    const match = screen.getByRole("button", { name: "Match on Beatport…" });
-    await waitFor(() => expect(match).toBeEnabled());
-    await userEvent.click(match);
-    expect(guide()).toBeNull();
-    await waitFor(() => expect(window.location.hash).toBe("#/clean"));
+    const file = new File(["<DJ_PLAYLISTS/>"], "rekordbox.xml", { type: "text/xml" });
+    fireEvent.drop(screen.getByText("Drop rekordbox.xml here"), { dataTransfer: { files: [file], types: ["Files"] } });
+    await waitFor(() =>
+      expect(bridge.startLibraryImport).toHaveBeenCalledWith({ xml_path: "/Users/dj/Downloads/rekordbox.xml" }),
+    );
+    expect(bridge.openXmlFileDialog).not.toHaveBeenCalled();
+  });
+
+  it("the empty Library keeps its Import button", async () => {
+    bridge.getLibraryHealth = vi.fn().mockResolvedValue({ track_count: 0, counts: [], detections: [], unavailable_roots: [] });
+    render(<App />);
+    expect((await screen.findAllByRole("button", { name: "Import a Rekordbox file…" })).length).toBeGreaterThan(0);
   });
 
   it("Sign in to Beatport starts the sign-in and leaves the guide open", async () => {
     const signIn = vi.fn().mockResolvedValue({ state: "signed_in" });
     bridge.beatportSignIn = signIn;
     render(<App />);
-    await toScreen(4);
-    // Inside the guide: the status strip has its own "Sign in to Beatport" while signed out (F4 B).
-    await userEvent.click(within(guide()!).getByRole("button", { name: "Sign in to Beatport" }));
+    await userEvent.click(await within(guide()!).findByRole("button", { name: "Sign in to Beatport" }));
     expect(signIn).toHaveBeenCalledTimes(1);
     expect(guide()).toBeInTheDocument();
   });
@@ -103,74 +109,75 @@ describe("a fresh install", () => {
   it("Sign in to Beatport swallows a failed sign-in: Settings reports it", async () => {
     bridge.beatportSignIn = vi.fn().mockRejectedValue(new Error("closed"));
     render(<App />);
-    await toScreen(4);
-    // Inside the guide: the status strip has its own "Sign in to Beatport" while signed out (F4 B).
-    await userEvent.click(within(guide()!).getByRole("button", { name: "Sign in to Beatport" }));
+    await userEvent.click(await within(guide()!).findByRole("button", { name: "Sign in to Beatport" }));
     expect(guide()).toBeInTheDocument();
   });
 
   it("Sign in to Beatport opens Settings when the bridge cannot sign in", async () => {
     render(<App />);
-    await toScreen(4);
-    // Inside the guide: the status strip has its own "Sign in to Beatport" while signed out (F4 B).
-    await userEvent.click(within(guide()!).getByRole("button", { name: "Sign in to Beatport" }));
-    expect(guide()).toBeNull();
+    await userEvent.click(await within(guide()!).findByRole("button", { name: "Sign in to Beatport" }));
     await waitFor(() => expect(window.location.hash).toBe("#/settings"));
   });
 
-  it("How do I get one? opens the Rekordbox instructions over the guide, which comes back where it was", async () => {
-    render(<App />);
-    await toScreen(2);
-    await userEvent.click(within(guide()!).getByRole("button", { name: "How do I get one?" }));
-    expect(await screen.findByRole("dialog", { name: "How to get your Rekordbox file" })).toBeInTheDocument();
-    expect(guide()).toBeNull();
-    await userEvent.keyboard("{Escape}");
-    expect(await screen.findByRole("dialog", { name: "Getting started" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /^Step 2 of 4/ })).toBeInTheDocument();
-  });
-
-  it("Escape counts as Skip: it ends the guide for good (D24)", async () => {
+  it("Hide puts the guide away, leaves 'Get started N/6' in the sidebar, and the entry brings it back", async () => {
     const first = render(<App />);
-    await userEvent.keyboard("{Escape}");
+    expect(entry()).toBeInTheDocument();
+    await userEvent.click(within(guide()!).getByRole("button", { name: "Hide" }));
     expect(guide()).toBeNull();
+    expect(entry()).toHaveTextContent(/Get started\s*\d\/6/);
+
+    // Hidden stays hidden at the next start, and the entry is still there.
     first.unmount();
     render(<App />);
     expect(guide()).toBeNull();
+    await userEvent.click(entry()!);
+    expect(guide()).toBeInTheDocument();
   });
 
-  it("the × ends it for good too, and the next start shows neither the guide nor the note", async () => {
-    const first = render(<App />);
-    await userEvent.click(within(guide()!).getByRole("button", { name: "Close" }));
-    expect(guide()).toBeNull();
-    first.unmount();
+  it("Skip all with no library only hides the guide", async () => {
+    bridge.getLibraryHealth = vi.fn().mockResolvedValue({ track_count: 0, counts: [], detections: [], unavailable_roots: [] });
     render(<App />);
+    await userEvent.click(within(guide()!).getByRole("button", { name: "Skip all, I know CuePoint" }));
     expect(guide()).toBeNull();
-    await act(async () => {});
-    expect(note()).toBeNull();
+    expect(entry()).toHaveTextContent(/0\/6/);
+  });
+
+  it("Skip all with a library skips everything but Import, and finishes the guide for good", async () => {
+    render(<App />);
+    await within(guide()!).findByText("1 of 6");
+    await userEvent.click(within(guide()!).getByRole("button", { name: "Skip all, I know CuePoint" }));
+    await waitFor(() => expect(within(guide()!).getByText("6 of 6")).toBeInTheDocument());
+    await waitFor(() => expect(entry()).toBeNull());
+    expect(localStorage.getItem("cuepoint-onboarding-complete")).toBe("1");
   });
 });
 
-describe("Help → Getting started", () => {
-  it("opens the guide at the start, whatever screen it was last on", async () => {
+describe("Help", () => {
+  it("› Getting started opens the guide, and › Words CuePoint uses its list of words", async () => {
     localStorage.setItem("cuepoint-onboarding-complete", "1");
     localStorage.setItem("cuepoint-phase14-note-seen", "1");
     render(<App />);
     expect(guide()).toBeNull();
+    // Someone who finished the old tour has no sidebar entry.
+    expect(entry()).toBeNull();
+
     act(() => send("getting-started"));
-    expect(await screen.findByRole("img", { name: /^Step 1 of 4/ })).toBeInTheDocument();
-    await toScreen(3);
-    await userEvent.keyboard("{Escape}");
-    act(() => send("getting-started"));
-    expect(await screen.findByRole("img", { name: /^Step 1 of 4/ })).toBeInTheDocument();
+    expect(await screen.findByRole("complementary", { name: "Get started" })).toBeInTheDocument();
+
+    act(() => send("words"));
+    const words = await screen.findByRole("dialog", { name: "Words CuePoint uses" });
+    expect(within(words).getByText("Reload Tag")).toBeInTheDocument();
+    expect(within(words).getByText("Wantlist")).toBeInTheDocument();
   });
 });
 
 describe("someone who finished the old tour", () => {
   beforeEach(() => localStorage.setItem("cuepoint-onboarding-complete", "1"));
 
-  it("sees the note once, with the size and the key count", async () => {
+  it("sees the note once, with the size and the key count, and no guide", async () => {
     const first = render(<App />);
     expect(guide()).toBeNull();
+    expect(entry()).toBeNull();
     expect(await screen.findByRole("dialog", { name: "What changed" })).toBeInTheDocument();
     expect(screen.getByText("Keys now come only from Beatport. 8 of your tracks have a key.")).toBeInTheDocument();
     await userEvent.click(footerClose());
@@ -202,12 +209,10 @@ function footerClose(): HTMLElement {
   return screen.getAllByRole("button", { name: "Close" }).find((b) => !b.classList.contains("cp-close"))!;
 }
 
-describe("the first-run guide in the whole app accessibility (HARDEN-08)", () => {
-  it("has no WCAG 2.2 A or AA violations with the guide open over the shell, and after Next", async () => {
+describe("the guide in the whole app accessibility (HARDEN-08)", () => {
+  it("has no WCAG 2.2 A or AA violations with the guide open over the shell", async () => {
     render(<App />);
-    await screen.findByRole("dialog", { name: "Getting started" });
-    await expectNoAxeViolations();
-    await toScreen(2);
+    await screen.findByRole("complementary", { name: "Get started" });
     await expectNoAxeViolations();
   });
 });

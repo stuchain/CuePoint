@@ -269,8 +269,7 @@
 :root[data-motion-entrance] .cp-status__running,
 :root[data-motion-entrance] .cp-wheel-pop,
 :root[data-motion-entrance] .cp-suggest__list,
-:root[data-motion-entrance] .cp-quick__panel,
-:root[data-motion-entrance] .first-steps-note__popover {
+:root[data-motion-entrance] .cp-quick__panel {
   animation:
     cp-drop-in var(--motion-base) var(--motion-ease-out),
     cp-fade-in var(--motion-base) var(--motion-ease-out);
@@ -290,8 +289,7 @@
 :root[data-motion-entrance] [data-placement="top"].cp-status__running,
 :root[data-motion-entrance] [data-placement="top"].cp-wheel-pop,
 :root[data-motion-entrance] [data-placement="top"].cp-suggest__list,
-:root[data-motion-entrance] [data-placement="top"].cp-quick__panel,
-:root[data-motion-entrance] [data-placement="top"].first-steps-note__popover {
+:root[data-motion-entrance] [data-placement="top"].cp-quick__panel {
   animation:
     cp-rise-in var(--motion-base) var(--motion-ease-out),
     cp-fade-in var(--motion-base) var(--motion-ease-out);
@@ -303,8 +301,7 @@
 :root[data-motion-entrance] .cp-track-menu__submenu[data-leaving],
 :root[data-motion-entrance] .cp-status__running[data-leaving],
 :root[data-motion-entrance] .cp-suggest__list[data-leaving],
-:root[data-motion-entrance] .cp-quick__panel[data-leaving],
-:root[data-motion-entrance] .first-steps-note__popover[data-leaving] {
+:root[data-motion-entrance] .cp-quick__panel[data-leaving] {
   animation:
     cp-lift-out var(--motion-quick) var(--motion-ease-in) forwards,
     cp-fade-out var(--motion-quick) var(--motion-ease-in) forwards;
@@ -315,8 +312,7 @@
 :root[data-motion-entrance] [data-placement="top"][data-leaving].cp-status__running,
 :root[data-motion-entrance] [data-placement="top"][data-leaving].cp-wheel-pop,
 :root[data-motion-entrance] [data-placement="top"][data-leaving].cp-suggest__list,
-:root[data-motion-entrance] [data-placement="top"][data-leaving].cp-quick__panel,
-:root[data-motion-entrance] [data-placement="top"][data-leaving].first-steps-note__popover {
+:root[data-motion-entrance] [data-placement="top"][data-leaving].cp-quick__panel {
   animation:
     cp-sink-out var(--motion-quick) var(--motion-ease-in) forwards,
     cp-fade-out var(--motion-quick) var(--motion-ease-in) forwards;
@@ -334,8 +330,7 @@
 :root[data-motion-entrance] .cp-track-menu[data-leaving],
 :root[data-motion-entrance] .cp-status__running[data-leaving],
 :root[data-motion-entrance] .cp-suggest__list[data-leaving],
-:root[data-motion-entrance] .cp-quick__panel[data-leaving],
-:root[data-motion-entrance] .first-steps-note__popover[data-leaving] {
+:root[data-motion-entrance] .cp-quick__panel[data-leaving] {
   pointer-events: none;
 }
 

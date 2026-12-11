@@ -152,13 +152,23 @@ export function trackOpening(location: { state: unknown; key: string }): TrackOp
 }
 
 const IMPORT_KEY = "cuepointLibraryImport";
+const IMPORT_PATH_KEY = "cuepointLibraryImportPath";
 
 /**
  * The location state that opens the Library and starts the import's file choice: File →
  * "Import a Rekordbox file…" (FLW-20) does what the Library's own button does.
  */
-export function libraryImportState(): Record<string, unknown> {
-  return { [IMPORT_KEY]: true };
+export function libraryImportState(path?: string | null): Record<string, unknown> {
+  // A path (a file dropped on the Get started guide) skips the file dialog.
+  return path ? { [IMPORT_KEY]: true, [IMPORT_PATH_KEY]: path } : { [IMPORT_KEY]: true };
+}
+
+/** The file an import was asked to read without the dialog, or null when it should ask. */
+export function importPath(location: { state: unknown }): string | null {
+  const state = location.state;
+  if (!state || typeof state !== "object") return null;
+  const path = (state as Record<string, unknown>)[IMPORT_PATH_KEY];
+  return typeof path === "string" && path !== "" ? path : null;
 }
 
 const EXPORT_KEY = "cuepointLibraryExport";

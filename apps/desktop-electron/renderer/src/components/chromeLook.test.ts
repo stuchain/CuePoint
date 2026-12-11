@@ -12,7 +12,6 @@ import suggest from "./SuggestInput.css?raw";
 import globalSearch from "./shell/GlobalSearch.css?raw";
 import wheelPopover from "./wheel/WheelPopover.css?raw";
 import wheelButton from "./wheel/WheelButton.css?raw";
-import firstSteps from "../screens/library/FirstSteps.css?raw";
 import quickFilters from "../screens/library/QuickFilters.css?raw";
 import filterBar from "../screens/library/FilterBar.css?raw";
 import button from "./Button.css?raw";
@@ -38,7 +37,6 @@ const SHEETS: Record<string, string> = {
   GlobalSearch: globalSearch,
   WheelPopover: wheelPopover,
   WheelButton: wheelButton,
-  FirstSteps: firstSteps,
   QuickFilters: quickFilters,
   FilterBar: filterBar,
   Button: button,
@@ -49,13 +47,12 @@ const SHEETS: Record<string, string> = {
 };
 
 /**
- * The sheets that hold a floating surface: the menus, the wheel popover, the hint tip, the first-steps popover and the toast.
+ * The sheets that hold a floating surface: the menus, the wheel popover, the hint tip and the toast.
  * P50 adds the lists under a field: the suggestion list, the quick-filter panels and the filter builder.
  */
 const POPOVER_SHEETS: string[] = [
   "TrackContextMenu",
   "WheelPopover",
-  "FirstSteps",
   "Toast",
   "Hint",
   "SuggestInput",

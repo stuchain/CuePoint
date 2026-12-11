@@ -1,7 +1,6 @@
 export { AboutDialog } from "./AboutDialog";
 export { DiagnosticsDialog } from "./DiagnosticsDialog";
 export { Hint } from "./Hint";
-export { OnboardingDialog } from "./OnboardingDialog";
 export { PrivacyDialog } from "./PrivacyDialog";
 export { GetHelpDialog } from "./GetHelpDialog";
 export { RekordboxInstructionsDialog } from "./RekordboxInstructionsDialog";

@@ -6,7 +6,7 @@ import { Button } from "./Button";
 import { Modal } from "./Modal";
 import { markPhase14NoteSeen } from "./firstRunMemory";
 import { hasStoredScale } from "../tokens/scale";
-import "./OnboardingDialog.css";
+import "./Phase14Note.css";
 
 interface Phase14NoteProps {
   open: boolean;

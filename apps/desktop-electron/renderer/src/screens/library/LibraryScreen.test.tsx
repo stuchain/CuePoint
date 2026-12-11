@@ -511,13 +511,12 @@ function install(overrides: Partial<Bridge> = {}) {
 
 function renderScreen(
   props: {
-    onOpenRekordboxInstructions?: () => void;
     onOpenMatch?: (tracks?: unknown) => void;
-    onOpenToken?: () => void;
     onOpenKeys?: (sources: Array<{ kind: "playlist" | "collection" | "set"; id: number }>) => void;
     openWith?: { rules: FilterRuleSet; token: string } | null;
     refreshWith?: string | null;
     importWith?: string | null;
+    importPathWith?: string | null;
   } = {},
 ) {
   const tree = (next: typeof props) => (
@@ -582,8 +581,6 @@ beforeEach(() => {
   // The column layout is persisted (DEC-042), so a test that reordered or
   // hid a column would otherwise decide what the next one opens on.
   localStorage.clear();
-  // The first-steps list waits for the Getting started guide to be finished or closed (M504).
-  localStorage.setItem("cuepoint-onboarding-complete", "1");
 });
 
 afterEach(() => {
@@ -595,63 +592,41 @@ describe("the empty state", () => {
   it("says what to do rather than showing zeroes", async () => {
     renderScreen();
 
-    expect(await screen.findByText(/Export Collection in xml format/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No library yet/i)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Import a Rekordbox file/i })[0]).toBeInTheDocument();
     // Zeroes would read as "your library is empty", which is a different
     // problem from "you have not imported anything".
     expect(screen.queryByTestId("library-track-count")).not.toBeInTheDocument();
   });
 
-  it("offers the export instructions when the shell supplies them", async () => {
-    const onOpen = vi.fn();
-    renderScreen({ onOpenRekordboxInstructions: onOpen });
-
-    await userEvent.click(await screen.findByRole("button", { name: /How do I get/i }));
-
-    expect(onOpen).toHaveBeenCalled();
-  });
-
-  it("has no separate guide panel: the first step carries the words and buttons (K16)", async () => {
-    const onOpen = vi.fn();
-    renderScreen({ onOpenRekordboxInstructions: onOpen });
-
-    await screen.findByText(/Export Collection in xml format/i);
-    expect(screen.queryByText("Nothing imported yet")).toBeNull();
-    expect(screen.queryByRole("list", { name: "Getting started" })).toBeNull();
-    const steps = screen.getByRole("list", { name: "First steps" });
-    const first = within(steps).getAllByRole("listitem")[0];
-    expect(first).toHaveTextContent(
-      "In Rekordbox choose File → Export Collection in XML format, then import that file. Nothing in Rekordbox is changed.",
-    );
-    expect(within(first).getByRole("button", { name: "Import a Rekordbox file…" })).toBeInTheDocument();
-    expect(within(first).getByRole("button", { name: "How do I get one?" })).toBeInTheDocument();
-    // One Import on the page: First steps' violet one; the header shows none beside it (C146).
-    expect(screen.getAllByRole("button", { name: "Import a Rekordbox file…" })).toHaveLength(1);
-    expect(within(first).getByRole("button", { name: "Import a Rekordbox file…" })).toHaveClass("cp-btn--primary");
-  });
-
-  it("the first step's Import… runs the import", async () => {
+  it("shows a plain empty state with its own Import button, beside the header's", async () => {
     renderScreen();
-    const steps = await screen.findByRole("list", { name: "First steps" });
-    await userEvent.click(within(steps).getByRole("button", { name: "Import a Rekordbox file…" }));
+
+    await screen.findByText(/No library yet/i);
+    expect(screen.queryByText("Nothing imported yet")).toBeNull();
+    // The Get started guide teaches the rest, in the right column: no checklist here.
+    expect(screen.queryByRole("list", { name: "First steps" })).toBeNull();
+    // The header's button is always shown, and the empty state has the same one.
+    const imports = screen.getAllByRole("button", { name: "Import a Rekordbox file…" });
+    expect(imports).toHaveLength(2);
+    expect(imports[0]).toHaveClass("cp-btn--primary");
+  });
+
+  it("starts the import from the empty state's button", async () => {
+    renderScreen();
+    await screen.findByText(/No library yet/i);
+    await userEvent.click(screen.getAllByRole("button", { name: "Import a Rekordbox file…" })[1]!);
     expect(bridge.openXmlFileDialog).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the first-steps checklist, and its sign-in step goes to Settings (RUN-3)", async () => {
-    const onOpenToken = vi.fn();
-    renderScreen({ onOpenToken });
+  it("imports a given path without asking for a file", async () => {
+    bridge.getLibrarySummary.mockResolvedValueOnce(EMPTY_SUMMARY).mockResolvedValue(loadedSummary());
+    renderScreen({ importWith: "k1", importPathWith: "/Users/dj/Downloads/rekordbox.xml" });
 
-    const steps = await screen.findByRole("list", { name: "First steps" });
-    expect(within(steps).getAllByRole("listitem")).toHaveLength(4);
-    await userEvent.click(within(steps).getByRole("button", { name: "Sign in to Beatport…" }));
-    expect(onOpenToken).toHaveBeenCalledTimes(1);
-  });
-
-  it("omits the instructions button when the shell has none to offer", async () => {
-    renderScreen();
-    await screen.findByText(/Export Collection in xml format/i);
-
-    expect(screen.queryByRole("button", { name: /How do I get/i })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(bridge.startLibraryImport).toHaveBeenCalledWith({ xml_path: "/Users/dj/Downloads/rekordbox.xml" }),
+    );
+    expect(bridge.openXmlFileDialog).not.toHaveBeenCalled();
   });
 });
 
@@ -830,42 +805,6 @@ describe("the notice line (LIB-1, DEC-201)", () => {
     const asked = await screen.findByRole("status", { name: "No Beatport keys yet" });
     expect(within(asked).queryByRole("button", { name: "Close" })).toBeNull();
     expect(screen.getAllByRole("status", { name: "No Beatport keys yet" })).toHaveLength(1);
-  });
-
-  it("lists the first steps as a chip beside the heading once imported (RUN-3)", async () => {
-    const onOpenMatch = vi.fn();
-    renderScreen({ onOpenMatch });
-    await tableReady();
-
-    const entry = await screen.findByRole("button", { name: "First steps 1/4 done" });
-    expect(screen.queryByRole("dialog", { name: "First steps" })).toBeNull();
-    await userEvent.click(entry);
-    const list = within(screen.getByRole("dialog", { name: "First steps" }));
-    await userEvent.click(list.getByRole("button", { name: "Match on Beatport…" }));
-    expect(onOpenMatch).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows beside the heading even while a notice holds the line", async () => {
-    keyFacet([{ value: null, count: 3880 }]);
-    renderScreen({ onOpenMatch: vi.fn() });
-    await tableReady();
-    await importAnother();
-
-    const note = await screen.findByRole("status", { name: "No Beatport keys yet" });
-    const chip = screen.getByRole("button", { name: /First steps \d/ });
-    expect(chip).toHaveTextContent("First steps 1/4");
-    expect(screen.getByRole("heading", { level: 1, name: "Library" }).parentElement).toContainElement(chip);
-    expect(note).toBeInTheDocument();
-
-    await userEvent.click(within(note).getByRole("button", { name: "Close" }));
-    expect(screen.getByRole("button", { name: /First steps \d/ })).toBeInTheDocument();
-  });
-
-  it("is gone for good once the first steps were all done", async () => {
-    localStorage.setItem("cuepoint-first-steps-done", "1");
-    renderScreen({ onOpenMatch: vi.fn() });
-    await tableReady();
-    expect(screen.queryByRole("button", { name: /First steps \d/ })).toBeNull();
   });
 
   it("is silent about keys when some track has one", async () => {
@@ -1262,7 +1201,7 @@ describe("without an engine", () => {
 
     // No summary to show, and no crash: the browser-lab render is a supported
     // way to work on this page.
-    expect(await screen.findByText(/Export Collection in xml format/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No library yet/i)).toBeInTheDocument();
 
     await userEvent.click(screen.getAllByRole("button", { name: /Import a Rekordbox file/i })[0]!);
     expect(await screen.findByText(/needs the CuePoint desktop app/i)).toBeInTheDocument();
@@ -4240,7 +4179,7 @@ describe("revisiting the page (C19d)", () => {
 describe("Library accessibility (HARDEN-08)", () => {
   it("has no WCAG 2.2 A or AA violations in the empty state, before anything is imported", async () => {
     renderScreen();
-    await screen.findByText(/Export Collection in xml format/i);
+    await screen.findByText(/No library yet/i);
     await expectNoAxeViolations();
   });
 

@@ -6,6 +6,7 @@ import type { PlayerSnapshot, QueueWindow } from "../../api/cuepointBridge.types
 import { EMPTY_AUDIO_STATE } from "../player/playerFormat";
 import { resetPlayerStore } from "../player/playerStore";
 import { resetQueuePanelStateForTests, setQueueOpen, useQueueOpen } from "../player/queuePanelState";
+import { closeGuide, openGuide, resetGuideForTests, useGuideOpen } from "../guide/guideState";
 import { RightColumn } from "./RightColumn";
 import { emitShellCommand } from "./shellCommands";
 
@@ -51,23 +52,33 @@ function OpenProbe() {
   return <span data-testid="open">{String(useQueueOpen())}</span>;
 }
 
+function GuideProbe() {
+  return <span data-testid="guide-open">{String(useGuideOpen())}</span>;
+}
+
 function renderColumn() {
   return render(
     <ToastProvider>
-      <RightColumn>
+      <RightColumn guide={<div>Guide stub</div>}>
         <div>Track details stub</div>
       </RightColumn>
       <OpenProbe />
+      <GuideProbe />
     </ToastProvider>,
   );
 }
 
 beforeEach(() => {
+  // An old user's profile: the guide does not open by itself (the tests open it when they want it).
+  localStorage.setItem("cuepoint-onboarding-complete", "1");
+  resetGuideForTests();
   resetPlayerStore();
   installBridge();
 });
 
 afterEach(() => {
+  localStorage.clear();
+  resetGuideForTests();
   resetQueuePanelStateForTests();
   resetPlayerStore();
   vi.restoreAllMocks();
@@ -177,5 +188,88 @@ describe("asking for Track details while the queue is open", () => {
     const allowed = fireEvent.keyDown(window, { key: "i", ctrlKey: true });
 
     expect(allowed).toBe(true);
+  });
+});
+
+describe("the Get started guide in the column", () => {
+  const guide = () => screen.queryByText("Guide stub");
+
+  it("takes Track details' place while it is open, and gives it back when hidden", () => {
+    renderColumn();
+    expect(stub()).toBeInTheDocument();
+    expect(guide()).toBeNull();
+
+    act(() => openGuide());
+    expect(guide()).toBeInTheDocument();
+    expect(stub()).toBeNull();
+
+    act(() => closeGuide());
+    expect(guide()).toBeNull();
+    expect(stub()).toBeInTheDocument();
+  });
+
+  it("opens by itself on a fresh install", () => {
+    localStorage.clear();
+    resetGuideForTests();
+    renderColumn();
+    expect(guide()).toBeInTheDocument();
+    expect(stub()).toBeNull();
+  });
+
+  it("is not opened by itself for someone who had finished the old tour", () => {
+    renderColumn();
+    expect(guide()).toBeNull();
+  });
+
+  it("does not open by itself again once it was hidden", () => {
+    localStorage.clear();
+    resetGuideForTests();
+    closeGuide();
+    resetGuideForTests();
+    renderColumn();
+    expect(guide()).toBeNull();
+    expect(stub()).toBeInTheDocument();
+  });
+
+  it("lets the queue win over it, and comes back when the queue closes", async () => {
+    renderColumn();
+    act(() => openGuide());
+
+    act(() => setQueueOpen(true));
+    expect(await screen.findByRole("complementary", { name: "Playback queue" })).toBeInTheDocument();
+    expect(guide()).toBeNull();
+    expect(stub()).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close the queue" }));
+    await waitFor(() => expect(queue()).toBeNull());
+    expect(guide()).toBeInTheDocument();
+  });
+
+  it("closes on View > Track details, and shows Track details", () => {
+    renderColumn();
+    act(() => openGuide());
+
+    act(() => emitShellCommand("toggle-inspector"));
+
+    expect(screen.getByTestId("guide-open")).toHaveTextContent("false");
+    expect(stub()).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Ctrl+I", { key: "i", ctrlKey: true }],
+    ["Cmd+I", { key: "I", metaKey: true }],
+  ])("%s closes it, and shows Track details", (_name, init) => {
+    renderColumn();
+    act(() => openGuide());
+
+    fireEvent.keyDown(window, init);
+
+    expect(screen.getByTestId("guide-open")).toHaveTextContent("false");
+    expect(stub()).toBeInTheDocument();
+  });
+
+  it("leaves Ctrl+I alone while it is hidden, so Track details still hears it", () => {
+    renderColumn();
+    expect(fireEvent.keyDown(window, { key: "i", ctrlKey: true })).toBe(true);
   });
 });

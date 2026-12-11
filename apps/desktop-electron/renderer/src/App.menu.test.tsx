@@ -100,7 +100,7 @@ describe("pages and dialogs", () => {
   });
 
   it.each([
-    ["getting-started", "Getting started"],
+    ["words", "Words CuePoint uses"],
     ["shortcuts", "Keyboard shortcuts"],
     ["get-help", "Get help"],
     ["diagnostics", "Diagnostics"],
@@ -113,6 +113,13 @@ describe("pages and dialogs", () => {
     expect(await screen.findByRole("dialog", { name: new RegExp(title, "i") })).toBeInTheDocument();
   });
 
+  it("opens the Get started panel, not a dialog, for getting-started", async () => {
+    render(<App />);
+    command("getting-started");
+    expect(await screen.findByRole("complementary", { name: "Get started" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /getting started/i })).not.toBeInTheDocument();
+  });
+
   it("shows a dialog titled with the Help label for every Help item that opens one", async () => {
     // Labels are the ones electron/appMenu.ts gives its Help items.
     const help: Array<[string, string]> = [
@@ -121,6 +128,7 @@ describe("pages and dialogs", () => {
       ["get-help", "Get help"],
       ["rekordbox-help", "How to get your Rekordbox file"],
       ["about", "About CuePoint"],
+      ["words", "Words CuePoint uses"],
     ];
     for (const [id, label] of help) {
       const view = render(<App />);
@@ -295,7 +303,7 @@ describe("the Library's own actions", () => {
 
   it("import works again from the Library itself", async () => {
     render(<App />);
-    await screen.findByText(/Export Collection in xml format/i);
+    await screen.findByText(/No library yet/i);
     command("import");
     await waitFor(() => expect(bridge.openXmlFileDialog).toHaveBeenCalledTimes(1));
     command("import");

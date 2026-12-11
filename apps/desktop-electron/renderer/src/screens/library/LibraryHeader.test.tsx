@@ -507,14 +507,9 @@ describe("the source line (K9)", () => {
     expect(screen.getByRole("button", { name: "Check for changes" })).toHaveClass("library-header__check");
   });
 
-  it("is the one violet Import before the first import, and none while First steps has its own (C146)", () => {
-    const { unmount } = render(
-      <LibraryHeader summary={null} busy={null} busyLabel={null} {...HANDLERS()} />,
-    );
+  it("is the one violet Import before the first import, always shown", () => {
+    render(<LibraryHeader summary={null} busy={null} busyLabel={null} {...HANDLERS()} />);
     expect(screen.getByRole("button", { name: "Import a Rekordbox file…" })).toHaveClass("cp-btn--primary");
-    unmount();
-    render(<LibraryHeader summary={null} importInFirstSteps busy={null} busyLabel={null} {...HANDLERS()} />);
-    expect(screen.queryByRole("button", { name: "Import a Rekordbox file…" })).toBeNull();
   });
 
   it("never calls the Rekordbox export a collection", () => {
