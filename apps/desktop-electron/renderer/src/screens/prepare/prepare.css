@@ -769,34 +769,39 @@ body.prepare-resizing {
   color: var(--fg-muted);
 }
 
-/* The Fit column's dot (R4-5): colour and shape both say how the track mixes in. */
+/* The Fit column's words (K2): the app's own chips, so the words say it and the tint only helps.
+   A track that cannot be compared (No key) is a dashed outline in the muted ink. */
 .prepare-fit {
-  display: inline-block;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-xs);
   font-size: var(--font-size-label);
   line-height: 1;
 }
 
-/* The "both off" mark: a square ring (the app has no round shapes, M34), as there is no ring icon. Sized as the pixel dots are (12 units, 1.5 px a unit). */
-.prepare-fit__ring {
-  display: inline-block;
-  box-sizing: border-box;
-  width: round(nearest, calc(12px * var(--scale)), 1px);
-  height: round(nearest, calc(12px * var(--scale)), 1px);
-  border: round(nearest, calc(2px * var(--scale)), 1px) solid currentColor;
-  vertical-align: middle;
+.prepare-fit__chip {
+  white-space: nowrap;
+  /* Tighter than a status chip, so Key and Tempo together fit the column's default width. */
+  padding-inline: var(--space-xs);
 }
 
-/* All good is quiet (M325): a track that mixes in fine is muted, not green. */
-.prepare-fit--fit {
+.prepare-fit__chip--nokey {
+  background: transparent;
   color: var(--fg-muted);
+  border: var(--control-border-width) dashed var(--border-muted);
 }
 
-.prepare-fit--one {
-  color: var(--warning-text);
+/* The legend under the Set title (K2): the four words, said once, in the facts' own muted line. */
+.prepare-fit-legend {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.prepare-fit--both {
-  color: var(--danger-text);
+.prepare-fit-legend__entry {
+  white-space: nowrap;
 }
 
 .prepare-fit-count {

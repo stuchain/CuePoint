@@ -21,6 +21,7 @@ import type {
   SetPlan,
   SetWarning,
 } from "../../api/cuepointBridge.types";
+import { effectiveText } from "../library/libraryClean";
 
 export interface HeadingRow {
   kind: "heading";
@@ -38,9 +39,19 @@ export interface EntryRow {
   /** The entry's own: its file, its planned times. */
   warnings: SetWarning[];
   notices: SetNotice[];
+  /**
+   * Whether this entry and the one before it both have a key to compare (K2); true for the first
+   * entry, which has nothing before it. Absent counts as known.
+   */
+  keysKnown?: boolean;
 }
 
 export type PrepareRow = HeadingRow | EntryRow;
+
+/** Whether an entry's track has a key to show (the Key column's own value). */
+function hasKey(entry: SetEntry): boolean {
+  return effectiveText(entry.track, "key") !== "";
+}
 
 /** One id space for both kinds, as the table's selection needs: headings are negative. */
 export function rowKey(row: PrepareRow): number {
@@ -103,6 +114,12 @@ export function buildSetRows(
     (analysis?.chapters ?? []).map((found) => [found.chapter_id, found.warnings]),
   );
 
+  const ordered = [...entries.entries].sort((a, b) => a.position - b.position);
+  const before = new Map<number, SetEntry>();
+  ordered.forEach((entry, at) => {
+    if (at > 0) before.set(entry.entry_id, ordered[at - 1]!);
+  });
+
   const entryRow = (entry: SetEntry, chapter: SetChapterPlan | null): EntryRow => ({
     kind: "entry",
     entry,
@@ -110,9 +127,9 @@ export function buildSetRows(
     transition: into.get(entry.entry_id) ?? [],
     warnings: own.get(entry.entry_id)?.warnings ?? [],
     notices: own.get(entry.entry_id)?.notices ?? [],
+    keysKnown: hasKey(entry) && (before.get(entry.entry_id) === undefined || hasKey(before.get(entry.entry_id)!)),
   });
 
-  const ordered = [...entries.entries].sort((a, b) => a.position - b.position);
   const rows: PrepareRow[] = [];
   const placed = new Set<number>();
   for (const chapter of chapters) {

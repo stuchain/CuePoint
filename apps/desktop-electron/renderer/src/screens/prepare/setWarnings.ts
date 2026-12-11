@@ -138,12 +138,17 @@ export function isAcknowledgeable(warning: SetWarning): boolean {
 export interface SetFit {
   keyOff: boolean;
   tempoOff: boolean;
+  /**
+   * Either track has no key, so the key cannot be compared (K2). Never claimed beside a key
+   * clash on record, which could only come from two keys.
+   */
+  noKey: boolean;
   /** "fit": both sides fine; "one": one side off; "both": key and tempo off. */
   level: "fit" | "one" | "both";
   open: SetWarning[];
 }
 
-export function fitOf(transition: readonly SetWarning[]): SetFit {
+export function fitOf(transition: readonly SetWarning[], keysKnown = true): SetFit {
   const open = transition.filter(
     (warning) =>
       !warning.acknowledged &&
@@ -156,7 +161,42 @@ export function fitOf(transition: readonly SetWarning[]): SetFit {
   return {
     keyOff,
     tempoOff,
+    noKey: !keysKnown && !keyOff,
     level: keyOff && tempoOff ? "both" : keyOff || tempoOff ? "one" : "fit",
     open,
   };
+}
+
+/** One word of the Fit cell: what it says and how it is tinted ("none" is the dashed outline). */
+export interface FitWord {
+  word: "OK" | "Key" | "Tempo" | "No key";
+  tone: "success" | "warning" | "none";
+}
+
+/**
+ * The Fit cell in words (K2): OK (green), Key and Tempo (amber), No key (dashed). Both sides off
+ * gives both chips; a tempo problem still shows beside No key.
+ */
+export function fitWords(fit: SetFit): FitWord[] {
+  const words: FitWord[] = [];
+  if (fit.keyOff) words.push({ word: "Key", tone: "warning" });
+  if (fit.tempoOff) words.push({ word: "Tempo", tone: "warning" });
+  if (fit.noKey) words.push({ word: "No key", tone: "none" });
+  return words.length > 0 ? words : [{ word: "OK", tone: "success" }];
+}
+
+/** The words as text, for sorting and for the cell's label: "OK", "Key, Tempo", "Tempo, No key". */
+export function fitText(fit: SetFit): string {
+  return fitWords(fit)
+    .map((chip) => chip.word)
+    .join(", ");
+}
+
+const NO_KEY_HINT = "One of the two tracks has no key, so the key cannot be compared";
+
+/** The Fit cell's hint: today's full warning text, plus why a key could not be compared. */
+export function fitHint(fit: SetFit): string {
+  const sentences = fit.open.map(describeSetWarning);
+  if (fit.noKey) sentences.push(NO_KEY_HINT);
+  return sentences.length > 0 ? sentences.join(". ") : "Mixes in fine";
 }

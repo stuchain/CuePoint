@@ -14,7 +14,10 @@ import {
   describeFileCheck,
   describeSetNotice,
   describeSetWarning,
+  fitHint,
   fitOf,
+  fitText,
+  fitWords,
   isAcknowledgeable,
   type SetFileCheck,
   type SetNotice,
@@ -137,7 +140,7 @@ describe("fitOf: whether a track mixes in from the one before", () => {
   const unknown = (acknowledged = false) => warning("tempo_unknown", "to", acknowledged);
 
   it("fits when there is nothing to say", () => {
-    expect(fitOf([])).toEqual({ keyOff: false, tempoOff: false, level: "fit", open: [] });
+    expect(fitOf([])).toEqual({ keyOff: false, tempoOff: false, noKey: false, level: "fit", open: [] });
   });
 
   it("is one side off for a key clash alone", () => {
@@ -168,6 +171,7 @@ describe("fitOf: whether a track mixes in from the one before", () => {
     expect(fitOf([key(true), jump(true)])).toEqual({
       keyOff: false,
       tempoOff: false,
+      noKey: false,
       level: "fit",
       open: [],
     });
@@ -184,6 +188,65 @@ describe("fitOf: whether a track mixes in from the one before", () => {
       (w) => !["key_clash", "tempo_jump", "tempo_unknown"].includes(w.kind),
     ).map((w) => ({ ...w, acknowledged: false }) as SetWarning);
     expect(others.length).toBeGreaterThan(0);
-    expect(fitOf(others)).toEqual({ keyOff: false, tempoOff: false, level: "fit", open: [] });
+    expect(fitOf(others)).toEqual({ keyOff: false, tempoOff: false, noKey: false, level: "fit", open: [] });
+  });
+
+  it("says No key when a key is missing on either side, and nothing else is wrong", () => {
+    const fit = fitOf([], false);
+    expect(fit).toMatchObject({ keyOff: false, tempoOff: false, noKey: true, level: "fit", open: [] });
+    expect(fitWords(fit)).toEqual([{ word: "No key", tone: "none" }]);
+  });
+
+  it("keeps the tempo chip beside No key", () => {
+    const fit = fitOf([jump()], false);
+    expect(fit).toMatchObject({ keyOff: false, tempoOff: true, noKey: true });
+    expect(fitWords(fit).map((chip) => chip.word)).toEqual(["Tempo", "No key"]);
+  });
+
+  it("does not claim No key when a key clash is on record", () => {
+    expect(fitOf([key()], false).noKey).toBe(false);
+  });
+});
+
+describe("fitWords: the Fit cell in words", () => {
+  const warning = (kind: string, detail: string) =>
+    ({ ...WARNINGS.find((w) => w.kind === kind && w.detail === detail)!, acknowledged: false }) as SetWarning;
+  const key = () => warning("key_clash", "no_relation");
+  const jump = () => warning("tempo_jump", "faster");
+  const words = (transition: SetWarning[], keysKnown = true) =>
+    fitWords(fitOf(transition, keysKnown)).map((chip) => `${chip.word}:${chip.tone}`);
+
+  it("is OK in green when it mixes in", () => {
+    expect(words([])).toEqual(["OK:success"]);
+  });
+
+  it("is Key in amber for a key clash alone", () => {
+    expect(words([key()])).toEqual(["Key:warning"]);
+  });
+
+  it("is Tempo in amber for a tempo jump alone", () => {
+    expect(words([jump()])).toEqual(["Tempo:warning"]);
+  });
+
+  it("is Key and Tempo when both are off", () => {
+    expect(words([jump(), key()])).toEqual(["Key:warning", "Tempo:warning"]);
+  });
+
+  it("is a dashed No key when the keys cannot be told", () => {
+    expect(words([], false)).toEqual(["No key:none"]);
+  });
+
+  it("gives the words for sorting and the label", () => {
+    expect(fitText(fitOf([]))).toBe("OK");
+    expect(fitText(fitOf([jump(), key()]))).toBe("Key, Tempo");
+    expect(fitText(fitOf([jump()], false))).toBe("Tempo, No key");
+    expect(fitText(fitOf([], false))).toBe("No key");
+  });
+
+  it("keeps the full warning text for the hint, and says why for No key", () => {
+    expect(fitHint(fitOf([]))).toBe("Mixes in fine");
+    expect(fitHint(fitOf([jump(), key()]))).toMatch(/^Tempo jumps.*\. Keys clash/);
+    expect(fitHint(fitOf([], false))).toBe("One of the two tracks has no key, so the key cannot be compared");
+    expect(fitHint(fitOf([jump()], false))).toMatch(/^Tempo jumps.*\. One of the two tracks has no key/);
   });
 });

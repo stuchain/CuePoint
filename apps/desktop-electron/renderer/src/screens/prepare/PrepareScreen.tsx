@@ -70,7 +70,9 @@ import { useScaleFactor } from "../../tokens/ScaleContext";
 import { formatLength } from "../../format/durations";
 import { countNoun } from "../../format/counts";
 import { CREATE, NO_SETS, RETRY, UNDO, couldNot, deleteLabel, deleteLead, deleteTitle, dialogTitle, opensDialog, quoted, removedFrom } from "../../format/words";
-import { cleanSectionState } from "../clean/cleanLink";
+import { FitLegend } from "./WarningCell";
+import { effectiveText } from "../library/libraryClean";
+import { cleanSectionState, openClean } from "../clean/cleanLink";
 import { entityPath, originState, similarPath } from "../discover/discoverLinks";
 import { useReportSelectedTrack } from "../../components/shell/useReportSelectedTrack";
 import { useBeatportSelection } from "../discover/useBeatportSelection";
@@ -1335,6 +1337,17 @@ export function PrepareScreen({
   // The tracks' own length end to end, the header's second fact while nothing is planned (M201).
   const tracksSeconds = entries.reduce((sum, entry) => sum + (entry.track.duration_seconds ?? 0), 0);
   const facts = headerFacts(entries.length, plan.running_time, analysis, tracksSeconds);
+  // The Set's tracks with no key, for the match link (K2): Clean's Match opens on these. None
+  // known to the renderer (a count the engine made from keys it alone can read) opens it on the
+  // tracks not looked up yet.
+  const keylessTrackIds = [
+    ...new Set(
+      rows
+        .filter(isEntryRow)
+        .filter((row) => effectiveText(row.entry.track, "key") === "")
+        .map((row) => row.entry.track_id),
+    ),
+  ];
 
   const table = (
     <div className="prepare-set" ref={setBox}>
@@ -1474,6 +1487,7 @@ export function PrepareScreen({
           </>
         }
         summary={
+          <>
           <span className="prepare-header__facts" role="status">
             {timeWords && (
               <Hint text={timeWords.line} inline>
@@ -1514,12 +1528,16 @@ export function PrepareScreen({
               .map((fact) => (
                 <span key={fact.action} className="prepare-header__action">
                   {fact.text}
-                  <span aria-hidden="true"> · </span>
+                  <span aria-hidden="true">{fact.action === "match_keys" ? ": " : " · "}</span>
                   <Hint text={fact.title} inline>
                     <button
                       type="button"
                       className="cp-link cp-link--go prepare-header__link"
-                      onClick={() => navigate("/clean", { state: cleanSectionState("missing") })}
+                      onClick={() =>
+                        fact.action === "match_keys"
+                          ? openClean(navigate, keylessTrackIds)
+                          : navigate("/clean", { state: cleanSectionState("missing") })
+                      }
                     >
                       {fact.actionText}
                     </button>
@@ -1527,6 +1545,8 @@ export function PrepareScreen({
                 </span>
               ))}
           </span>
+          <FitLegend />
+          </>
         }
       />
 

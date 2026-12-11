@@ -28,7 +28,7 @@ import { ScaleProvider } from "../../tokens/ScaleContext";
 import { TRACK_DETAIL } from "../library/librarySets.testFixture";
 import { getSelectedTrack, setSelectedTrack } from "../../components/shell/selectedTrack";
 import { toQueueItem } from "../library/useLibraryPlayback";
-import { cleanSectionState } from "../clean/cleanLink";
+import { cleanMatchState, cleanSectionState } from "../clean/cleanLink";
 import { DOUBLE_CLICK_MS } from "./prepareEditingContext";
 import { PrepareScreen, SET_ENTRY_MIME, SET_GONE_LINE } from "./PrepareScreen";
 import { EDITS, FRIDAY, IDS, PLAIN, REFUSALS, TREE, answered, refused } from "./prepare.testFixture";
@@ -2062,8 +2062,11 @@ describe("the Set table's columns (R4-5)", () => {
     renderAt(preparePath(IDS.friday));
     await opened();
     const chip = rowAt(1).querySelector('[data-column="key"] .key-chip');
-    expect(chip).toHaveTextContent(/^\d{1,2}[AB]$/);
-    expect(chip).toHaveClass(`key-chip--${chip!.textContent}`);
+    // A key from Beatport carries the small check after its code (E1/K1).
+    expect(chip!.querySelector('.key-chip__mark [data-icon="check"]')).not.toBeNull();
+    // The words after the code are visually hidden text, for a screen reader.
+    expect(chip).toHaveTextContent(/^\d{1,2}[AB], checked on Beatport$/);
+    expect(chip).toHaveClass(`key-chip--${chip!.firstChild!.textContent}`);
   });
 
   it("ticks both time columns on from View ▸ Mix in and Mix out, and off again, with the menu left open (C126)", async () => {
@@ -2121,34 +2124,26 @@ describe("the Set table's columns (R4-5)", () => {
     expect(PREPARE_TABLE_LAYOUT_KEY).toBe("cuepoint-prepare-set-layout-4");
   });
 
-  it("draws a dot for how each track mixes in: filled fits, half one side off, a ring both off", async () => {
+  it("says in words how each track mixes in: OK, Key, Tempo, or both", async () => {
     showTimesInStorage();
     renderAt(preparePath(IDS.friday));
     await opened();
-    const dots = within(table()).getAllByRole("img", { name: /^Fits$|Tempo jumps|Keys clash|BPM to compare/ });
-    // Six entries; the first has no change into it, so it has no dot.
-    expect(dots.map((dot) => dot.className.replace("prepare-fit prepare-fit--", ""))).toEqual([
-      "fit",
-      "fit",
-      "one",
-      "both",
-      "fit",
-    ]);
-    // Drawn with the pixel dots and a ring, not typed (C138).
-    expect(dots.map((dot) => dot.querySelector("[data-icon]")?.getAttribute("data-icon") ?? "ring")).toEqual([
-      "dot-filled",
-      "dot-filled",
-      "dot-half",
-      "ring",
-      "dot-filled",
-    ]);
-    expect(dots.every((dot) => !/[●◐○]/.test(dot.textContent ?? ""))).toBe(true);
+    const cells = within(table()).getAllByRole("img", { name: /^Mixes in fine$|^OK$|Tempo jumps|Keys clash|BPM to compare/ });
+    // Six entries; the first has no change into it, so it has no chip.
+    expect(cells.map((cell) => cell.textContent)).toEqual(["OK", "OK", "Tempo", "KeyTempo", "OK"]);
     // One side off: the tempo jump is open, the key clash was accepted.
-    expect(dots[2]).toHaveAccessibleName(expect.stringMatching(/^Tempo jumps/));
-    expect(dots[2]).not.toHaveAccessibleName(expect.stringMatching(/Keys clash/));
-    expect(dots[3]).toHaveAccessibleName(expect.stringMatching(/^Tempo jumps.*\. Keys clash/));
-    expect(dots[3]!.getAttribute("data-hint")).toMatch(/Tempo jumps.*\. Keys clash/);
-    expect(dots[0]).toHaveAccessibleName("Fits");
+    expect(cells[2]).toHaveAccessibleName(expect.stringMatching(/^Tempo jumps/));
+    expect(cells[2]).not.toHaveAccessibleName(expect.stringMatching(/Keys clash/));
+    expect(cells[3]).toHaveAccessibleName(expect.stringMatching(/^Tempo jumps.*\. Keys clash/));
+    expect(cells[3]!.getAttribute("data-hint")).toMatch(/Tempo jumps.*\. Keys clash/);
+    expect(cells[0]).toHaveAccessibleName("OK");
+    // Words, not dots (K2).
+    expect(within(table()).queryByRole("img", { name: /^Fits$/ })).toBeNull();
+    expect(table().querySelector(".prepare-fit__ring, [data-icon='dot-filled'], [data-icon='dot-half']")).toBeNull();
+    const chips = cells.map((cell) => [...cell.querySelectorAll(".cp-badge")].map((chip) => chip.className));
+    expect(chips[0]![0]).toMatch(/cp-badge--success/);
+    expect(chips[2]![0]).toMatch(/cp-badge--warning/);
+    expect(chips[3]).toHaveLength(2);
   });
 
   it("counts a chapter's open warnings on its heading instead of a dot", async () => {
@@ -2159,6 +2154,24 @@ describe("the Set table's columns (R4-5)", () => {
     expect(count).toHaveTextContent("2");
     expect(count).toHaveAttribute("data-hint", "2 open warnings in this chapter");
     expect(rowAt(0).querySelector(".prepare-fit")).toBeNull();
+  });
+});
+
+describe("the Fit legend (K2)", () => {
+  it("explains the four words under the Set title", async () => {
+    renderAt(preparePath(IDS.friday));
+    await opened();
+    const legend = document.querySelector(".prepare-fit-legend") as HTMLElement;
+    expect(legend).not.toBeNull();
+    expect(legend).toHaveTextContent(
+      "Fit, from the track before: OK mixes in Key keys clash Tempo big BPM jump No key cannot tell",
+    );
+    expect([...legend.querySelectorAll(".cp-badge")].map((chip) => chip.textContent)).toEqual([
+      "OK",
+      "Key",
+      "Tempo",
+      "No key",
+    ]);
   });
 });
 
@@ -2176,6 +2189,14 @@ describe("the key notice (FLW-19)", () => {
           ),
         },
       },
+      entries: {
+        ...FRIDAY.entries,
+        entries: FRIDAY.entries.entries.map((entry) =>
+          entry.entry_id === E3 || entry.entry_id === E4
+            ? { ...entry, track: { ...entry.track, effective_key: null } }
+            : entry,
+        ),
+      },
     };
     WHOLE[IDS.friday] = keyless;
   }
@@ -2183,22 +2204,47 @@ describe("the key notice (FLW-19)", () => {
     WHOLE[IDS.friday] = FRIDAY;
   });
 
-  it("says once how many entries have no Beatport key, and is not a warning", async () => {
+  it("says once how many entries have no key, and is not a warning", async () => {
     withoutKeys();
     renderAt(preparePath(IDS.friday));
     await opened();
     const notice = within(factsLine()).getByText(/^2 without a key/);
-    expect(notice).toHaveAttribute("title", expect.stringMatching(/^2 tracks have no Beatport key/));
+    // The words are plain text, not a tab stop; the explanation sits on the button beside them.
+    expect(notice).not.toHaveAttribute("tabindex");
+    expect(within(factsLine()).getByRole("button", { name: "match them" })).toHaveAttribute(
+      "title",
+      expect.stringMatching(/^2 tracks have no key/),
+    );
     expect(factsLine()).toHaveTextContent("5 warnings");
   });
 
-  it("is plain text, with no Match tracks… beside it", async () => {
+  it("links to Clean's Match on the tracks without a key", async () => {
     withoutKeys();
     renderAt(preparePath(IDS.friday));
     await opened();
-    expect(within(factsLine()).queryByRole("button", { name: /Match tracks/ })).toBeNull();
-    expect(within(factsLine()).getByText(/^2 without a key/).closest("button")).toBeNull();
-    expect(screen.queryByText(/Match the tracks to get theirs/)).toBeNull();
+    expect(factsLine()).toHaveTextContent("2 without a key: match them");
+    fireEvent.click(within(factsLine()).getByRole("button", { name: "match them" }));
+    await waitFor(() => expect(where()).toBe("/clean"));
+    const ids = FRIDAY.entries.entries
+      .filter((entry) => entry.entry_id === E3 || entry.entry_id === E4)
+      .map((entry) => entry.track_id);
+    expect(JSON.parse(screen.getByTestId("clean-state").textContent ?? "null")).toEqual(
+      JSON.parse(JSON.stringify(cleanMatchState([...new Set(ids)]))),
+    );
+  });
+
+  it("says No key in the Fit cell on both sides of a track without one", async () => {
+    withoutKeys();
+    showTimesInStorage();
+    renderAt(preparePath(IDS.friday));
+    await opened();
+    const cells = within(table()).getAllByRole("img", { name: /^Mixes in fine$|^OK$|no key|Tempo jumps|Keys clash/ });
+    // E3 has none, so the change into it cannot be told; E4 has none either, and its tempo jump
+    // still shows beside No key.
+    expect(cells[1]!.textContent).toBe("No key");
+    expect(cells[2]!.textContent).toBe("TempoNo key");
+    expect(cells[1]!.querySelector(".cp-badge")?.className).toMatch(/prepare-fit__chip--nokey/);
+    expect(cells[1]).toHaveAttribute("data-hint", expect.stringMatching(/no key/));
   });
 
   it("is absent when every entry has a key", async () => {

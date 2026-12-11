@@ -137,6 +137,14 @@ describe("round 3 (M46, M191, M333, M339, M80, M488)", () => {
     expect(rule(".prepare-fit")).toMatch(/font-size:\s*var\(--font-size-label\)/);
   });
 
+  it("draws No key as a dashed outline with no fill, and keeps the legend on its own line (K2)", () => {
+    const nokey = rule(".prepare-fit__chip--nokey");
+    expect(nokey).toMatch(/background:\s*transparent/);
+    expect(nokey).toMatch(/dashed/);
+    expect(rule(".prepare-fit-legend")).toMatch(/display:\s*block/);
+    expect(css).not.toMatch(/prepare-fit__ring/);
+  });
+
   it("has no visually-hidden rule of its own: the app's cp-visually-hidden serves (M488)", () => {
     expect(css).not.toMatch(/\.prepare-visually-hidden/);
   });

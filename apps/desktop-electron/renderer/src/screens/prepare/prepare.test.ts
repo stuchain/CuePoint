@@ -285,17 +285,18 @@ describe("the words", () => {
     ]);
   });
 
-  it("says once how many entries have no Beatport key, as plain text, and nothing when all do", () => {
+  it("says once how many entries have no key, with a way to match them, and nothing when all do", () => {
     const keyless = headerFacts(6, FRIDAY.plan.running_time, { ...FRIDAY.analysis, without_key: 2 });
     const notice = keyless[keyless.length - 1]!;
     // M399: "without a key".
     expect(notice.text).toBe("2 without a key");
-    expect(notice.action).toBeUndefined();
-    expect(notice.actionText).toBeUndefined();
-    expect(notice.title).toMatch(/2 tracks have no Beatport key, so no key check applies\.$/);
+    // K2: a way on, to match them.
+    expect(notice.action).toBe("match_keys");
+    expect(notice.actionText).toBe("match them");
+    expect(notice.title).toMatch(/2 tracks have no key, so no key check applies\.$/);
     const one = headerFacts(6, FRIDAY.plan.running_time, { ...FRIDAY.analysis, without_key: 1 });
     expect(one[one.length - 1]?.text).toBe("1 without a key");
-    expect(one[one.length - 1]?.title).toMatch(/^1 track has no Beatport key/);
+    expect(one[one.length - 1]?.title).toMatch(/^1 track has no key/);
     const all = headerFacts(6, FRIDAY.plan.running_time, { ...FRIDAY.analysis, without_key: 0 });
     expect(all.some((fact) => fact.text.endsWith("without a key"))).toBe(false);
   });

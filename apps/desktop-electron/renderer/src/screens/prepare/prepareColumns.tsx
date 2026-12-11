@@ -24,10 +24,10 @@ import type { TrackColumnDef } from "../../components/table";
 import { PixelIcon } from "../../components/PixelIcon";
 import { OverriddenValue } from "../library/libraryCells";
 import { effectiveText } from "../library/libraryClean";
-import { describeSetNotice, describeSetWarning, fitOf } from "./setWarnings";
+import { describeSetNotice, describeSetWarning, fitHint, fitOf, fitText } from "./setWarnings";
 import { bpmRangeText, chapterTimeText, chapterTimeTitle, summarizeWarnings, timeCell } from "./prepareFormat";
 import { ChapterName, TimeCell } from "./prepareEditing";
-import { FitDot, WarningCell } from "./WarningCell";
+import { FitChips, WarningCell } from "./WarningCell";
 import { chapterName, type PrepareRow } from "./prepareRows";
 import { ENTRY_BUTTONS_COLUMN } from "./entryButtonsRoom";
 
@@ -108,7 +108,7 @@ export const PREPARE_COLUMNS: readonly TrackColumnDef<PrepareRow>[] = [
     id: "bpm",
     header: "BPM",
     minWidthPx: 56,
-    defaultWidthPx: 64,
+    defaultWidthPx: 56,
     align: "right",
     render: (row) =>
       row.kind === "heading" ? (
@@ -133,8 +133,8 @@ export const PREPARE_COLUMNS: readonly TrackColumnDef<PrepareRow>[] = [
     id: "planned",
     header: "Time",
     hint: "How long this track plays in the Set, from its Mix in to its Mix out",
-    minWidthPx: 72,
-    defaultWidthPx: 72,
+    minWidthPx: 64,
+    defaultWidthPx: 64,
     align: "right",
     render: (row) =>
       row.kind === "heading" ? (
@@ -148,7 +148,7 @@ export const PREPARE_COLUMNS: readonly TrackColumnDef<PrepareRow>[] = [
     header: "Mix in",
     hint: "When you plan to bring this track in, as m:ss into the track",
     minWidthPx: 48,
-    defaultWidthPx: 56,
+    defaultWidthPx: 48,
     align: "right",
     render: (row) => <TimeCell row={row} field="in" />,
     text: (row) => (row.kind === "entry" ? timeCell(row.entry.in_seconds) : ""),
@@ -169,7 +169,7 @@ export const PREPARE_COLUMNS: readonly TrackColumnDef<PrepareRow>[] = [
     header: "Fit",
     hint: "Whether this track mixes in from the one before: key and tempo",
     minWidthPx: 40,
-    defaultWidthPx: 48,
+    defaultWidthPx: 80,
     render: (row) => {
       if (row.kind === "heading") {
         const open = row.warnings.filter((warning) => !warning.acknowledged).length;
@@ -187,25 +187,22 @@ export const PREPARE_COLUMNS: readonly TrackColumnDef<PrepareRow>[] = [
       }
       // The first entry has nothing before it to mix in from.
       if (row.entry.position === 0) return "";
-      const fit = fitOf(row.transition);
+      const fit = fitOf(row.transition, row.keysKnown ?? true);
+      const hint = fitHint(fit);
       return (
         <span
           className={`prepare-fit prepare-fit--${fit.level}`}
           role="img"
-          data-hint={fit.level === "fit" ? "Mixes in fine" : fit.open.map(describeSetWarning).join(". ")}
-          aria-label={fit.level === "fit" ? "Fits" : fit.open.map(describeSetWarning).join(". ")}
+          data-hint={hint}
+          aria-label={fit.level === "fit" && !fit.noKey ? "OK" : hint}
         >
-          <FitDot level={fit.level} />
+          <FitChips fit={fit} />
         </span>
       );
     },
     text: (row) => {
       if (row.kind === "heading" || row.entry.position === 0) return "";
-      const fit = fitOf(row.transition);
-      if (fit.keyOff && fit.tempoOff) return "Key and tempo off";
-      if (fit.keyOff) return "Key off";
-      if (fit.tempoOff) return "Tempo off";
-      return "Fits";
+      return fitText(fitOf(row.transition, row.keysKnown ?? true));
     },
   },
   {

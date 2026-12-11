@@ -69,7 +69,7 @@ interface HeaderFact {
    * Set when the fact has a link beside it: where it goes, and its words.
    * These sit outside the facts that give way, so they always show (DEC-112).
    */
-  action?: "open_missing";
+  action?: "open_missing" | "match_keys";
   actionText?: string;
   /** The warnings' count is a button that selects the first track with an open warning (M199). */
   jump?: boolean;
@@ -137,11 +137,13 @@ export function headerFacts(
     });
   }
   if (analysis.without_key > 0) {
-    // Not a warning (DEC-201): said once, as plain text.
+    // Not a warning (DEC-201): said once, with the way to fix it beside it (K2).
     const count = analysis.without_key;
     facts.push({
       text: `${formatCount(count)} without a key`,
-      title: `${counted(count, "track", "tracks")} ${count === 1 ? "has" : "have"} no Beatport key, so no key check applies.`,
+      title: `${counted(count, "track", "tracks")} ${count === 1 ? "has" : "have"} no key, so no key check applies.`,
+      action: "match_keys",
+      actionText: "match them",
     });
   }
   return facts;
