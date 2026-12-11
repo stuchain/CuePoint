@@ -524,6 +524,15 @@ describe("the wheel in counts mode (PAGES-16)", () => {
     return onPick;
   }
 
+  it("adds the tracks that only have the file's key to a segment's hint and name (DEC-323)", () => {
+    drawn({ fileCounts: new Map([["8A", 3]]) });
+    const key = (code: string) => document.querySelector(`[data-key="${code}"]`)!;
+    expect(key("8A")).toHaveAttribute("data-hint", "8A: 12 tracks, 3 from your file");
+    expect(key("8A").getAttribute("aria-label")).toMatch(/, 3 from your file/);
+    expect(key("9A")).toHaveAttribute("data-hint", "9A: 3 tracks");
+    expect(key("9A").getAttribute("aria-label")).not.toMatch(/your file/);
+  });
+
   it("writes each key's count on its segment, and 0 where there are none", () => {
     drawn();
     const label = (code: string) => document.querySelector(`[data-label-for="${code}"]`)!;

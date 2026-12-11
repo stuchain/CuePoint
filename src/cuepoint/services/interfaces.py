@@ -1272,6 +1272,10 @@ class ITrackRepository(ABC):
         """Return the values a field takes in the current view (DEC-043)."""
         ...
 
+    def key_file_counts(self, query: Optional["BrowseQuery"] = None) -> Dict[str, int]:
+        """Return per Camelot code how many tracks show only the file's key (DEC-323)."""
+        return {}
+
     @abstractmethod
     def facet_range(
         self, query: Optional["BrowseQuery"] = None, field: str = "bpm"
@@ -1334,6 +1338,13 @@ class ITrackRepository(ABC):
     @abstractmethod
     def clean_states(self, track_ids: Iterable[int]) -> Dict[int, "TrackCleanState"]:
         """Return what each track's row says about Clean, keyed by id (CLEAN-11)."""
+        ...
+
+    @abstractmethod
+    def review_before(
+        self, track_ids: Iterable[int]
+    ) -> Dict[int, Tuple[Optional[str], Optional[str], Optional[str]]]:
+        """Return each track's (key, key_source, genre) before its match, for the review."""
         ...
 
     @abstractmethod

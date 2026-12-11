@@ -260,10 +260,10 @@ describe("the facts grid", () => {
   it("puts the Camelot wheel's button beside the key chip, on the key's own row", () => {
     show();
     const key = screen.getByTestId("track-key");
-    expect(within(key).getByRole("button", { name: "Show 8A on the Camelot wheel" })).toBeInTheDocument();
+    expect(within(key).getByRole("button", { name: /^Show 8A on the Camelot wheel/ })).toBeInTheDocument();
     expect(key).toHaveTextContent("A minor");
     expect(key.querySelector(".cp-track-detail__keyrow")).toContainElement(
-      within(key).getByRole("button", { name: "Show 8A on the Camelot wheel" }),
+      within(key).getByRole("button", { name: /^Show 8A on the Camelot wheel/ }),
     );
   });
 

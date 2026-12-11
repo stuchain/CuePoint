@@ -319,13 +319,13 @@ function NoKeys({ onMatch }: { onMatch?: () => void }) {
   if (none !== true) {
     return (
       <div className="cp-quick__empty">
-        <p className="cp-quick__note">No track here has a Beatport key.</p>
+        <p className="cp-quick__note">No track here has a key.</p>
       </div>
     );
   }
   return (
     <div className="cp-quick__empty">
-      <p className="cp-quick__note">No tracks have a Beatport key yet. Keys come from matching.</p>
+      <p className="cp-quick__note">No tracks have a key yet. Keys come from matching.</p>
       {onMatch && (
         <Button variant="secondary" onClick={onMatch}>
           Match on Beatport…
@@ -403,7 +403,7 @@ function KeyList({
       ))}
       {(facets.no_key > 0 || asksForNone(filters, KEY_FIELD)) && (
         <Choice
-          label={`No Beatport key: ${formatCount(facets.no_key)}`}
+          label={`No key: ${formatCount(facets.no_key)}`}
           checked={asksForNone(filters, KEY_FIELD)}
           onChange={() => onFiltersChange(toggleNone(filters, KEY_FIELD))}
         />

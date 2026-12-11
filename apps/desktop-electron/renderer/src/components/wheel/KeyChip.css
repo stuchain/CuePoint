@@ -38,6 +38,38 @@
   padding: 0;
 }
 
+/* Where the key came from (E1/K1, DEC-323): a "✓" for Beatport's or yours, a muted "?" for the file's own.
+   Marks are decoration (aria-hidden); the hint and the chip's label carry the words. A marked chip is one
+   mark wider, so a column of them stays even. */
+.key-chip--marked {
+  min-inline-size: calc(4ch + 2 * var(--key-chip-pad));
+}
+
+.key-chip__mark {
+  margin-inline-start: 2px;
+  font-size: 0.8em;
+  font-weight: var(--font-weight-semibold);
+}
+
+.key-chip__mark--checked {
+  color: var(--success-text);
+}
+
+/* The check is a pixel icon: sized to the chip's own small type, not the 12px icon box. */
+.key-chip__mark .cp-pixel-icon {
+  inline-size: 0.9em;
+  block-size: 0.9em;
+  vertical-align: baseline;
+}
+
+.key-chip__mark--file {
+  color: var(--fg-muted);
+}
+
+:root[data-key-colours="off"] .key-chip--marked {
+  min-inline-size: 0;
+}
+
 /* A chip with no key colour (a track with no key, as a button) is muted. */
 .key-chip--button {
   --key: var(--fg-muted);

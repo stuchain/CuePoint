@@ -433,11 +433,11 @@ def _comparison(
 def _operand(spec: FieldSpec) -> str:
     """The placeholder a text value is compared as.
 
-    The Key field holds Camelot codes (DEC-201), so what a person typed is read
+    The Key fields hold Camelot codes (DEC-201), so what a person typed is read
     as a key first: "8A", "Am" and "A minor" are one key, and a word that is
     not a key matches nothing.
     """
-    return "cp_camelot(?)" if spec.name == "key" else "?"
+    return "cp_camelot(?)" if spec.name in ("key", "key_checked") else "?"
 
 
 def compile_rule(rule: FilterRule) -> Tuple[str, Tuple[Any, ...]]:

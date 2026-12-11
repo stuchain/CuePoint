@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-"""Beatport's key is the key (PAGES-15, DEC-201).
+"""Beatport's key is the verified key (PAGES-15, DEC-201); the file's is shown last (DEC-323).
 
 A track's key is the user's correction, else the key of its accepted Beatport
 match, else none. Rekordbox's key is never the fallback. This module is that
@@ -32,7 +32,11 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Optional
 
-from cuepoint.models.filter_rule import KEY_SOURCE_BEATPORT, KEY_SOURCE_YOURS
+from cuepoint.models.filter_rule import (
+    KEY_SOURCE_BEATPORT,
+    KEY_SOURCE_FILE,
+    KEY_SOURCE_YOURS,
+)
 from cuepoint.services.override_values import (
     NOTATION_CAMELOT,
     NOTATION_CLASSIC,
@@ -56,7 +60,7 @@ class ResolvedKey:
     Attributes:
         camelot: The Camelot code ("8A"), or None when the track has no key.
         name: The key's name ("A minor"), or None.
-        source: ``yours``, ``beatport`` or None.
+        source: ``yours``, ``beatport``, ``file`` (shown only, DEC-323) or None.
     """
 
     camelot: Optional[str] = None
@@ -151,6 +155,28 @@ def resolve_key(
     return ResolvedKey(found.camelot, found.name, KEY_SOURCE_BEATPORT)
 
 
+def resolve_shown_key(
+    override_key: Optional[str],
+    override_source: Optional[str],
+    beatport_key: Optional[str],
+    file_key: Optional[str],
+) -> ResolvedKey:
+    """The key the app shows (DEC-323): correction, else Beatport, else the file's.
+
+    :func:`resolve_key` is the verified key and stays what files and exports
+    read. This one adds the key Rekordbox read from the file as a last resort,
+    with source ``file``, so a track the app cannot verify still shows one.
+    Nothing that writes may call it.
+    """
+    verified = resolve_key(override_key, override_source, beatport_key)
+    if verified.camelot is not None:
+        return verified
+    found = _read(file_key)
+    if found is None:
+        return NO_KEY
+    return ResolvedKey(found.camelot, found.name, KEY_SOURCE_FILE)
+
+
 def register_sql_functions(connection: sqlite3.Connection) -> None:
     """Teach a connection ``cp_camelot(text)`` (a key's Camelot code, or NULL) and
     ``cp_wheel(text)`` (its place on the wheel, or NULL)."""
@@ -167,5 +193,6 @@ __all__ = (
     "key_name",
     "register_sql_functions",
     "resolve_key",
+    "resolve_shown_key",
     "wheel_rank",
 )

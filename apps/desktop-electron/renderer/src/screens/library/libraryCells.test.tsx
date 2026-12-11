@@ -156,6 +156,36 @@ describe("the Key cell", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("marks where the key came from on its chip (E1/K1): a check for Beatport's and yours, a ? for the file's", () => {
+    const { container, rerender } = render(
+      <OverriddenValue row={row({ effective_key: "8A", key_source: "beatport", overridden: [] })} field="key" />,
+    );
+    expect(container.querySelector('.key-chip__mark [data-icon="check"]')).not.toBeNull();
+    expect(container.querySelector(".key-chip")).toHaveAttribute("data-hint", "A minor · checked on Beatport");
+    rerender(
+      <OverriddenValue row={row({ effective_key: "8A", key_source: "file", overridden: [] })} field="key" />,
+    );
+    expect(container.querySelector(".key-chip__mark")).toHaveTextContent("?");
+    expect(container.querySelector(".key-chip")).toHaveAttribute(
+      "data-hint",
+      "A minor · from your file, not checked on Beatport yet",
+    );
+    // A file's key is not an edit: no marker beside the chip.
+    expect(screen.queryByRole("img")).toBeNull();
+    rerender(
+      <OverriddenValue
+        row={row({ effective_key: "9A", key_source: "yours", overridden: ["key"], override_sources: { key: "cuepoint" } })}
+        field="key"
+      />,
+    );
+    expect(container.querySelector('.key-chip__mark [data-icon="check"]')).not.toBeNull();
+  });
+
+  it("leaves a key with no source unmarked, as before", () => {
+    const { container } = render(<OverriddenValue row={row({ effective_key: "8A", overridden: [] })} field="key" />);
+    expect(container.querySelector(".key-chip__mark")).toBeNull();
+  });
+
   it("marks the user's own key as theirs, and not as Beatport's", () => {
     render(
       <OverriddenValue

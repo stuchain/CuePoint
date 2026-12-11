@@ -68,7 +68,7 @@ import {
   modeFromEvent,
   type KeyChoice,
 } from "./keysChoice";
-import { countsByCode } from "./keysCounts";
+import { countsByCode, fileCountsByCode } from "./keysCounts";
 import type { KeysOpening } from "./keysLink";
 import {
   goneSource,
@@ -213,6 +213,7 @@ export function KeysScreen({ openWith = null, onOpeningApplied }: KeysScreenProp
   const keys = useMemo(() => data?.keys ?? [], [data]);
   const order = useMemo(() => keys.map((entry) => entry.code), [keys]);
   const counts = useMemo(() => countsByCode(keys), [keys]);
+  const fileCounts = useMemo(() => fileCountsByCode(keys), [keys]);
 
   // A key the new sources do not hold cannot stay chosen.
   useEffect(() => {
@@ -522,6 +523,7 @@ export function KeysScreen({ openWith = null, onOpeningApplied }: KeysScreenProp
                         onFocusCode={() => undefined}
                         onPick={pick}
                         counts={counts}
+                        fileCounts={fileCounts}
                         chosen={chosen}
                         center={
                           <>

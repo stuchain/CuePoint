@@ -122,10 +122,14 @@ class TestQuickFacets:
         assert [(k["value"], k["count"]) for k in answer["keys"]] == [
             ("1B", 1),
             ("2A", 2),
+            ("8A", 1),
             ("10A", 2),
         ]
-        # Track 4's Rekordbox-only 8A is no key, and neither is track 6's gap.
-        assert answer["no_key"] == 2
+        # Track 4's Rekordbox-only 8A is its key, shown as the file's (DEC-323);
+        # only track 6's gap is no key.
+        assert answer["no_key"] == 1
+        # Not checked on Beatport: track 6's gap plus track 4, which has the file's key only.
+        assert answer["no_key_checked"] == 2
 
     def test_bpm_range_and_missing(self, library, tracks):
         bpm = library.quick_facets().to_dict()["bpm"]
@@ -144,16 +148,17 @@ class TestQuickFacets:
         answer = library.quick_facets(rules=rules).to_dict()
         assert [(k["value"], k["count"]) for k in answer["keys"]] == [
             ("1B", 1),
+            ("8A", 1),
             ("10A", 1),
         ]
-        assert answer["no_key"] == 1
+        assert answer["no_key"] == 0
         assert answer["bpm"]["min"] == 123.6
         assert answer["bpm"]["max"] == 124.5
 
     def test_a_chosen_key_leaves_the_other_keys_choosable(self, library, tracks):
         rules = RuleSet(rules=(FilterRule("key", "is", "8A"),))
         keys = library.quick_facets(rules=rules).to_dict()["keys"]
-        assert [k["value"] for k in keys] == ["1B", "2A", "10A"]
+        assert [k["value"] for k in keys] == ["1B", "2A", "8A", "10A"]
 
     def test_it_answers_inside_a_playlist(self, library, tracks, db):
         playlists = PlaylistRepository(db)
@@ -231,9 +236,9 @@ class TestSearchByKeyAndTempo:
         for text in ("10A", "10a", "Bm", "B minor", "b MIN"):
             assert names(repo, BrowseQuery(query=text)) == ["1", "5"], text
 
-    def test_rekordbox_s_key_is_not_searchable(self, repo, tracks):
-        # Track 4's imported key is 8A, and the key is Beatport's (DEC-201).
-        assert names(repo, BrowseQuery(query="8A")) == []
+    def test_the_files_key_is_searchable_as_the_shown_key(self, repo, tracks):
+        # Track 4's imported key is 8A: shown as the file's key (DEC-323).
+        assert names(repo, BrowseQuery(query="8A")) == ["4"]
 
     def test_a_lone_letter_is_text_not_a_key(self, repo, tracks):
         assert search_key("a") is None
@@ -401,6 +406,7 @@ class TestKeyFields:
             assert names(repo, query) == ["1"], typed
 
     def test_the_rekordbox_field_reads_only_the_imported_key(self, db, repo):
+        # ``key`` is the shown key (DEC-323): Beatport's, else the file's.
         _add(repo, "1", key="8A")
         _add(repo, "2")
         ids = {t.rekordbox_track_id: int(t.id) for t in repo.browse(limit=5)}
@@ -408,7 +414,7 @@ class TestKeyFields:
         theirs = RuleSet(rules=(FilterRule("key_rekordbox", "is", "8A"),))
         ours = RuleSet(rules=(FilterRule("key", "is", "8A"),))
         assert names(repo, BrowseQuery(rules=theirs)) == ["1"]
-        assert names(repo, BrowseQuery(rules=ours)) == ["2"]
+        assert names(repo, BrowseQuery(rules=ours)) == ["1", "2"]
 
 
 class TestSavedSmartCollectionsFromBefore:

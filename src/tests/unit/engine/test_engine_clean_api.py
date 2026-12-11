@@ -3989,7 +3989,136 @@ class TestMatchReview:
             "cursor",
             "candidate",
             "differing",
+            "key",
+            "key_source",
+            "genre",
         }
+
+    def test_a_row_carries_the_key_and_genre_the_track_had_before_the_match(
+        self, engine
+    ):
+        ids = add_tracks(
+            track("Both", genre="Techno"),
+            track("Neither"),
+            track("Corrected", genre="House"),
+            track("InFile", key="Am"),
+        )
+        for number, track_id in enumerate(ids):
+            attempt(
+                track_id,
+                candidate(300 + number, score=80.0, key="A min", genre="Deep House"),
+            )
+        resolve("IMetadataService").set_override(ids[2], "key", "5A")
+        resolve("IMetadataService").set_override(ids[2], "genre", "Minimal")
+        job_id = self.run_of(ids, "before-run")
+
+        rows = {row["track_id"]: row for row in self.review(engine, job_id)["tracks"]}
+
+        # The key is Camelot and is the one before the match, never the match's own.
+        assert rows[ids[0]]["key"] is None
+        assert rows[ids[0]]["key_source"] is None
+        assert rows[ids[0]]["genre"] == "Techno"
+        # The file's own key counts as the key it had, until a match or a correction says otherwise.
+        assert (rows[ids[3]]["key"], rows[ids[3]]["key_source"]) == ("8A", "file")
+        assert (rows[ids[1]]["key"], rows[ids[1]]["genre"]) == (None, None)
+        assert (rows[ids[2]]["key"], rows[ids[2]]["genre"]) == ("5A", "Minimal")
+        # A correction beats Beatport, so the review shows it as the key, not as a change.
+        assert rows[ids[2]]["key_source"] == "yours"
+
+    def test_the_match_names_its_key_in_camelot_beside_the_old_one(self, engine):
+        job_id, ids = self.five_ways()
+
+        row = self.row(engine, job_id, ids["check"])
+
+        assert row["candidate"]["key_camelot"] == "8A"
+        assert self.row(engine, job_id, ids["sure"])["candidate"]["key_camelot"] is None
+
+    def test_a_row_nothing_was_found_for_still_says_its_key_and_genre(self, engine):
+        [track_id] = add_tracks(track("Quiet", genre="Techno"))
+        attempt(track_id, winner=None)
+        resolve("IMetadataService").set_override(track_id, "key", "Am")
+        job_id = self.run_of([track_id], "quiet-run")
+
+        row = self.review(engine, job_id)["tracks"][0]
+
+        assert (row["key"], row["genre"]) == ("8A", "Techno")
+
+    def scored(self, scores: List[Optional[float]], job_id: str) -> List[int]:
+        ids = add_tracks(*[track(f"Scored{n}") for n in range(len(scores))])
+        for number, (track_id, score) in enumerate(zip(ids, scores)):
+            if score is None:
+                attempt(track_id, winner=None)
+            else:
+                attempt(track_id, candidate(400 + number, score=score))
+        self.run_of(ids, job_id)
+        return ids
+
+    def test_score_order_lists_the_lowest_match_first_and_no_match_last(self, engine):
+        ids = self.scored([90.0, None, 70.0, 80.0, 70.0], "score-run")
+
+        listed = self.review(engine, "score-run", order="score")["tracks"]
+        planned = self.review(engine, "score-run")["tracks"]
+
+        # Ties keep the list order; the track with no match comes last.
+        assert [row["track_id"] for row in listed] == [
+            ids[2],
+            ids[4],
+            ids[3],
+            ids[0],
+            ids[1],
+        ]
+        assert [row["track_id"] for row in planned] == ids
+        assert self.review(engine, "score-run", order="list")["tracks"] == planned
+
+    def test_score_order_pages_read_on_skip_and_repeat_nothing(self, engine):
+        ids = self.scored([90.0, None, 70.0, 80.0, 70.0, 95.0, None], "score-pages")
+        whole = [
+            row["track_id"]
+            for row in self.review(engine, "score-pages", order="score")["tracks"]
+        ]
+
+        seen: List[int] = []
+        after = None
+        while True:
+            extra = {} if after is None else {"after": after}
+            page = self.review(engine, "score-pages", order="score", limit=2, **extra)[
+                "tracks"
+            ]
+            if not page:
+                break
+            seen += [row["track_id"] for row in page]
+            after = page[-1]["cursor"]
+            # Unticking between pages moves nothing.
+            self.tick(engine, False, track_ids=[row["track_id"] for row in page[:1]])
+
+        assert seen == whole
+        assert sorted(seen) == sorted(ids)
+
+    def test_an_order_that_is_not_one_is_refused(self, engine):
+        job_id, _ = self.five_ways()
+        refused(
+            get(engine, "/api/v1/clean/match/review", job_id=job_id, order="name"),
+            400,
+            "INVALID_REQUEST",
+            "order",
+        )
+
+    def test_a_list_cursor_is_not_a_score_cursor(self, engine):
+        ids = self.scored([90.0, 70.0], "mixed-cursor")
+        listed = self.review(engine, "mixed-cursor")["tracks"]
+        refused(
+            get(
+                engine,
+                "/api/v1/clean/match/review",
+                job_id="mixed-cursor",
+                order="score",
+                after=listed[0]["cursor"],
+            ),
+            400,
+            "INVALID_REQUEST",
+            "cursor",
+        )
+        assert ids
 
     def test_unticking_a_match_keeps_its_status_and_its_candidate(self, engine):
         job_id, ids = self.five_ways()

@@ -654,6 +654,7 @@ REVIEW_LIMIT_MAX = 20000
 
 def _review_candidate(candidate: Any) -> Dict[str, Any]:
     """The few facts of a candidate the review list draws; the rest is one click away."""
+    from cuepoint.services.key_resolver import camelot_of
     from cuepoint.services.match_comparison import mix_of
 
     return {
@@ -662,6 +663,8 @@ def _review_candidate(candidate: Any) -> Dict[str, Any]:
         "artists": candidate.artists,
         "mix": mix_of(candidate.title),
         "key": candidate.key,
+        # The key as the app shows it (Camelot), which is how the table sets it beside the old one.
+        "key_camelot": camelot_of(candidate.key),
         "bpm": candidate.bpm,
         "label": candidate.label,
         "genre": candidate.genre,
@@ -685,7 +688,11 @@ def match_review(params: Dict[str, List[str]]) -> Dict[str, Any]:
     Rows come in plan order and stay there as ticks change. ``limit`` (at most
     :data:`REVIEW_LIMIT_MAX`) and ``after`` page them; ``after`` is the ``cursor``
     of the last row read, which carries its own place in the order, so a page
-    read on never skips or repeats a track. ``ticked_ids`` answers just the ids
+    read on never skips or repeats a track. ``order`` is ``list`` (the plan
+    order) or ``score`` (the lowest candidate score first, a track with no match
+    last, a tie in list order); a cursor belongs to the order it was read in.
+    Each row also says its ``key`` (Camelot) and ``genre`` as the track had them
+    before the match. ``ticked_ids`` answers just the ids
     of the ticked tracks, which is what Sync takes to the files, and
     ``to_check_ids``, those of them still To check.
 
@@ -703,10 +710,19 @@ def match_review(params: Dict[str, List[str]]) -> Dict[str, Any]:
     limit = _query_int(params, "limit")
     limit = REVIEW_LIMIT_MAX if limit is None else limit
     after = _query_value(params, "after")
+    order_by = _query_value(params, "order") or review.ORDER_LIST
+    if order_by not in review.ORDERS:
+        raise bad_request("order must be list or score")
+    by_score = order_by == review.ORDER_SCORE
     if not 1 <= limit <= REVIEW_LIMIT_MAX:
         raise bad_request(f"limit must be between 1 and {REVIEW_LIMIT_MAX}")
-    if after is not None and review.parse_cursor(after) is None:
-        raise bad_request("after must be the cursor of a row of this review")
+    place = None
+    if after is not None:
+        place = (
+            review.parse_score_cursor(after) if by_score else review.parse_cursor(after)
+        )
+        if place is None:
+            raise bad_request("after must be the cursor of a row of this review")
 
     jobs = _service("IMatchJobRepository")
     label: Optional[str] = None
@@ -768,25 +784,47 @@ def match_review(params: Dict[str, List[str]]) -> Dict[str, Any]:
             "tracks": [],
         }
 
+    def shown_candidate(index: int) -> Any:
+        # A track the search found nothing for shows no match: a row with a dash.
+        if statuses[index] in (review.STATUS_MATCHED, review.STATUS_TO_CHECK):
+            return candidate_of(ids[index])
+        return None
+
+    def score_of(index: int) -> Optional[float]:
+        found = shown_candidate(index)
+        return None if found is None else found.score
+
     order = list(range(len(ids)))
-    place = None if after is None else review.parse_cursor(after)
+    if by_score:
+
+        def place_of(index: int) -> tuple:
+            return review.score_place(score_of(index), ranks[index], ids[index])
+
+        order.sort(key=place_of)
+    else:
+
+        def place_of(index: int) -> tuple:
+            return (ranks[index], ids[index])
+
     if place is not None:
-        order = [index for index in order if (ranks[index], ids[index]) > place]
+        order = [index for index in order if place_of(index) > place]
     page = order[:limit]
     tracks = {
         t.id: t for t in _service("ITrackRepository").get_many([ids[i] for i in page])
     }
+    before = _service("ITrackRepository").review_before([ids[i] for i in page])
     rows: List[Dict[str, Any]] = []
     for index in page:
         track_id = ids[index]
         track = tracks.get(track_id)
         if track is None:
             continue
-        # A track the search found nothing for shows no match: a row with a dash.
-        candidate = (
-            candidate_of(track_id)
-            if statuses[index] in (review.STATUS_MATCHED, review.STATUS_TO_CHECK)
-            else None
+        candidate = shown_candidate(index)
+        old_key, old_key_source, old_genre = before.get(track_id, (None, None, None))
+        cursor = (
+            review.score_cursor_of(score_of(index), ranks[index], track_id)
+            if by_score
+            else review.cursor_of(ranks[index], track_id)
         )
         rows.append(
             {
@@ -797,7 +835,10 @@ def match_review(params: Dict[str, List[str]]) -> Dict[str, Any]:
                 "ticked": ticks[index],
                 "disputed": review.is_disputed(states.get(track_id)),
                 "tickable": review.is_tickable(statuses[index], candidate),
-                "cursor": review.cursor_of(ranks[index], track_id),
+                "cursor": cursor,
+                "key": old_key,
+                "key_source": old_key_source,
+                "genre": old_genre,
                 "candidate": (
                     None if candidate is None else _review_candidate(candidate)
                 ),

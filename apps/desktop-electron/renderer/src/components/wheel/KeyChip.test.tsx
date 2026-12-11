@@ -50,6 +50,63 @@ describe("a key chip", () => {
   });
 });
 
+describe("where a key came from (E1/K1, DEC-323)", () => {
+  it("marks a Beatport key with a check, said in words in the hint", () => {
+    render(<KeyChip value="8A" source="beatport" />);
+    const chip = screen.getByText("8A");
+    const mark = chip.querySelector(".key-chip__mark")!;
+    expect(mark.querySelector('[data-icon="check"]')).not.toBeNull();
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(mark).toHaveClass("key-chip__mark--checked");
+    expect(chip).toHaveAttribute("data-hint", "A minor · checked on Beatport");
+    // A plain span is not named by aria-label: the words are visually hidden text inside the chip.
+    expect(chip).not.toHaveAttribute("aria-label");
+    expect(chip.querySelector(".cp-visually-hidden")).toHaveTextContent(", checked on Beatport");
+    expect(chip).toHaveTextContent("8A, checked on Beatport");
+  });
+
+  it("marks the user's own key with a check too: yours counts as checked", () => {
+    render(<KeyChip value="9A" source="yours" />);
+    const chip = screen.getByText("9A");
+    expect(chip.querySelector('.key-chip__mark [data-icon="check"]')).not.toBeNull();
+    expect(chip).toHaveAttribute("data-hint", "E minor · set by you");
+    expect(chip).toHaveTextContent("9A, set by you");
+  });
+
+  it("marks a file's key with a question mark, muted, and says it is not checked", () => {
+    render(<KeyChip value="8A" source="file" />);
+    const chip = screen.getByText("8A");
+    const mark = chip.querySelector(".key-chip__mark")!;
+    expect(mark).toHaveTextContent("?");
+    expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(mark).toHaveClass("key-chip__mark--file");
+    expect(chip).toHaveAttribute("data-hint", "A minor · from your file, not checked on Beatport yet");
+    expect(chip).toHaveTextContent(", from your file, not checked on Beatport yet");
+  });
+
+  it("draws no mark with no source, so code-only chips stay as they were", () => {
+    const { rerender } = render(<KeyChip value="8A" />);
+    expect(screen.getByText("8A").querySelector(".key-chip__mark")).toBeNull();
+    expect(screen.getByText("8A")).toHaveAttribute("data-hint", "A minor");
+    expect(screen.getByText("8A").querySelector(".cp-visually-hidden")).toBeNull();
+    rerender(<KeyChip value="8A" source={null} />);
+    expect(screen.getByText("8A").querySelector(".key-chip__mark")).toBeNull();
+  });
+
+  it("marks nothing where there is no key, and keeps the mark beside the written notation", () => {
+    const { rerender } = render(<KeyChip value={null} source="file" />);
+    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(document.querySelector(".key-chip__mark")).toBeNull();
+    rerender(<KeyChip value="loud" source="file" />);
+    expect(document.querySelector(".key-chip__mark")).toBeNull();
+  });
+
+  it("uses existing colour tokens only for the marks", () => {
+    expect(chipCss).toMatch(/\.key-chip__mark--checked \{[^}]*color:\s*var\(--success-text\)/);
+    expect(chipCss).toMatch(/\.key-chip__mark--file \{[^}]*color:\s*var\(--fg-muted\)/);
+  });
+});
+
 describe("Keys written as (K1 to K3)", () => {
   afterEach(() => {
     localStorage.clear();

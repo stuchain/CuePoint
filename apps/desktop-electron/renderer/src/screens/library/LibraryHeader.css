@@ -198,3 +198,14 @@
 .library-header__note {
   white-space: nowrap;
 }
+
+/* The legend of the key marks on the facts line (E1/K1): a sample chip, then what its mark means. */
+.library-header__key-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.library-header__key-sample {
+  display: inline-flex;
+}

@@ -263,10 +263,10 @@ class TestWhatAWindowCarries:
         queue = {
             entry.id: entry for entry in tracks.browse_queue(BrowseQuery(), limit=10)
         }
-        # The key is Camelot and Beatport's or yours (DEC-201): track 2's
-        # Rekordbox key is not a key.
+        # The key is Camelot, yours or Beatport's (DEC-201), else the file's
+        # (DEC-323): track 2 has only Rekordbox's.
         assert (queue[ids["1"]].key, queue[ids["1"]].bpm) == ("4A", 126.0)
-        assert (queue[ids["2"]].key, queue[ids["2"]].bpm) == (None, 130.0)
+        assert (queue[ids["2"]].key, queue[ids["2"]].bpm) == ("9A", 130.0)
 
     def test_a_row_carries_both_layers_and_names_what_is_overridden(
         self, library, metadata, ids
@@ -289,7 +289,11 @@ class TestWhatAWindowCarries:
         assert one["overridden"] == ["bpm", "label"]
         two = rows["2"]
         assert two["overridden"] == []
-        assert (two["key"], two["effective_key"]) == ("9A", None)
+        assert (two["key"], two["effective_key"], two["key_source"]) == (
+            "9A",
+            "9A",
+            "file",
+        )
 
 
 class TestTextSearch:
@@ -430,4 +434,7 @@ class TestAWholeLibraryFacetCountsALayerAtATime:
                 == f"COALESCE({METADATA_ALIAS}.{name}, tracks.{name})"
             )
         # The key is the exception (DEC-201): it has no imported layer to split.
-        assert "tracks.key" not in field_spec("key").expression
+        # Its verified part never reads tracks.key; the shown key adds the file's
+        # key last (DEC-323), and ``key_checked`` is the verified one alone.
+        assert "tracks.key" not in field_spec("key_checked").expression
+        assert field_spec("key").expression.endswith("cp_camelot(tracks.key))")

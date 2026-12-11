@@ -65,6 +65,7 @@ import { TrackHistorySection } from "./TrackHistorySection";
 import { TrackMarksSection } from "./TrackMarksSection";
 import { CUES_HINT, cuesSummary } from "./trackMarks";
 import { TrackWaveform } from "./TrackWaveform";
+import { TrackRateFavorite } from "./TrackRateFavorite";
 import { TrackYours } from "./TrackYours";
 import { useTrackHistory } from "./useTrackHistory";
 import { useTrackWrites } from "./useTrackWrites";
@@ -139,6 +140,9 @@ interface TrackDetailPanelProps {
   leadZone?: ReactNode;
 }
 
+/** Said under a key that only the file has (DEC-323). */
+const FILE_KEY_NOTE = "From your file. Not checked on Beatport yet.";
+
 /** Absent is absent: an em dash, never a zero. */
 function text(value: string | null | undefined): string {
   return value == null || value === "" ? NO_VALUE : value;
@@ -151,7 +155,7 @@ function text(value: string | null | undefined): string {
 function keyDetail(track: {
   effective_key?: string | null;
   key_name?: string | null;
-  key_source?: "yours" | "beatport" | null;
+  key_source?: "yours" | "beatport" | "file" | null;
 }): string | null {
   if (!track.effective_key) return null;
   const rest = [track.key_name, track.key_source === "yours" ? "yours" : track.key_source === "beatport" ? "Beatport" : null]
@@ -467,6 +471,17 @@ export function TrackDetailPanel({
                 {credited(credits.label.name, [credits.label], onOpenEntity)}
               </p>
             )}
+            {/* Stars and a heart (E4): rate or favorite without opening the Yours tab. A write
+                re-reads the track, so the Yours tab's own stars follow. */}
+            {track.id != null && window.cuepoint?.setTrackMetadata && (
+              <TrackRateFavorite
+                key={track.id}
+                trackId={track.id}
+                metadata={detail.metadata}
+                onError={report}
+                onSaved={onChanged}
+              />
+            )}
           </div>
         </div>
         {selectionCount > 1 && (
@@ -523,11 +538,18 @@ export function TrackDetailPanel({
                   // wheel's button sits beside the chip it is about (K8, DEC-282), then the
                   // key's name. Where it came from is said on hover and to screen readers.
                   <span className="cp-track-detail__keyrow">
-                    <WheelButton keyName={track.effective_key} />
+                    <WheelButton keyName={track.effective_key} keySource={track.key_source ?? null} />
                     <Hint text={sourceWords ? `Key from ${sourceWords}` : undefined} inline>
                       <span className="cp-track-detail__keymeta">{track.key_name ?? ""}</span>
                     </Hint>
                     {sourceWords !== null && <span className="cp-visually-hidden">{` \u00b7 ${sourceWords}`}</span>}
+                    {track.key_source === "file" && (
+                      // DEC-323: the file's own key is shown with a "?", and the way to check it is here.
+                      <span className="cp-track-detail__keynote">
+                        <span>{FILE_KEY_NOTE}</span>
+                        {track.id != null && <MatchOnBeatport trackId={track.id} />}
+                      </span>
+                    )}
                   </span>
                 ) : (
                   // The wheel's button draws the one dash itself (a track with no key shows a muted

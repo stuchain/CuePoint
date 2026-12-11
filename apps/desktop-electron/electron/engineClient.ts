@@ -386,7 +386,7 @@ export interface LibraryTrackRow {
   /** CLEAN-05: the five overridable fields as a user sees them, and which an override supplies. */
   effective_key?: string | null;
   /** PAGES-15: whose key it is (`yours` or `beatport`), and its name; null when the track has none. */
-  key_source?: "yours" | "beatport" | null;
+  key_source?: "yours" | "beatport" | "file" | null;
   key_name?: string | null;
   /** FLW-5: what a search matched this row on besides its words; null for its words. */
   matched_on?: "key" | "bpm" | null;
@@ -687,14 +687,18 @@ export interface KeySource {
 export interface KeyPopulationEntry {
   code: string;
   count: number;
+  /** DEC-323: how many of `count` show the file's own key, not checked on Beatport yet. */
+  file?: number;
 }
 
 /** The keys of chosen sources in Camelot order; a track in several sources counts once. */
 export interface KeysPopulation {
   total: number;
   keys: KeyPopulationEntry[];
-  /** Tracks with no Beatport key. */
+  /** Tracks with no key at all (DEC-323: a file's key counts as one). */
   no_key: number;
+  /** DEC-323: how many tracks show only the file's key. */
+  file_total?: number;
 }
 
 export interface LibraryFacetValue {
@@ -723,8 +727,10 @@ export interface LibraryFacet {
 export interface LibraryQuickFacets {
   /** The view's keys in Camelot order (1A, 1B, 2A ... 12B), with counts. */
   keys: Array<{ value: string; count: number }>;
-  /** Tracks in the view with no Beatport key. */
+  /** Tracks in the view with no key at all (DEC-323: a file's key counts as one). */
   no_key: number;
+  /** DEC-323: tracks in the view with no key checked on Beatport or set by you (`no_key` plus the file-only ones). */
+  no_key_checked?: number;
   bpm: { min: number | null; max: number | null; missing: number };
   genres: Array<{ value: string; count: number }>;
   genres_total: number;
@@ -1077,6 +1083,8 @@ export interface ReviewCandidate {
   artists: string | null;
   mix: string | null;
   key: string | null;
+  /** The match's key as the app shows it (Camelot, "8A"); null when it has none or it cannot be read. */
+  key_camelot?: string | null;
   bpm: number | null;
   label: string | null;
   genre: string | null;
@@ -1102,6 +1110,12 @@ export interface ReviewTrack {
   candidate: ReviewCandidate | null;
   /** The fields that differ from the candidate: "title", "remix", "key", "bpm"... */
   differing: string[];
+  /** The key the track showed before the match (Camelot), or null when it had none. */
+  key?: string | null;
+  /** Whose that key is: `yours` (a correction, which a match does not change), `file`, or null. */
+  key_source?: "yours" | "file" | null;
+  /** The genre the track had before the match, or null. */
+  genre?: string | null;
 }
 
 /** Every track of a run (or playlist), for the Review table. */
@@ -3119,6 +3133,8 @@ export interface SetPlan {
 
 /** One entry of the running order, beside the Library's own row for its track. */
 export interface SetEntry extends SetPlannedEntry {
+  /** DEC-323: where the shown key came from, so the table can mark it. */
+  key_source?: "yours" | "beatport" | "file" | null;
   track: LibraryTrackRow;
 }
 
@@ -4639,6 +4655,7 @@ export class EngineClient {
     after?: string;
     limit?: number;
     tickedIds?: boolean;
+    order?: "list" | "score";
   }): Promise<MatchReview> {
     const query = new URLSearchParams();
     if (params?.jobId) query.set("job_id", params.jobId);
@@ -4646,6 +4663,7 @@ export class EngineClient {
     if (params?.after) query.set("after", params.after);
     if (params?.limit != null) query.set("limit", String(params.limit));
     if (params?.tickedIds) query.set("ticked_ids", "true");
+    if (params?.order) query.set("order", params.order);
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return this.getJson(`/api/v1/clean/match/review${suffix}`);
   }

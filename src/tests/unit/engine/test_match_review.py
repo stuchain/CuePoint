@@ -152,3 +152,38 @@ class TestCursor:
     def test_what_is_not_a_cursor_is_none(self):
         for text in ("", "x", "0:1:1", "0", "0::3", "-1:2", "1:a", "0:1:2:3"):
             assert review.parse_cursor(text) is None
+
+
+@pytest.mark.unit
+class TestScoreCursor:
+    def test_a_row_hands_back_its_place_in_the_score_order(self):
+        text = review.score_cursor_of(72.5, 3, 40)
+        assert review.parse_score_cursor(text) == review.score_place(72.5, 3, 40)
+
+    def test_lowest_first_a_tie_in_list_order_and_no_match_last(self):
+        places = [
+            review.score_place(None, 1, 1),
+            review.score_place(90.0, 2, 2),
+            review.score_place(70.0, 5, 5),
+            review.score_place(70.0, 3, 3),
+        ]
+        assert sorted(places) == [places[3], places[2], places[1], places[0]]
+
+    def test_no_match_has_a_cursor_of_its_own(self):
+        text = review.score_cursor_of(None, 4, 9)
+        assert review.parse_score_cursor(text) == review.score_place(None, 4, 9)
+
+    def test_what_is_not_a_score_cursor_is_none(self):
+        for text in (
+            "",
+            "3:40",
+            "s:x:1:2",
+            "s:70.0:1",
+            "s:nan:1:2",
+            "s:70.0:a:2",
+            "x:70.0:1:2",
+        ):
+            assert review.parse_score_cursor(text) is None
+
+    def test_a_score_cursor_is_not_a_list_cursor(self):
+        assert review.parse_cursor(review.score_cursor_of(70.0, 1, 2)) is None

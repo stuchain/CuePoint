@@ -45,7 +45,7 @@ export function OverriddenValue({
   // An empty value is the one muted dash, never a blank box (M92).
   const value =
     field === "key" ? (
-      <KeyChip value={text} />
+      <KeyChip value={text} source={row.key_source ?? null} />
     ) : text.trim() === "" ? (
       <MissingValue />
     ) : hint ? (

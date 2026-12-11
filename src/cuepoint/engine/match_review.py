@@ -159,6 +159,12 @@ def count_by_status(statuses: Iterable[str]) -> Dict[str, int]:
     return counts
 
 
+#: The two orders a review lists in: the run's own, or the lowest match first.
+ORDER_LIST = "list"
+ORDER_SCORE = "score"
+ORDERS = (ORDER_LIST, ORDER_SCORE)
+
+
 def cursor_of(rank: int, track_id: int) -> str:
     """The cursor a row hands back to read on from it.
 
@@ -176,3 +182,37 @@ def parse_cursor(text: str) -> Optional[tuple]:
     if len(parts) != 2 or not all(part.isdigit() for part in parts):
         return None
     return (int(parts[0]), int(parts[1]))
+
+
+def score_place(score: Optional[float], rank: int, track_id: int) -> tuple:
+    """A row's place when listed by match score: lowest first, no match last.
+
+    A tie keeps the run's order, so the place is as stable as the rank is.
+    """
+    if score is None:
+        return (1, 0.0, rank, track_id)
+    return (0, float(score), rank, track_id)
+
+
+def score_cursor_of(score: Optional[float], rank: int, track_id: int) -> str:
+    """The cursor of a row in the score order: its score, then its list place."""
+    shown = "none" if score is None else repr(float(score))
+    return f"s:{shown}:{rank}:{track_id}"
+
+
+def parse_score_cursor(text: str) -> Optional[tuple]:
+    """A score-order cursor as a place in that listing, or None when it is not one."""
+    parts = str(text).split(":")
+    if len(parts) != 4 or parts[0] != "s":
+        return None
+    if not (parts[2].isdigit() and parts[3].isdigit()):
+        return None
+    if parts[1] == "none":
+        return score_place(None, int(parts[2]), int(parts[3]))
+    try:
+        score = float(parts[1])
+    except ValueError:
+        return None
+    if score != score:  # NaN has no place
+        return None
+    return score_place(score, int(parts[2]), int(parts[3]))

@@ -54,7 +54,7 @@ from cuepoint.persistence.track_query import (
 )
 from cuepoint.core.genres import primary_genre, split_genres
 from cuepoint.core.similarity import MusicalKey, compatible_keys, key_relation
-from cuepoint.services.key_resolver import camelot_of, resolve_key
+from cuepoint.services.key_resolver import camelot_of, resolve_shown_key
 from cuepoint.services.override_values import parse_key
 from cuepoint.utils.quoting import quoted
 
@@ -243,10 +243,12 @@ def track_to_dict(
     payload["genre_primary"] = payload["genres"][0] if payload["genres"] else None
     # PAGES-15 (DEC-201): the key is the user's correction, else the accepted
     # match's Beatport key, else none. ``key`` above stays Rekordbox's.
-    key = resolve_key(
+    # DEC-323: with neither, the file's own key is shown (source "file").
+    key = resolve_shown_key(
         metadata.key if metadata else None,
         (sources or {}).get("key"),
         clean.beatport_key if clean is not None else None,
+        track.key,
     )
     payload["effective_key"] = key.camelot
     payload["key_source"] = key.source
@@ -951,7 +953,8 @@ def library_keys_population(sources: List[Dict[str, Any]]) -> Dict[str, Any]:
 
     The sources are one "In playlist is any of" rule, so a track filed in
     several counts once and the numbers are the ones the Library shows when it
-    is filtered the same way. Keys are Beatport's (PAGES-15).
+    is filtered the same way. Keys are the shown key (DEC-323): verified, else the file's, which
+    ``file`` counts per key.
 
     Raises:
         SourceNotFoundError: If a named playlist, Collection or Set is gone.
@@ -963,11 +966,18 @@ def library_keys_population(sources: List[Dict[str, Any]]) -> Dict[str, Any]:
         if named and len(named) == len(sources):
             _require_sources(named)
             rules = RuleSet(rules=(FilterRule("in_playlist", "any_of", named),))
-        total, keys, no_key = _resolve_library_service().key_population(rules)
+        service = _resolve_library_service()
+        total, keys, no_key = service.key_population(rules)
+        # DEC-323: how many of each key are the file's own, shown with a "?".
+        from_file = service.key_file_counts(rules)
         return {
             "total": total,
-            "keys": [{"code": code, "count": count} for code, count in keys],
+            "keys": [
+                {"code": code, "count": count, "file": from_file.get(code, 0)}
+                for code, count in keys
+            ],
             "no_key": no_key,
+            "file_total": sum(from_file.get(code, 0) for code, _ in keys),
         }
 
     # C19b: a pure function of the library database (a missing source raises

@@ -320,7 +320,7 @@
   /* The first column is as wide as the widest key chip ("10A": three characters of the data
      font and the chip's own padding on both sides), so a chip never runs into the key's name.
      The name has a column of its own and the bar starts right after it (C100). */
-  grid-template-columns: calc(4ch + 2 * var(--key-chip-pad, round(nearest, calc(5px * var(--scale)), 1px))) 9ch minmax(0, 1fr) 5ch;
+  grid-template-columns: calc(4ch + 2 * var(--key-chip-pad, round(nearest, calc(5px * var(--scale)), 1px))) 9ch minmax(0, 1fr) 9ch;
   align-items: center;
   gap: var(--space-md);
   width: 100%;
@@ -340,7 +340,7 @@
 /* Selected is the tint and the bar, never bold (C82). */
 /* Keys written as Both (K1 to K3): the chip reads "10A · A♭m", so its column is wider. */
 :root[data-key-notation="both"] .keys-counts__row {
-  grid-template-columns: calc(9ch + 2 * var(--key-chip-pad, round(nearest, calc(5px * var(--scale)), 1px))) 9ch minmax(0, 1fr) 5ch;
+  grid-template-columns: calc(9ch + 2 * var(--key-chip-pad, round(nearest, calc(5px * var(--scale)), 1px))) 9ch minmax(0, 1fr) 9ch;
 }
 
 .keys-counts__row[aria-pressed="true"] {
@@ -398,6 +398,12 @@
   font-family: var(--font-data);
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+/* DEC-323: "12 · 3?", the 3 being tracks that only have the file's key. Muted: it is a question, not a count. */
+.keys-counts__file {
+  color: var(--fg-muted);
+  white-space: nowrap;
 }
 
 .keys-counts__row[aria-disabled="true"] {

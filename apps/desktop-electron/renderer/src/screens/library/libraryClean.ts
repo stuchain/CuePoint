@@ -86,7 +86,8 @@ export function overrideMark(
   const source = row.override_sources?.[field] ?? null;
   // A key from Beatport is the track's key, not an edit of Rekordbox's: only the user's
   // own correction is marked (DEC-201). The engine already leaves the other out.
-  if (field === "key" && (row.key_source === "beatport" || source === "beatport")) return null;
+  // The file's key is not an edit either (DEC-323).
+  if (field === "key" && (row.key_source === "beatport" || row.key_source === "file" || source === "beatport")) return null;
   const underneath = importedText(row, field);
   const label = APPLY_FIELD_LABELS[field];
   const said = overrideSourceText(source);

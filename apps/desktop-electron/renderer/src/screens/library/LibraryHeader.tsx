@@ -51,6 +51,7 @@ import {
   sourceStateMessage,
 } from "./libraryFormat";
 import { countNoun, formatCount } from "../../format/counts";
+import { KeyChip } from "../../components/wheel/KeyChip";
 import "./LibraryHeader.css";
 
 interface LibraryHeaderProps {
@@ -431,6 +432,20 @@ export function LibraryHeader({
             </span>
           </span>
           )),
+          // E1/K1 (DEC-323): what the small marks after a key mean, as the chips themselves draw them.
+          !folder && facts !== null && facts.keys.length > 0 ? (
+            <span key="key-legend" className="library-header__key-legend" data-testid="library-key-legend">
+              <span className="library-header__sep"> · </span>
+              <span aria-hidden="true" className="library-header__key-sample">
+                <KeyChip value="8A" source="beatport" />
+              </span>
+              <span>checked on Beatport</span>
+              <span aria-hidden="true" className="library-header__key-sample">
+                <KeyChip value="8A" source="file" />
+              </span>
+              <span>from your file</span>
+            </span>
+          ) : null,
           // M374: before the scope's facts arrive, the places the running time and the BPM range
           // will take are held by quiet bars, so the line does not grow under the eye.
           !folder && facts === null ? (

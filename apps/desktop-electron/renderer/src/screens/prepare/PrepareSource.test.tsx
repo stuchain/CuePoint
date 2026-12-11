@@ -387,7 +387,7 @@ describe("Suggestions", () => {
 
   it("draws a suggestion's Key as a Camelot chip (R4-2)", async () => {
     const rows = await between();
-    expect(rows[0].querySelector('[data-column="key"] .key-chip')).toHaveTextContent(/^\d{1,2}[AB]$/);
+    expect(rows[0].querySelector('[data-column="key"] .key-chip')).toHaveTextContent(/^\d{1,2}[AB]\??(, [A-Za-z ,]+)?$/);
   });
 
   it("sorts on screen by Key and by BPM change, and remembers the last sort (C193)", async () => {
@@ -419,7 +419,7 @@ describe("Suggestions", () => {
     for (const gone of ["fit", "before", "after", "score", "bpm", "artist"]) {
       expect(table.querySelector(`[data-column="${gone}"]`)).toBeNull();
     }
-    expect(first.querySelector('[data-column="key"]')!.textContent).toMatch(/^\d{1,2}[AB]$/);
+    expect(first.querySelector('[data-column="key"]')!.textContent).toMatch(/^\d{1,2}[AB]\??(, [A-Za-z ,]+)?$/);
     const fit = first.querySelector('[data-column="bpm_delta"]')!;
     expect(fit.textContent).toBe("+1");
     expect(fit.className).toContain("track-table__cell--right");

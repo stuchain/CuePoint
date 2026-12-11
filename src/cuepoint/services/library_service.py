@@ -56,7 +56,9 @@ class QuickFacets:
         keys: ``(Camelot code, tracks)`` for the keys the view's tracks have,
             in Camelot order (1A, 1B, 2A ... 12B).
         no_key: Tracks in the view with no key, which Beatport's match has not
-            given one (DEC-201).
+            given one (DEC-201), and no file's own key shows (DEC-323).
+        no_key_checked: Tracks in the view whose key is not checked on Beatport
+            and not yours: ``no_key`` plus the ones that show only the file's.
         bpm: The view's tempo range and how many tracks have none.
         genres: The most common genres, most common first.
         genres_total: How many genres the view has, the "no genre" bucket
@@ -70,6 +72,7 @@ class QuickFacets:
 
     keys: tuple = ()
     no_key: int = 0
+    no_key_checked: int = 0
     bpm: FacetRange = FacetRange(field="bpm")
     genres: tuple = ()
     genres_total: int = 0
@@ -83,6 +86,7 @@ class QuickFacets:
         return {
             "keys": [{"value": code, "count": count} for code, count in self.keys],
             "no_key": self.no_key,
+            "no_key_checked": self.no_key_checked,
             "bpm": {
                 "min": self.bpm.minimum,
                 "max": self.bpm.maximum,
@@ -505,9 +509,14 @@ class LibraryService(ILibraryService):
             ((value.value, value.count) for value in key.values if value.value),
             key=lambda item: rank.get(item[0], len(rank)),
         )
+        no_key = sum(value.count for value in key.values if value.value is None)
+        # The same scope as the key facet: tracks with no verified key are the
+        # ones with no key at all plus the ones that show the file's alone.
+        file_only = sum(self._tracks.key_file_counts(browse).values())
         return QuickFacets(
             keys=tuple(keyed),
-            no_key=sum(value.count for value in key.values if value.value is None),
+            no_key=no_key,
+            no_key_checked=no_key + file_only,
             bpm=bpm,
             genres=tuple(
                 (value.value, value.count) for value in genre.values if value.value
@@ -540,6 +549,15 @@ class LibraryService(ILibraryService):
         )
         no_key = sum(value.count for value in facet.values if value.value is None)
         return sum(count for _, count in keyed) + no_key, keyed, no_key
+
+    def key_file_counts(self, rules: Optional[RuleSet] = None) -> Dict[str, int]:
+        """Return per key how many of a view's tracks only have the file's key.
+
+        DEC-323: the Keys page marks these "N?". The view is the one
+        :meth:`key_population` counts, so each is part of that key's count.
+        """
+        browse = self._browse_query("", None, None, rules, DEFAULT_SORT, "asc")
+        return self._tracks.key_file_counts(browse)
 
     def browse_count(
         self,

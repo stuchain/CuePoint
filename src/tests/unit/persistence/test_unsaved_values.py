@@ -114,6 +114,26 @@ class TestEachRule:
     def test_rekordbox_s_key_alone_is_not_a_value_of_yours(self, db):
         assert unsaved_fields(db, add_track(db, key="8A")) == set()
 
+    def test_a_file_only_key_is_shown_but_never_planned_for_a_write_or_unsaved(
+        self, db
+    ):
+        # DEC-323: a track with only the file's key (no match, no correction)
+        # shows it, but the file-write plan gives no key and nothing is unsaved.
+        from cuepoint.persistence.file_write_repository import FileWriteRepository
+
+        track = add_track(db, key="8A")
+        [target] = FileWriteRepository(db).targets([track])
+        assert target.key is None
+        assert "key" not in unsaved_fields(db, track)
+        shown = (
+            db.connect()
+            .execute(
+                "SELECT cp_camelot(tracks.key) AS k FROM tracks WHERE id = ?", (track,)
+            )
+            .fetchone()["k"]
+        )
+        assert shown == "8A"
+
     def test_written_then_saved(self, db, meta):
         track = add_track(db, genre="House")
         meta.set_override(track, "genre", "Techno")

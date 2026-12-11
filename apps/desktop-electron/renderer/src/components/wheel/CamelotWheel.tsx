@@ -1,4 +1,5 @@
 import { Fragment, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { formatCount } from "../../format/counts";
 
 import { keyHint } from "./wheelLink";
 import { useKeyColours } from "./keyColourSetting";
@@ -41,6 +42,8 @@ interface CamelotWheelProps {
    * Without it the wheel is the header's, as it was.
    */
   counts?: ReadonlyMap<string, number>;
+  /** In the counts mode, how many of each key's tracks only have the file's key (DEC-323), said in a segment's hint. */
+  fileCounts?: ReadonlyMap<string, number>;
   /** In the counts mode, the keys chosen on the page: drawn solid and named so. */
   chosen?: ReadonlySet<string>;
 }
@@ -101,6 +104,7 @@ export function CamelotWheel({
   onPick,
   center,
   counts,
+  fileCounts,
   chosen,
 }: CamelotWheelProps) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -161,6 +165,8 @@ export function CamelotWheel({
         const relation = lit.get(code);
         const count = counts ? (counts.get(code) ?? 0) : null;
         const isChosen = chosen?.has(code) ?? false;
+        const fromFile = count === null ? 0 : (fileCounts?.get(code) ?? 0);
+        const fileWords = fromFile > 0 ? `, ${formatCount(fromFile)} from your file` : "";
         return (
           <Fragment key={code}>
             <button
@@ -175,9 +181,9 @@ export function CamelotWheel({
               data-lit={relation ?? undefined}
               data-chosen={isChosen ? "true" : undefined}
               aria-current={relation === "same" ? "true" : undefined}
-              aria-label={count === null ? nameOf(code, relation) : countedName(code, count, isChosen, relation)}
+              aria-label={count === null ? nameOf(code, relation) : `${countedName(code, count, isChosen, relation)}${fileWords}`}
               aria-pressed={count === null ? undefined : isChosen}
-              data-hint={count === null ? keyHint(code) : `${code}: ${tracksWord(count)}`}
+              data-hint={count === null ? keyHint(code) : `${code}: ${tracksWord(count)}${fileWords}`}
               tabIndex={code === focusCode ? 0 : -1}
               style={
                 {

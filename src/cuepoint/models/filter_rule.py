@@ -543,6 +543,9 @@ CHOICE_OPERATORS = (OP_IS, OP_IS_NOT, OP_ANY_OF)
 KEY_HISTORY_FIELD = "cuepoint_key"
 KEY_SOURCE_YOURS = "yours"
 KEY_SOURCE_BEATPORT = "beatport"
+#: DEC-323: the key Rekordbox read from the file, shown (marked "?") when nothing
+#: verified is known. Never written to a file or an export.
+KEY_SOURCE_FILE = "file"
 KEY_LATEST_SOURCE_SQL = (
     "(SELECT khist.source FROM track_history AS khist"
     f" WHERE khist.track_id = tracks.id AND khist.field = '{KEY_HISTORY_FIELD}'"
@@ -575,6 +578,40 @@ KEY_JOINS = (METADATA_ALIAS, MATCH_ALIAS, MATCH_CANDIDATE_ALIAS)
 KEY_SQL = f"cp_camelot({KEY_RAW_SQL})"
 #: The key's place on the wheel (1A, 1B, 2A ... 12B; NULL for none), for sorting.
 KEY_WHEEL_SQL = f"cp_wheel({KEY_RAW_SQL})"
+#: The file's own key (what Rekordbox read), as a Camelot code.
+KEY_FILE_SQL = "cp_camelot(tracks.key)"
+#: DEC-323: the key the app shows, filters, sorts and plans by: the verified key
+#: (``KEY_SQL``), else the file's own (``tracks.key``). ``KEY_SQL`` stays the
+#: verified key alone, which is what files, exports, the "unsaved" rule and
+#: Statistics read.
+KEY_SHOWN_SQL = f"COALESCE({KEY_SQL}, {KEY_FILE_SQL})"
+#: The shown key's place on the wheel, for sorting.
+KEY_SHOWN_WHEEL_SQL = f"COALESCE({KEY_WHEEL_SQL}, cp_wheel(tracks.key))"
+#: The key the app showed before a match: the same rule as ``KEY_SHOWN_SQL`` with
+#: the track's match left out, so it is the correction, else the file's own. The
+#: Match review's "old -> new" reads it, so a matched row still says what it had.
+KEY_BEFORE_MATCH_SQL = (
+    f"COALESCE(cp_camelot(CASE WHEN {_KEY_IS_CORRECTION}"
+    f" THEN {METADATA_ALIAS}.key END), cp_camelot(tracks.key))"
+)
+#: Whose ``KEY_BEFORE_MATCH_SQL`` is: ``yours`` for a correction, ``file`` for the
+#: file's own key, NULL for none. A correction beats a Beatport key, so the
+#: Match review does not offer a change for a ``yours`` key.
+KEY_BEFORE_MATCH_SOURCE_SQL = (
+    f"CASE WHEN cp_camelot(CASE WHEN {_KEY_IS_CORRECTION}"
+    f" THEN {METADATA_ALIAS}.key END) IS NOT NULL THEN '{KEY_SOURCE_YOURS}'"
+    f" WHEN cp_camelot(tracks.key) IS NOT NULL THEN '{KEY_SOURCE_FILE}' END"
+)
+#: The genre before a match: the person's own override, else the file's. An
+#: override applied from a Beatport match (History says so, as for the key) is
+#: the match's, not what the track had.
+GENRE_BEFORE_MATCH_SQL = (
+    f"CASE WHEN {METADATA_ALIAS}.genre IS NOT NULL AND COALESCE("
+    "(SELECT ghist.source FROM track_history AS ghist"
+    " WHERE ghist.track_id = tracks.id AND ghist.field = 'cuepoint_genre'"
+    " ORDER BY ghist.id DESC LIMIT 1), 'cuepoint') <> 'beatport'"
+    f" THEN {METADATA_ALIAS}.genre ELSE tracks.genre END"
+)
 
 
 # "New values not in the files yet" (G4 2.1): one definition, read by the filter
@@ -798,6 +835,18 @@ FIELDS: Tuple[FieldSpec, ...] = (
         "Key",
         group=GROUP_TRACK,
         facetable=True,
+        column=KEY_SHOWN_SQL,
+        joins=KEY_JOINS,
+    ),
+    # DEC-323: the verified key alone (a correction, else an accepted match). The
+    # app's own checks ask this one ("No Beatport key" must still find a track
+    # that only has the file's key), and it is offered so Clean's link into the
+    # Library shows a rule the filter bar knows.
+    FieldSpec(
+        "key_checked",
+        TYPE_TEXT,
+        "Key checked on Beatport",
+        group=GROUP_TRACK,
         column=KEY_SQL,
         joins=KEY_JOINS,
     ),
@@ -876,10 +925,10 @@ FIELDS: Tuple[FieldSpec, ...] = (
         joins=(METADATA_ALIAS,),
     ),
     # --- Each override layer on its own (CLEAN-05) ---------------------
-    # Rekordbox's key is no longer the key (DEC-201); the filter can still ask
-    # for it, and says so (FLW-6).
+    # The file's own key (DEC-323): shown when nothing verified is known; the filter
+    # can ask for it alone.
     *(
-        replace(spec, label="Key from Rekordbox (not used)")
+        replace(spec, label="Key from your file")
         if spec.name == "key_rekordbox"
         else spec
         for spec in _layers("key", TYPE_TEXT, "key")
@@ -1751,11 +1800,18 @@ __all__: Sequence[str] = (
     "FILES_ALIAS",
     "FILE_CHECK_CURRENT",
     "KEY_BEATPORT_SQL",
+    "GENRE_BEFORE_MATCH_SQL",
+    "KEY_BEFORE_MATCH_SOURCE_SQL",
+    "KEY_FILE_SQL",
+    "KEY_BEFORE_MATCH_SQL",
     "KEY_HISTORY_FIELD",
     "KEY_JOINS",
     "KEY_LATEST_SOURCE_SQL",
     "KEY_RAW_SQL",
+    "KEY_SHOWN_SQL",
+    "KEY_SHOWN_WHEEL_SQL",
     "KEY_SOURCE_BEATPORT",
+    "KEY_SOURCE_FILE",
     "KEY_SOURCE_YOURS",
     "KEY_SQL",
     "KEY_WHEEL_SQL",

@@ -6,6 +6,7 @@
  * wedge, in the list and in a key's name are one set of words.
  */
 import type { KeyPopulationEntry } from "../../api/cuepointBridge.types";
+import { formatCount } from "../../format/counts";
 
 /** The counts by Camelot code. A key that is not in the map holds no tracks. */
 export function countsByCode(keys: readonly KeyPopulationEntry[]): Map<string, number> {
@@ -29,6 +30,8 @@ export interface KeysListRow {
   count: number;
   /** The bar, as a whole percent of the biggest count in the list. */
   percent: number;
+  /** How many of `count` only have the file's key (DEC-323); 0 for the no-key row. */
+  file: number;
 }
 
 /**
@@ -44,8 +47,22 @@ export function keysListRows(keys: readonly KeyPopulationEntry[], noKey: number)
         code: entry.code,
         count: entry.count,
         percent: barPercent(entry.count, biggest),
+        file: entry.file ?? 0,
       }),
     ),
-    { kind: "none", code: null, count: noKey, percent: barPercent(noKey, biggest) },
+    { kind: "none", code: null, count: noKey, percent: barPercent(noKey, biggest), file: 0 },
   ];
+}
+
+/**
+ * How many of each key's tracks only have the file's key (DEC-323), by Camelot code. A key with
+ * none, or an engine that does not say, is absent.
+ */
+export function fileCountsByCode(keys: readonly KeyPopulationEntry[]): Map<string, number> {
+  return new Map(keys.filter((entry) => (entry.file ?? 0) > 0).map((entry) => [entry.code, entry.file as number]));
+}
+
+/** What a file count says in words, for a hint and a screen reader: "3 from your file". */
+export function fileCountWords(file: number): string {
+  return `${formatCount(file)} from your file`;
 }

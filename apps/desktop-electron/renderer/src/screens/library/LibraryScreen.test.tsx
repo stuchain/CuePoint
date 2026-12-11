@@ -425,6 +425,8 @@ function install(overrides: Partial<Bridge> = {}) {
         { value: "9A", count: 1 },
       ],
       no_key: 1,
+      // DEC-323: one with no key at all, two more that show only the file's key.
+      no_key_checked: 3,
       bpm: { min: 120, max: 128, missing: 0 },
       genres: [{ value: "House", count: 3 }],
       genres_total: 1,
@@ -831,9 +833,10 @@ describe("the notice line (LIB-1, DEC-201)", () => {
     await tableReady();
     await importAnother();
 
-    // The default facts: two keys in use and one track with none.
-    expect(await screen.findByText(/1 track has no Beatport key/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Match 1 track…" })).toBeInTheDocument();
+    // The default facts: two keys in use, one track with none and two with the file's key only. The
+    // note counts the tracks with no checked key, so "no Beatport key" stays true of each.
+    expect(await screen.findByText(/3 tracks have no Beatport key/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Match 3 tracks…" })).toBeInTheDocument();
     expect(screen.queryByText(/No tracks have a Beatport key yet/)).toBeNull();
   });
 });
@@ -2302,6 +2305,34 @@ describe("organizing a selection (ORG-11)", () => {
 
       await waitFor(() => expect(bridge.applyBatch).toHaveBeenCalled());
       expect(lastBatch().operation).toEqual({ kind: "set_rating", value: 3 });
+    });
+
+    it("marks the rating in the bar's Rate menu, and takes it back when the write is refused", async () => {
+      renderScreen();
+      await tableReady();
+      await userEvent.click(screen.getByText("Track 2"));
+      await screen.findByText(/1 selected/);
+      const bar = screen.getByRole("toolbar", { name: "Selection" });
+
+      await userEvent.click(within(bar).getByRole("button", { name: "Rate" }));
+      await userEvent.click(within(screen.getByRole("menu")).getByText("3 stars"));
+      await waitFor(() => expect(bridge.applyBatch).toHaveBeenCalledTimes(1));
+      await userEvent.click(within(bar).getByRole("button", { name: "Rate" }));
+      expect(within(screen.getByRole("menu")).getByRole("menuitemcheckbox", { name: "3 stars" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await userEvent.keyboard("{Escape}");
+
+      // A refused write: the mark goes back to the 3 it had, not on to the 5 asked for.
+      bridge.applyBatch.mockRejectedValueOnce(new Error("The library is busy"));
+      await userEvent.click(within(bar).getByRole("button", { name: "Rate" }));
+      await userEvent.click(within(screen.getByRole("menu")).getByText("5 stars"));
+      await screen.findByText(/library is busy/i);
+      await userEvent.click(within(bar).getByRole("button", { name: "Rate" }));
+      const menu = screen.getByRole("menu");
+      expect(within(menu).getByRole("menuitemcheckbox", { name: "3 stars" })).toHaveAttribute("aria-checked", "true");
+      expect(within(menu).getByRole("menuitemcheckbox", { name: "5 stars" })).toHaveAttribute("aria-checked", "false");
     });
 
     it("clears a rating rather than setting it to zero (DEC-057)", async () => {
@@ -3867,6 +3898,14 @@ describe("opened on a Health count's rules (CLEAN-12)", () => {
       expect.stringContaining("Beatport's record has none"),
     );
     expect(within(note).getByRole("button", { name: "Match 3 tracks…" })).toBeInTheDocument();
+  });
+
+  it("says the same for Clean's No Beatport key rule, which asks the verified key (DEC-323)", async () => {
+    const NO_BEATPORT_KEY: FilterRuleSet = { match: "all", rules: [{ field: "key_checked", operator: "is_empty" }] };
+    renderScreen({ openWith: { rules: NO_BEATPORT_KEY, token: "nav-1" }, onOpenMatch: vi.fn() });
+    await tableReady();
+    const note = await screen.findByRole("status", { name: "Tracks with no Beatport key" });
+    expect(note).toHaveTextContent("3 tracks have no Beatport key.");
   });
 
   it("shows no such note for another rule", async () => {

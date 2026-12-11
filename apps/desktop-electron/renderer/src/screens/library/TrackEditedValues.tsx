@@ -38,7 +38,11 @@ function fieldWord(field: OverrideField): string {
 function editedFields(track: LibraryTrackRow): OverrideField[] {
   return EDIT_FIELDS.filter((field) => {
     if (!track.overridden?.includes(field)) return false;
-    return !(field === "key" && (track.key_source === "beatport" || track.override_sources?.key === "beatport"));
+    // Neither Beatport's key nor the file's (DEC-323) is an edit.
+    return !(
+      field === "key" &&
+      (track.key_source === "beatport" || track.key_source === "file" || track.override_sources?.key === "beatport")
+    );
   });
 }
 

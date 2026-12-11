@@ -112,7 +112,10 @@ import { cleanCapLine, cleanTracksFor } from "./libraryClean";
 import { creditsFor } from "./libraryDiscover";
 import {
   menuFromGroups,
+  favoriteBarItem,
+  rateBarItems,
   trackActionGroups,
+  type FoldedId,
   type TrackActionGroup,
   type TrackActionGroupId,
 } from "./trackActions";
@@ -185,8 +188,11 @@ const NOTHING_TICKED: readonly number[] = [];
 /** How long a rating or a favorite from a menu shows its tick by the title (M382); as `SavedTick`'s. */
 const SAVED_SHOWN_MS = 2000;
 
-/** The rule the no-key note's Match opens on (M503): the tracks with no key. */
-const KEY_IS_EMPTY = { match: "all" as const, rules: [{ field: "key", operator: "is_empty" }] };
+/**
+ * The rule the no-key note's Match opens on (M503): the tracks with no key checked on Beatport or
+ * set by you. DEC-323: a file's own key does not take a track out of it, as it does the shown Key.
+ */
+const KEY_IS_EMPTY = { match: "all" as const, rules: [{ field: "key_checked", operator: "is_empty" }] };
 
 /** A row as it reads once a rating or a favorite is set, with the tick (M382). */
 function savedRow(row: LibraryTrackRow, action: BatchAction): ShownTrackRow {
@@ -392,7 +398,7 @@ export function LibraryScreen({
     /** The top of the selection bar a group's menu was opened from, so it opens above the bar (M290). */
     above?: number;
     /** Groups the bar had no room for, which its More menu holds (M72). */
-    fold?: TrackActionGroupId[];
+    fold?: FoldedId[];
   } | null>(null);
   const [picker, setPicker] = useState<{
     kind: PickerKind;
@@ -522,7 +528,12 @@ export function LibraryScreen({
   const keyIsEmptyList =
     !window_.loading &&
     window_.total > 0 &&
-    Boolean(barRules?.rules.some((rule) => rule.field === "key" && rule.operator === "is_empty"));
+    Boolean(
+      barRules?.rules.some(
+        // `key_checked` is Clean's "No Beatport key" count (DEC-323: a file's key does not hide a track there).
+        (rule) => (rule.field === "key" || rule.field === "key_checked") && rule.operator === "is_empty",
+      ),
+    );
 
   /** The Collection the table is showing, when it is one that holds rows. */
   const scopedCollection = useMemo(() => {
@@ -586,7 +597,7 @@ export function LibraryScreen({
   const { facts: scopeFacts } = useScopeFacts(headerScope, libraryIdentity);
 
   /**
-   * M503: on All tracks after an import, how many tracks have no key, for the notice line. Zero
+   * M503: on All tracks after an import, how many tracks have no checked key (no Beatport key, none of yours), for the notice line. Zero
    * elsewhere, while the list is already filtered to them (that note is the list's own), and when
    * no track has a key (the key note says that one, DEC-201).
    */
@@ -598,7 +609,7 @@ export function LibraryScreen({
     query.collectionId == null &&
     headerScope.playlistId == null &&
     headerScope.collectionId == null
-      ? (scopeFacts?.no_key ?? 0)
+      ? (scopeFacts?.no_key_checked ?? scopeFacts?.no_key ?? 0)
       : 0;
 
   /** The order the scope opens on (N4): what a third click on a sorted heading returns to. */
@@ -891,7 +902,7 @@ export function LibraryScreen({
    * refusal says anything, and it puts the rows back as they were.
    */
   const quickWrite = useCallback(
-    (action: BatchAction, target: BatchTarget) => {
+    (action: BatchAction, target: BatchTarget, onFailed?: () => void) => {
       const ids = target.selection.track_ids ? new Set(target.selection.track_ids) : null;
       const excluded = new Set(target.selection.exclude_track_ids ?? []);
       const patchId = window_.patch(
@@ -906,6 +917,7 @@ export function LibraryScreen({
           onResult: () => undefined,
           onRefused: (message) => {
             window_.unpatch(patchId);
+            onFailed?.();
             push(message, "warning");
           },
         },
@@ -1299,6 +1311,51 @@ export function LibraryScreen({
     ],
   );
 
+  // What the selected tracks share, for the bar's Rate and heart (E4): known only when every one is
+  // in hand, as the menus read it (targetMarks); otherwise the heart favorites them all.
+  const [barMarks, setBarMarks] = useState<{ rating: number | null; favorite: boolean | null }>({
+    rating: null,
+    favorite: null,
+  });
+  useEffect(() => {
+    setBarMarks({ rating: null, favorite: null });
+    if (selection.count <= 0 || selection.count > MENU_ROWS) return;
+    let live = true;
+    void selection.gatherRows(selection.count).then((rows) => {
+      if (live) setBarMarks(targetMarks(rows, selection.count));
+    });
+    return () => {
+      live = false;
+    };
+    // The selection itself, not the hook's fresh object each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection.selection, selection.count]);
+  // What the bar showed before a press, so a write the engine refuses puts it back.
+  const barMarksNow = useRef(barMarks);
+  barMarksNow.current = barMarks;
+  const rateSelection = useCallback(
+    (target: BatchTarget) => (stars: number | null) => {
+      const before = barMarksNow.current.rating;
+      setBarMarks((marks) => ({ ...marks, rating: stars }));
+      quickWrite(
+        { kind: "set_rating", value: stars, target: stars == null ? "no rating" : String(stars) },
+        target,
+        () => setBarMarks((marks) => ({ ...marks, rating: before })),
+      );
+    },
+    [quickWrite],
+  );
+  const favoriteSelection = useCallback(
+    (target: BatchTarget) => (favorite: boolean) => {
+      const before = barMarksNow.current.favorite;
+      setBarMarks((marks) => ({ ...marks, favorite }));
+      quickWrite({ kind: "set_favorite", value: favorite, target: "favorite" }, target, () =>
+        setBarMarks((marks) => ({ ...marks, favorite: before })),
+      );
+    },
+    [quickWrite],
+  );
+
   const menuItems = useMemo((): TrackContextMenuItem[] => {
     if (!menu) return [];
     const groups = groupsFor(menu);
@@ -1306,15 +1363,21 @@ export function LibraryScreen({
     if (menu.group) {
       const own = groups.find((group) => group.id === menu.group)?.items ?? [];
       // M72: More holds the groups the bar had no room for, as submenus above its own entries.
-      const folded = (menu.fold ?? [])
-        .map((id) => groups.find((group) => group.id === id))
-        .filter((group): group is TrackActionGroup => group !== undefined && group.items.length > 0)
-        .map((group) => ({ id: `group-${group.id}`, label: group.label, onSelect: () => undefined, items: group.items }));
+      const folded = (menu.fold ?? []).flatMap((id): TrackContextMenuItem[] => {
+        // Rate and Favorite fold first (E4): a Rate submenu, and Favorite as the one entry it is.
+        if (id === "rate") {
+          return [{ id: "group-rate", label: "Rate", onSelect: () => undefined, items: rateBarItems(rateSelection(menu.target), barMarks.rating) }];
+        }
+        if (id === "favorite") return [favoriteBarItem(barMarks.favorite, favoriteSelection(menu.target))];
+        const group = groups.find((entry) => entry.id === id);
+        if (!group || group.items.length === 0) return [];
+        return [{ id: `group-${group.id}`, label: group.label, onSelect: () => undefined, items: group.items }];
+      });
       if (folded.length === 0) return own;
       return [...folded, ...own.map((item, at) => (at === 0 ? { ...item, separatorBefore: true } : item))];
     }
     return menuFromGroups(groups);
-  }, [groupsFor, menu]);
+  }, [barMarks.favorite, barMarks.rating, favoriteSelection, groupsFor, menu, rateSelection]);
 
   /** The tracks the bar acts on: the selection as it is now (FLW-8). */
   const barTarget = useCallback(
@@ -1350,7 +1413,7 @@ export function LibraryScreen({
     async (
       id: TrackActionGroupId,
       anchor: { x: number; y: number; above?: number },
-      fold: TrackActionGroupId[] = [],
+      fold: FoldedId[] = [],
     ) => {
       const target = barTarget();
       // A group folded into More (M72) needs what it would need on its own button.
@@ -2454,6 +2517,12 @@ export function LibraryScreen({
                     openGroup={menu?.kind === "selection" ? menu.group : null}
                     onOpenGroup={(id, anchor, fold) => void openGroup(id, anchor, fold)}
                     onClear={selection.clear}
+                    quick={{
+                      rating: barMarks.rating,
+                      favorite: barMarks.favorite,
+                      onRate: rateSelection(barTarget()),
+                      onFavorite: favoriteSelection(barTarget()),
+                    }}
                     selectAll={
                       window_.total > 0
                         ? { total: window_.total, onSelectAll: selection.selectAllMatching }

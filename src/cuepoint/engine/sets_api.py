@@ -507,7 +507,12 @@ def entries(params: Dict[str, List[str]]) -> Dict[str, Any]:
     read = _resolve("ISetService").plan(set_id)
     tracks = _track_rows(entry.track_id for entry in read.entries)
     rows = [
-        {**entry.to_dict(), "track": tracks[entry.track_id]}
+        {
+            **entry.to_dict(),
+            # DEC-323: where the shown key came from, so the table can mark it.
+            "key_source": tracks[entry.track_id].get("key_source"),
+            "track": tracks[entry.track_id],
+        }
         for entry in read.entries
         if entry.track_id in tracks
     ]

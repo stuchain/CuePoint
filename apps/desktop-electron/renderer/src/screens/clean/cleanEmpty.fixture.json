@@ -89,7 +89,7 @@
             "match": "all",
             "rules": [
               {
-                "field": "key",
+                "field": "key_checked",
                 "operator": "is_empty"
               }
             ]
@@ -302,7 +302,7 @@
             "match": "all",
             "rules": [
               {
-                "field": "key",
+                "field": "key_checked",
                 "operator": "is_empty"
               }
             ]
@@ -541,7 +541,7 @@
             "match": "all",
             "rules": [
               {
-                "field": "key",
+                "field": "key_checked",
                 "operator": "is_empty"
               }
             ]
@@ -721,7 +721,7 @@
             "match": "all",
             "rules": [
               {
-                "field": "key",
+                "field": "key_checked",
                 "operator": "is_empty"
               }
             ]

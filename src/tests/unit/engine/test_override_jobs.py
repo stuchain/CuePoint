@@ -217,9 +217,10 @@ class TestApplyingAQueryAboveTheThreshold:
             record = metadata.get(track_id)
             assert (record.key, record.bpm) == (None, 126.0)
         # Thirty accepted matches carry "F Minor", the only keys there are.
-        assert count("key", "is", "4A") == 30
-        assert count("key", "is", "Fm") == 30
-        assert count("key", "is", "8A") == 0
+        # ``key_checked`` is the verified key; ``key`` also shows the file's (DEC-323).
+        assert count("key_checked", "is", "4A") == 30
+        assert count("key_checked", "is", "Fm") == 30
+        assert count("key_checked", "is", "8A") == 0
         assert count("key_rekordbox", "is", "8A") == 40
 
     def test_a_missing_label_is_skipped_rather_than_written_empty(self, library, job):
@@ -296,8 +297,8 @@ class TestTypingAnOverrideOverAQuery:
         assert result.changed == 5
         # The five never matched now have the key typed; the thirty accepted
         # ones have Beatport's; the five needing review have none.
-        assert count("key", "is", "4A") == 35
-        assert count("key", "is", "8A") == 0
+        assert count("key_checked", "is", "4A") == 35
+        assert count("key_checked", "is", "8A") == 0
         assert count("cuepoint_key", "is", "4A") == 5
 
 

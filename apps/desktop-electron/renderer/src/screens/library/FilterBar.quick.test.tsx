@@ -39,7 +39,7 @@ const VOCABULARY: LibraryFilterVocabulary = {
     field("key", "Key", "Track"),
     field("bpm", "BPM", "Track", "number", ["between", "gte", "lte", "is_empty"]),
     field("cuepoint_key", "Your key", "Your notes and ratings"),
-    field("key_rekordbox", "Key from Rekordbox (not used)", "Rekordbox only"),
+    field("key_rekordbox", "Key from your file", "Rekordbox only"),
     field("match_state", "Beatport match", "Beatport match"),
     field("in_playlist", "In playlist", "Where it is", "source", ["any_of"]),
   ],
@@ -137,7 +137,7 @@ describe("the Field list is grouped by the engine's groups (LIB-7)", () => {
     expect(groups).toEqual([
       { label: "Track", options: ["Title", "Key", "BPM"] },
       { label: "Your notes and ratings", options: ["Your key"] },
-      { label: "Rekordbox only", options: ["Key from Rekordbox (not used)"] },
+      { label: "Rekordbox only", options: ["Key from your file"] },
       { label: "Beatport match", options: ["Beatport match"] },
       { label: "Where it is", options: ["In playlist"] },
     ]);
@@ -205,7 +205,7 @@ describe("the quick filters (FLW-4)", () => {
       "2A",
       "8A",
       "10A",
-      "No Beatport key: 5",
+      "No key: 5",
     ]);
     expect(ticks[1]!.closest("label")).toHaveAttribute("data-hint", "12 tracks");
   });
@@ -221,7 +221,7 @@ describe("the quick filters (FLW-4)", () => {
         "E♭m",
         "Am",
         "Bm",
-        "No Beatport key: 5",
+        "No key: 5",
       ]);
     } finally {
       localStorage.clear();
@@ -262,7 +262,7 @@ describe("the quick filters (FLW-4)", () => {
   it("makes 'No Beatport key' an ordinary 'is empty' chip", () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole("button", { name: "Key" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "No Beatport key: 5" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "No key: 5" }));
     expect(screen.getByText("Key is not set")).toBeInTheDocument();
   });
 
@@ -290,7 +290,7 @@ describe("the quick filters (FLW-4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Key" }));
     const panel = within(screen.getByRole("dialog", { name: "Key" }));
     expect(
-      await panel.findByText("No tracks have a Beatport key yet. Keys come from matching."),
+      await panel.findByText("No tracks have a key yet. Keys come from matching."),
     ).toBeInTheDocument();
     fireEvent.click(panel.getByRole("button", { name: "Match on Beatport…" }));
     expect(onMatch).toHaveBeenCalledTimes(1);
@@ -305,7 +305,7 @@ describe("the quick filters (FLW-4)", () => {
     render(<Harness quickFacets={{ ...FACETS, keys: [], no_key: 4 }} />);
     fireEvent.click(screen.getByRole("button", { name: "Key" }));
     const panel = within(screen.getByRole("dialog", { name: "Key" }));
-    expect(await panel.findByText("No track here has a Beatport key.")).toBeInTheDocument();
+    expect(await panel.findByText("No track here has a key.")).toBeInTheDocument();
     await waitFor(() => expect(answer.getLibraryFacet).toHaveBeenCalled());
     expect(panel.queryByText(/Keys come from matching/)).toBeNull();
     expect(panel.queryByRole("button", { name: "Match on Beatport…" })).toBeNull();

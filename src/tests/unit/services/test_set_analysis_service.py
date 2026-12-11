@@ -190,13 +190,13 @@ class TestTheValuesRead:
             ("tempo_unknown", "from"),
         ]
 
-    def test_a_track_with_only_rekordbox_s_key_has_none(self, lib):
+    def test_a_track_with_only_the_files_key_uses_it(self, lib):
+        # DEC-323: the file's key is the last resort, so 8A -> 3B is a clash.
         first, second = lib.add(key=None, rekordbox_key="8A"), lib.add(key="3B")
         set_id, _ = lib.make_set([first, second])
         report = wire(lib, set_id)
-        assert report["transitions"] == []  # no clash: the first has no key
-        assert report["without_key"] == 1
-        assert report["counts"] == {}
+        assert report["without_key"] == 0
+        assert report["counts"] == {KEY_CLASH: 1}
 
     def test_keys_are_written_in_camelot_whatever_the_library_imported(self, lib):
         tracks = [lib.add(key="Am"), lib.add(key="F#")]

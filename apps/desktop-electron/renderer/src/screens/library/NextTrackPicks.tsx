@@ -556,7 +556,7 @@ export function NextTrackPicks({
                 {row.title}
               </button>
               <span className="cp-next-picks__facts">
-                <KeyChip value={row.effective_key} />
+                <KeyChip value={row.effective_key} source={row.key_source ?? null} />
                 <span className="cp-data">{formatBpm(effectiveBpm(row))}</span>
                 <Marks suggestion={suggestion} />
               </span>

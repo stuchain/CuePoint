@@ -175,16 +175,16 @@ def rule(field: str, operator: str, value=None) -> FilterRule:
 class TestTheKeyIsBeatports:
     """ "Key is 8A" means the track's key (DEC-201): the user's, else Beatport's."""
 
-    def test_key_is_8a_matches_a_beatport_a_minor_and_never_a_rekordbox_only_8a(
-        self, seeded, db
-    ):
-        # Track 1 is Rekordbox-only 8A; track 2 gets Beatport's "A Minor".
+    def test_key_is_8a_matches_a_beatport_a_minor_and_a_file_only_8a(self, seeded, db):
+        # Track 1 is Rekordbox-only 8A (shown as the file's, DEC-323); track 2
+        # gets Beatport's "A Minor".
         ids = {
             t.rekordbox_track_id: t.id for t in seeded.browse(BrowseQuery(), limit=10)
         }
         accept_with_key(db, ids["2"], "A Minor")
-        assert matching(seeded, rule("key", "is", "8A")) == ["2"]
-        assert matching(seeded, rule("key", "is", "Am")) == ["2"]
+        assert matching(seeded, rule("key", "is", "8A")) == ["1", "2"]
+        assert matching(seeded, rule("key", "is", "Am")) == ["1", "2"]
+        assert matching(seeded, rule("key_checked", "is", "8A")) == ["2"]
         assert matching(seeded, rule("key_rekordbox", "is", "8A")) == ["1"]
 
     def test_a_value_that_is_not_a_key_matches_nothing(self, seeded, db):
@@ -194,10 +194,8 @@ class TestTheKeyIsBeatports:
         accept_with_key(db, ids["2"], "A Minor")
         assert matching(seeded, rule("key", "is", "banana")) == []
 
-    def test_the_field_that_names_rekordbox_s_key_says_it_is_not_used(self):
-        assert rule("key_rekordbox", "is", "8A").spec.label == (
-            "Key from Rekordbox (not used)"
-        )
+    def test_the_field_that_names_the_files_key_says_it_is_the_files(self):
+        assert rule("key_rekordbox", "is", "8A").spec.label == ("Key from your file")
 
 
 class TestTextOperators:

@@ -5,7 +5,7 @@
 
 The Keys page counts each Camelot key over the playlists, Collections and Sets
 the user ticked. A track filed in several of them counts once, the keys are
-Beatport's (PAGES-15), never Rekordbox's imported one, and a source that does
+Beatport's (PAGES-15) or, failing that, the file's (DEC-323, counted in ``file``), and a source that does
 not exist is refused with the engine's error envelope.
 """
 
@@ -64,7 +64,7 @@ def world(tmp_path, monkeypatch):
     1       8A      12B            warm, box            two sources, counted once
     2       8A      —              warm
     3       9A      —              peak, plan (Set)
-    4       —       8A             peak                 Rekordbox's key is ignored
+    4       —       8A             peak                 Rekordbox's key shows as the file's
     5       —       —              box
     6       11B     —              (nowhere)
     7       8A      —              (nowhere)
@@ -182,11 +182,12 @@ class TestKeysPopulation:
         assert payload == {
             "total": 7,
             "keys": [
-                {"code": "8A", "count": 3},
-                {"code": "9A", "count": 1},
-                {"code": "11B", "count": 1},
+                {"code": "8A", "count": 4, "file": 1},
+                {"code": "9A", "count": 1, "file": 0},
+                {"code": "11B", "count": 1, "file": 0},
             ],
-            "no_key": 2,
+            "no_key": 1,
+            "file_total": 1,
         }
 
     def test_an_all_source_without_an_id_is_the_library(self, world):
@@ -204,16 +205,22 @@ class TestKeysPopulation:
         assert status == 200
         assert payload == {
             "total": 2,
-            "keys": [{"code": "8A", "count": 2}],
+            "keys": [{"code": "8A", "count": 2, "file": 0}],
             "no_key": 0,
+            "file_total": 0,
         }
 
-    def test_rekordboxs_imported_key_is_never_counted(self, world):
+    def test_the_files_key_counts_and_is_marked_as_the_files(self, world):
+        # DEC-323: track 4 has no Beatport key, only Rekordbox's 8A.
         _, payload = _post(world["base"], _sources(("playlist", world["peak"])))
         assert payload == {
             "total": 2,
-            "keys": [{"code": "9A", "count": 1}],
-            "no_key": 1,
+            "keys": [
+                {"code": "8A", "count": 1, "file": 1},
+                {"code": "9A", "count": 1, "file": 0},
+            ],
+            "no_key": 0,
+            "file_total": 1,
         }
 
     def test_several_sources_of_different_kinds(self, world):
@@ -229,10 +236,11 @@ class TestKeysPopulation:
         assert payload == {
             "total": 4,
             "keys": [
-                {"code": "8A", "count": 1},
-                {"code": "9A", "count": 1},
+                {"code": "8A", "count": 2, "file": 1},
+                {"code": "9A", "count": 1, "file": 0},
             ],
-            "no_key": 2,
+            "no_key": 1,
+            "file_total": 1,
         }
 
     def test_a_track_in_two_sources_counts_once(self, world):
@@ -242,7 +250,7 @@ class TestKeysPopulation:
         )
         # warm: 1, 2. Box: 1, 5. Track 1 is in both.
         assert payload["total"] == 3
-        assert payload["keys"] == [{"code": "8A", "count": 2}]
+        assert payload["keys"] == [{"code": "8A", "count": 2, "file": 0}]
         assert payload["no_key"] == 1
 
     def test_a_folder_counts_everything_under_it(self, world):
@@ -325,3 +333,6 @@ def test_counts_equal_the_librarys_browse_count(world, label):
     assert (
         sum(e["count"] for e in payload["keys"]) + payload["no_key"] == payload["total"]
     )
+    assert payload["file_total"] == sum(e["file"] for e in payload["keys"])
+    for entry in payload["keys"]:
+        assert 0 <= entry["file"] <= entry["count"]

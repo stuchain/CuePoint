@@ -243,6 +243,16 @@
   color: var(--fg-primary);
 }
 
+/* The line under a key only the file has (DEC-323): what it is, and the way to check it. */
+.cp-track-detail__keynote {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs);
+  color: var(--fg-muted);
+}
+
 .cp-track-detail__file {
   display: flex;
   flex-direction: column;

@@ -47,7 +47,12 @@ from cuepoint.core.text_processing import search_fold
 from cuepoint.models.filter_rule import (
     ARTWORK_ALIAS,
     KEY_BEATPORT_SQL,
-    KEY_WHEEL_SQL,
+    GENRE_BEFORE_MATCH_SQL,
+    KEY_BEFORE_MATCH_SOURCE_SQL,
+    KEY_BEFORE_MATCH_SQL,
+    KEY_FILE_SQL,
+    KEY_SHOWN_WHEEL_SQL,
+    KEY_SQL,
     FILES_ALIAS,
     MATCH_ALIAS,
     MATCH_CANDIDATE_ALIAS,
@@ -478,7 +483,9 @@ _PRIMARY: Dict[str, Tuple[SortTerm, ...]] = {
     "genre": (_field_term("genre", text=True),),
     # Round the wheel (1A, 1B, 2A ... 12B), then no key: the number first and
     # then the letter, which no spelling of a key sorts as.
-    "key": (SortTerm(KEY_WHEEL_SQL, nullable=True, joins=field_spec("key").joins),),
+    "key": (
+        SortTerm(KEY_SHOWN_WHEEL_SQL, nullable=True, joins=field_spec("key").joins),
+    ),
     "bpm": (_field_term("bpm", zero_blank=True),),
     "year": (_field_term("year", zero_blank=True),),
     "duration_seconds": (
@@ -1039,6 +1046,24 @@ def build_review_rows(count: int) -> str:
     )
 
 
+def build_review_before(count: int) -> str:
+    """Build the read of the key and genre tracks had before their match.
+
+    The Match review's "old -> new" columns: the key is the one the app showed
+    without the match (``KEY_BEFORE_MATCH_SQL``, Camelot, with whose it is) and
+    the genre the track had (``GENRE_BEFORE_MATCH_SQL``: yours, else the
+    file's, never one a match applied). One place, so a change to what the app shows as a
+    key reaches the review by changing that constant.
+    """
+    joins = {METADATA_ALIAS}
+    return (
+        f"SELECT tracks.id AS id, {KEY_BEFORE_MATCH_SQL} AS key,"
+        f" {KEY_BEFORE_MATCH_SOURCE_SQL} AS key_source,"
+        f" {GENRE_BEFORE_MATCH_SQL} AS genre"
+        f" FROM tracks{_joins(joins)} WHERE tracks.id IN ({_id_list(count)})"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Facets (LIBUI-02)
 # ---------------------------------------------------------------------------
@@ -1404,6 +1429,31 @@ def _values_facet_count(
         f"(SELECT count(*) FROM facet_scope WHERE id NOT IN "
         f"(SELECT {table.track_column} FROM {table.table})) AS missing",
         params,
+    )
+
+
+def build_key_file_counts(query: BrowseQuery) -> Tuple[str, Tuple[object, ...]]:
+    """How many tracks of the view show a key only because the file has it.
+
+    The Keys page's "N?" (DEC-323): per Camelot code, the tracks whose shown key
+    is the file's, meaning neither a correction nor an accepted match supplies
+    one. Scoped exactly as the key facet is (every rule but the key's own), so a
+    count here is never larger than the facet's count for the same code.
+    """
+    spec = _column_facet_spec("key")
+    parts = _predicate(facet_query(query, "key"), joins=spec.joins)
+    # The verified key and the file's own are each read once per track here, in a
+    # derived table; the shown key is their COALESCE, so the history lookup under
+    # ``KEY_SQL`` is not repeated for the grouping and again for the filter.
+    derived = (
+        f"(SELECT {KEY_SQL} AS verified, {KEY_FILE_SQL} AS filed "
+        f"FROM {_facet_table(parts.where)}{parts.join}{parts.where} LIMIT -1)"
+    )
+    return (
+        f"{parts.cte}SELECT COALESCE(verified, filed) AS raw_value, count(*) AS n "
+        f"FROM {derived} WHERE verified IS NULL AND filed IS NOT NULL "
+        "GROUP BY COALESCE(verified, filed)",
+        parts.params,
     )
 
 

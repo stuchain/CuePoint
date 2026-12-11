@@ -49,11 +49,13 @@ from cuepoint.persistence.track_query import (
     BrowseQuery,
     build_clean_states,
     build_count,
+    build_review_before,
     build_review_rows,
     build_facet_range,
     build_facet_sum,
     build_facet_value_count,
     build_facet_values,
+    build_key_file_counts,
     build_select,
     build_select_ids,
     build_select_queue,
@@ -677,6 +679,16 @@ class TrackRepository(ITrackRepository):
         row = self._db.connect().execute(sql, params).fetchone()
         return int(row["n"]) if row is not None else 0
 
+    def key_file_counts(self, query: Optional[BrowseQuery] = None) -> Dict[str, int]:
+        """Return, per Camelot code, how many tracks show only the file's key.
+
+        DEC-323: a track with no correction and no accepted match still shows
+        the key Rekordbox read from its file; the Keys page marks those "?".
+        """
+        sql, params = build_key_file_counts(self._checked(query))
+        rows = self._db.connect().execute(sql, params).fetchall()
+        return {str(row["raw_value"]): int(row["n"]) for row in rows}
+
     def facet_values(
         self, query: Optional[BrowseQuery] = None, field: str = "genre", limit: int = 0
     ) -> Facet:
@@ -881,6 +893,29 @@ class TrackRepository(ITrackRepository):
             for row in connection.execute(build_clean_states(len(chunk)), chunk):
                 state = TrackCleanState.from_row(row)
                 found[state.track_id] = state
+        return found
+
+    def review_before(
+        self, track_ids: Iterable[int]
+    ) -> Dict[int, Tuple[Optional[str], Optional[str], Optional[str]]]:
+        """Return each track's ``(key, key_source, genre)`` before its match.
+
+        The key is Camelot (the shown key without the match) and its source is
+        ``yours`` (a correction), ``file`` or ``None``; the genre is the
+        track's own, never one a match applied. A track that has none, or an id
+        that names no track, answers ``None``.
+        """
+        wanted = unique_ids(track_ids)
+        found: Dict[int, Tuple[Optional[str], Optional[str], Optional[str]]] = {}
+        connection = self._db.connect()
+        for chunk in chunked(wanted, CHUNK_SIZE):
+            for row in connection.execute(build_review_before(len(chunk)), chunk):
+                genre = str(row["genre"]).strip() if row["genre"] else None
+                found[int(row["id"])] = (
+                    row["key"] or None,
+                    row["key_source"] or None,
+                    genre or None,
+                )
         return found
 
     def review_rows(self, track_ids: Iterable[int]) -> List[Dict[str, Any]]:

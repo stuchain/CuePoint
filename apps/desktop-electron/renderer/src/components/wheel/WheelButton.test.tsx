@@ -22,6 +22,15 @@ describe("WheelButton", () => {
     expect(button.querySelector("svg")).toBeNull();
   });
 
+  it("says whose key it is in its accessible name, as the mark after the code is not read", () => {
+    render(<WheelButton keyName="8A" keySource="file" />);
+    expect(
+      screen.getByRole("button", {
+        name: "Show 8A on the Camelot wheel, from your file, not checked on Beatport yet",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("writes the classic spelling as its Camelot code, in the name too", () => {
     render(<WheelButton source="player" keyName="Am" />);
     const button = screen.getByRole("button", { name: "Show 8A on the Camelot wheel" });

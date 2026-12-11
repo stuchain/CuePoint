@@ -36,6 +36,7 @@ from cuepoint.services.key_resolver import (
     camelot_of,
     key_name,
     resolve_key,
+    resolve_shown_key,
 )
 from cuepoint.services.migration_runner import MigrationRunner
 from cuepoint.services.tag_write_service import written_values
@@ -92,6 +93,31 @@ class TestResolveKey:
         assert key_name(9, True) == "A minor"
         assert key_name(6, False) == "F♯ major"
         assert key_name(8, True) == "A♭ minor"
+
+
+class TestResolveShownKey:
+    """DEC-323: correction, else Beatport, else the file's key, else none."""
+
+    def test_the_file_key_is_the_last_resort(self):
+        found = resolve_shown_key(None, None, None, "Am")
+        assert (found.camelot, found.name, found.source) == ("8A", "A minor", "file")
+
+    def test_a_correction_beats_beatport_and_the_file(self):
+        assert resolve_shown_key("9A", "cuepoint", "Am", "3B").source == "yours"
+        assert resolve_shown_key("9A", "cuepoint", "Am", "3B").camelot == "9A"
+
+    def test_beatport_beats_the_file(self):
+        found = resolve_shown_key(None, None, "Am", "3B")
+        assert (found.camelot, found.source) == ("8A", "beatport")
+
+    def test_no_key_anywhere(self):
+        assert resolve_shown_key(None, None, None, None) == NO_KEY
+        assert resolve_shown_key(None, None, None, "  ") == NO_KEY
+        assert resolve_shown_key(None, None, None, "nonsense") == NO_KEY
+
+    def test_resolve_key_never_falls_back_to_the_file(self):
+        # Files and exports read this one: a file key is never written (DEC-323).
+        assert resolve_key(None, None, None) == NO_KEY
 
 
 # ---------------------------------------------------------------------------
@@ -206,16 +232,30 @@ def is_key(value: str) -> FilterRule:
 
 
 class TestTheRowAndTheFilter:
-    def test_rekordbox_alone_is_no_key(self, lib):
+    def test_the_file_key_alone_is_shown_as_the_file_s(self, lib):
         track = lib.track(key="8A")
         row = lib.row(track)
         assert row["key"] == "8A"  # the imported value, as ever
         assert (row["effective_key"], row["key_source"], row["key_name"]) == (
-            None,
-            None,
-            None,
+            "8A",
+            "file",
+            "A minor",
         )
+        assert lib.keys(is_key("8A")) == ["1"]
+        # It is not a verified key, so the checks still call it missing.
+        assert lib.keys(FilterRule(field="key_checked", operator="is_empty")) == ["1"]
+
+    def test_an_accepted_match_replaces_the_file_key(self, lib):
+        track = lib.track(key="8A")
+        lib.match(track, "Cm")
+        row = lib.row(track)
+        assert (row["effective_key"], row["key_source"]) == ("5A", "beatport")
         assert lib.keys(is_key("8A")) == []
+        assert lib.keys(is_key("5A")) == ["1"]
+
+    def test_a_track_with_no_key_anywhere_has_none(self, lib):
+        row = lib.row(lib.track())
+        assert (row["effective_key"], row["key_source"]) == (None, None)
 
     def test_an_accepted_match_gives_its_key(self, lib):
         track = lib.track(key="3B")
@@ -228,37 +268,36 @@ class TestTheRowAndTheFilter:
         )
         assert row["key"] == "3B"
 
-    def test_key_is_8a_matches_a_beatport_a_minor_and_never_a_rekordbox_only_8a(
-        self, lib
-    ):
+    def test_key_is_8a_matches_a_beatport_a_minor_and_a_file_only_8a(self, lib):
         beatport = lib.track(key="1A")
         lib.match(beatport, "A Minor")
         rekordbox_only = lib.track(key="8A")
         classic = lib.track()
         lib.match(classic, "Am")
-        assert lib.keys(is_key("8A")) == ["1", "3"]
-        assert lib.keys(is_key("A minor")) == ["1", "3"]
-        assert lib.keys(is_key("Am")) == ["1", "3"]
-        assert rekordbox_only == 2 and "2" not in lib.keys(is_key("8A"))
+        assert rekordbox_only == 2
+        assert lib.keys(is_key("8A")) == ["1", "2", "3"]
+        assert lib.keys(is_key("A minor")) == ["1", "2", "3"]
+        assert lib.keys(is_key("Am")) == ["1", "2", "3"]
 
     def test_the_other_operators_read_the_resolved_key(self, lib):
         lib.match(lib.track(), "A Minor")
-        lib.track(key="8A")
+        lib.track(key="8A")  # a file key counts as a key (DEC-323)
         lib.match(lib.track(), "F# Major")
-        assert lib.keys(FilterRule(field="key", operator="is_empty")) == ["2"]
+        lib.track()
+        assert lib.keys(FilterRule(field="key", operator="is_empty")) == ["4"]
         assert lib.keys(FilterRule(field="key", operator="is_not", value="8A")) == [
-            "2",
             "3",
+            "4",
         ]
         assert lib.keys(
             FilterRule(field="key", operator="any_of", value=["8A", "2B"])
-        ) == ["1", "3"]
+        ) == ["1", "2", "3"]
 
     def test_the_filter_for_rekordbox_s_own_key_still_exists_and_says_so(self, lib):
         lib.track(key="8A")
         rule = FilterRule(field="key_rekordbox", operator="is", value="8A")
         assert lib.keys(rule) == ["1"]
-        assert rule.spec.label == "Key from Rekordbox (not used)"
+        assert rule.spec.label == "Key from your file"
 
     def test_auto_accept_gives_the_key(self, lib):
         track = lib.track()
@@ -370,7 +409,7 @@ class TestTheRowAndTheFilter:
                 lib.match(track, beatport)
             if override is not None:
                 lib.override(track, override, source)
-            expected = resolve_key(override, source, beatport)
+            expected = resolve_shown_key(override, source, beatport, "12B")
             row = lib.row(track)
             assert (row["effective_key"], row["key_source"]) == (
                 expected.camelot,
@@ -389,7 +428,7 @@ class TestEveryReader:
         lib.match(matched, "Am")
         lib.track(key="2A")
         queue = lib.repo.browse_queue(BrowseQuery(), limit=10)
-        assert [(t.id, t.key) for t in queue] == [(matched, "8A"), (matched + 1, None)]
+        assert [(t.id, t.key) for t in queue] == [(matched, "8A"), (matched + 1, "2A")]
 
     def test_sorting_by_key_uses_the_resolved_key(self, lib):
         a = lib.track(key="1A")
@@ -404,7 +443,7 @@ class TestEveryReader:
         for text in ("12B", "2A", "1B", "10A", "1A", "2B"):
             order[text] = lib.track()
             lib.match(order[text], text)
-        keyless = lib.track(key="1A")  # Rekordbox's key is never used
+        keyless = lib.track()
         ascending = [t.id for t in lib.repo.browse(BrowseQuery(sort="key"), limit=20)]
         wanted = [order[k] for k in ("1A", "1B", "2A", "2B", "10A", "12B")]
         assert ascending == [*wanted, keyless]
@@ -415,20 +454,29 @@ class TestEveryReader:
             )
         ]
         assert descending[:6] == wanted[::-1]
+        # A file key sorts by the wheel too (DEC-323), among the others.
+        filed = lib.track(key="1B")
+        again = [t.id for t in lib.repo.browse(BrowseQuery(sort="key"), limit=20)]
+        assert again[:3] == [wanted[0], wanted[1], filed]
 
     def test_the_facet_counts_resolved_keys(self, lib):
         lib.match(lib.track(key="1A"), "A Minor")
         lib.match(lib.track(key="1A"), "Am")
         lib.track(key="1A")
         facet = lib.repo.facet_values(BrowseQuery(), "key")
-        assert [(v.value, v.count) for v in facet.values if v.value] == [("8A", 2)]
+        # The file's key counts too (DEC-323), and ``key_file_counts`` says how many.
+        assert [(v.value, v.count) for v in facet.values if v.value] == [
+            ("8A", 2),
+            ("1A", 1),
+        ]
+        assert lib.repo.key_file_counts(BrowseQuery()) == {"1A": 1}
 
     def test_a_sets_entries(self, lib, db):
         keyed = lib.track(key="1A")
         lib.match(keyed, "Am")
         bare = lib.track(key="1A")
         facts = _entry_facts(db, [keyed, bare])
-        assert facts == [(keyed, "8A"), (bare, None)]
+        assert facts == [(keyed, "8A"), (bare, "1A")]
 
     def test_the_tag_write_targets(self, lib, db):
         keyed = lib.track(key="1A")
@@ -461,7 +509,7 @@ class TestEveryReader:
 
         assert resolved(exported[keyed]) == "8A"
         assert exported[bare].key == "3B"  # the imported value stays
-        assert resolved(exported[bare]) is None  # but is never exported
+        assert resolved(exported[bare]) is None  # but is never exported (DEC-323)
 
     def test_an_export_with_no_key_writes_the_imported_value_back_unchanged(self):
         from cuepoint.services.rekordbox_export_service import _export_values
@@ -496,6 +544,8 @@ def _entry_facts(db: DatabaseService, track_ids: list) -> list:
 ALLOWED_IMPORTED_KEY = {
     "persistence/track_repository.py": "the imported value on the row, the "
     "notation count of the file, and the export's imported layer",
+    "models/filter_rule.py": "the shown key's last resort (KEY_SHOWN_SQL, "
+    "DEC-323): the file's own key, never written anywhere",
 }
 
 #: The readers the specification lists, each of which must resolve through the
@@ -512,7 +562,7 @@ READERS = (
 )
 
 RESOLVER_NAMES = re.compile(
-    r"KEY_SQL|KEY_RAW_SQL|KEY_BEATPORT_SQL|resolve_key|field_spec\([\"']key[\"']\)"
+    r"KEY_SQL|KEY_RAW_SQL|KEY_BEATPORT_SQL|resolve_(shown_)?key|field_spec\([\"']key[\"']\)"
 )
 
 
