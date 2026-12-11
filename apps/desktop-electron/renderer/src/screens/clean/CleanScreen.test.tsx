@@ -360,20 +360,54 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("signed out of Beatport (F4 B)", () => {
+  const signedOut = () =>
+    install({
+      getBeatportAuth: vi.fn().mockResolvedValue({ state: "signed_out" }),
+      onBeatportAuthChanged: vi.fn(() => () => undefined),
+    });
+
+  it("reads Sign in to match, with nothing ticked, and has no Match anyway notice", async () => {
+    signedOut();
+    renderClean();
+    const button = await screen.findByRole("button", { name: "Sign in to match" });
+    expect(button).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Match ticked playlists" })).toBeNull();
+    fireEvent.click(button);
+    expect(screen.queryByText(/Match anyway|so its searches will fail/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Match anyway" })).toBeNull();
+  });
+
+  it("opens the Beatport sign-in window instead of matching", async () => {
+    const beatportSignIn = vi.fn().mockResolvedValue(undefined);
+    signedOut();
+    (window as unknown as { cuepoint: Record<string, unknown> }).cuepoint.beatportSignIn = beatportSignIn;
+    renderClean();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Match Peak time" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in to match" }));
+    await waitFor(() => expect(beatportSignIn).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps Match ticked playlists when signed in", async () => {
+    install({
+      getBeatportAuth: vi.fn().mockResolvedValue({ state: "signed_in" }),
+      onBeatportAuthChanged: vi.fn(() => () => undefined),
+    });
+    renderClean();
+    expect(await screen.findByRole("button", { name: "Match ticked playlists" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in to match" })).toBeNull();
+  });
+});
+
 describe("the page", () => {
-  it("opens on Match with the three parts as tabs, on Playlists (K3, C22)", async () => {
+  it("opens on Match with the three parts as tabs, on the step bar's first step (K3, C22, F2 B)", async () => {
     renderClean(undefined, null);
     const tabs = await screen.findAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
-      "Match",
-      "Missing files",
-      "Duplicates",
-      // The Match area's own sub-tabs: no One at a time and no Table, the review list is their job.
-      "Playlists",
-      "Past matches",
-    ]);
+    // The Match area has no tabs of its own: its steps are a bar, not a tab strip.
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Match", "Missing files", "Duplicates"]);
     expect(screen.getByRole("tab", { name: "Match" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Playlists" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("navigation", { name: "Match steps" })).toBeInTheDocument();
+    expect(document.querySelector('[aria-current="step"]')).toHaveTextContent("Pick playlists");
     expect(await screen.findByRole("table", { name: /Your playlists/ })).toBeInTheDocument();
     expect(await screen.findByText("Peak time")).toBeInTheDocument();
     // The page's strip is named and controls the panel under it (M474).
@@ -400,8 +434,6 @@ describe("the page", () => {
         "Match, 42",
         "Missing files, 3",
         "Duplicates",
-        "Playlists",
-        "Past matches",
       ]),
     );
   });
@@ -488,7 +520,7 @@ describe("the Match tab", () => {
       jobs: [run({ job_id: "job-1", label: 'Playlist "all"' })],
       total: 1,
     });
-    fireEvent.click(screen.getByRole("tab", { name: "Past matches" }));
+    fireEvent.click(screen.getByRole("button", { name: "Past matches" }));
     fireEvent.click(await screen.findByRole("button", { name: `More for ${quoted('Playlist "all"')}` }));
     expect(screen.getByRole("menuitem", { name: "Save review list…" })).toBeInTheDocument();
   });
@@ -559,7 +591,8 @@ describe("the Match tab", () => {
     });
     renderClean(undefined, "past");
     // Progress is in the hj row (its own bar, count and time left), not in a line above the tabs.
-    fireEvent.click(await screen.findByRole("tab", { name: "Playlists" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Past matches" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pick playlists" }));
     const row = (await screen.findByText("hj")).closest("tr")!;
     await waitFor(() => expect(row).toHaveTextContent("11 of 24"));
     expect(row).toHaveTextContent("about 2 minutes left");
@@ -1511,8 +1544,8 @@ describe("Clean accessibility (HARDEN-08)", () => {
 
   it("has none on Match, Past matches", async () => {
     renderClean(undefined, "past");
-    await screen.findByRole("tab", { name: "Past matches" });
-    await waitFor(() => expect(screen.getByRole("tab", { name: "Past matches" })).toHaveAttribute("aria-selected", "true"));
+    await screen.findByRole("button", { name: "Past matches" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Past matches" })).toHaveAttribute("aria-pressed", "true"));
     await expectNoAxeViolations();
   });
 

@@ -15,12 +15,19 @@
   min-height: 0;
 }
 
-/* One row (D13): the sub-tabs, the step caption and the search, with 12 between it and the list
-   (C31). The caption is Inter and muted; the search is on the right at its one width (C223). */
+/* Two rows (D13, F2 B). Row 1 is the step bar, what is checked and Past matches at the right; row 2
+   is the page's search and the step's action, or the review's what's left. Each is a `.cp-toolbar`:
+   the same bar, height and gaps as Missing files' and Duplicates' (M147), and it wraps (R2 A). */
 .match-area__row {
-  /* A `.cp-toolbar`: the same bar, height and gaps as Missing files' and Duplicates' (M147). */
   flex: none;
   min-width: 0;
+}
+
+/* The step bar's last button (Past matches) hangs out past the bar by its padding and frame so its
+   words sit on the edge (Button.css, Q1): the bar's own end padding holds that hang, as the Library's
+   filter bar does, so the bar has nothing to scroll sideways to. */
+.match-area__steps {
+  padding-inline-end: calc(var(--space-sm) + var(--control-border-width));
 }
 
 /* The step's action (Match ticked playlists and what is ticked) at the toolbar's right (D17). */
@@ -32,30 +39,135 @@
   margin-inline-start: auto;
 }
 
-.match-area__row > .cp-tabs--sub {
-  flex: none;
-  width: fit-content;
-}
-
-.match-area__back {
-  flex: none;
-  margin: round(nearest, calc(-1 * var(--space-sm)), 1px) 0 var(--space-sm);
-}
-
-.match-area__caption {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--fg-muted);
-  font-family: var(--font-data);
-  font-size: var(--text-body);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .match-area__search {
   flex: none;
   width: var(--search-width);
+}
+
+/* ------------------------------------------------------------ the step bar (F2 B) */
+
+.match-steps {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.match-steps__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match-steps__step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  color: var(--fg-muted);
+}
+
+.match-steps__step[data-state="current"] {
+  color: var(--fg-primary);
+}
+
+.match-steps__label {
+  white-space: nowrap;
+}
+
+/* A step that is a button keeps its frame's padding: pulled in by it, the words are 8 from the marker
+   and from the chevron, as the plain steps' are, and the hover box reaches into the gaps. */
+.match-steps__step > .match-steps__label.cp-btn {
+  margin-inline: calc(-1 * (var(--space-sm) + var(--control-border-width)));
+}
+
+/* A square marker, 20 at 1x: a tick box when done, the step's number in a box otherwise. */
+.match-steps__marker {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: calc(20px * var(--scale));
+  height: calc(20px * var(--scale));
+  border: var(--control-border-width) solid var(--border-control);
+  color: var(--fg-muted);
+  font-family: var(--font-data);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+}
+
+.match-steps__marker[data-state="current"] {
+  border-color: var(--accent-primary);
+  color: var(--fg-primary);
+}
+
+.match-steps__marker[data-state="done"] {
+  border-color: var(--success-text);
+  background: var(--success-text);
+  color: var(--bg-app);
+}
+
+.match-steps__sep {
+  display: inline-flex;
+  color: var(--fg-muted);
+}
+
+.match-steps__select {
+  flex: none;
+}
+
+/* Past matches is at the row's right end; it shows pressed while that view is open. */
+.match-steps__past {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* ---------------------------------------------- what is left (S5 A), the review's second row */
+
+.match-left__title,
+.match-left__import {
+  color: var(--fg-muted);
+  font-family: var(--font-data);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.match-left__item {
+  flex: none;
+  color: var(--fg-primary);
+  white-space: nowrap;
+}
+
+.match-left__item--zero {
+  color: var(--fg-muted);
+  font-family: var(--font-data);
+  font-size: var(--font-size-xs);
+}
+
+/* The number in the data face, in the colour of what it counts. */
+.match-left__count {
+  font-family: var(--font-data);
+  font-weight: var(--weight-strong);
+}
+
+.match-left__count[data-tone="warning"] {
+  color: var(--warning-text);
+}
+
+.match-left__count[data-tone="success"] {
+  color: var(--success-text);
+}
+
+.match-left__count[data-tone="muted"] {
+  color: var(--fg-muted);
+}
+
+/* "Last import 3 days ago" is at the row's right end. */
+.match-left__import {
+  flex: 0 1 auto;
+  margin-inline-start: auto;
 }
 
 /* The hidden helper text is absolutely placed: its box must be this pane's, or a
@@ -300,6 +412,8 @@
    between-tone under a divider (P25). */
 .review__footer {
   flex: none;
+  /* The facts give way with an ellipsis (.review__facts), so the bar keeps one line (R2 A). */
+  flex-wrap: nowrap;
   justify-content: space-between;
   background: var(--bg-between);
   border-top: var(--divider);

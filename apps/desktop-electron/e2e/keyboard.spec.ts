@@ -61,6 +61,11 @@ const CONDITIONAL_STOPS: RegExp[] = [
   /^banner \| button \| First steps N\/N done$/,
   // Shown only where the updater works: a packaged app (`installed`), or once a check has run.
   /^region "About & updates" \| button \| Check for updates$/,
+  // The status strip's button, only while signed out of Beatport (F4 B): a computer with a token in its
+  // environment, or a sign-in, does not have it.
+  /^contentinfo \| button \| Sign in to Beatport$/,
+  // Clean's Match button reads "Sign in to match" while signed out (F4 B).
+  /^main \| button \| Sign in to match$/,
 ];
 
 const withoutConditionalStops = (stops: string[]): string[] => stops.filter((stop) => !CONDITIONAL_STOPS.some((pattern) => pattern.test(stop)));

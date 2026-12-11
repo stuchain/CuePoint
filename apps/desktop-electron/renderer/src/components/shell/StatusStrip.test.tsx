@@ -11,6 +11,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 import { noteOutage, resetEngineOnlineForTests } from "../../api/engineOnline";
 import { resetActivityForTests } from "./activityState";
@@ -656,7 +657,11 @@ describe("the strip is one row, always (C231, M367, D25)", () => {
         return () => undefined;
       }),
     });
-    render(<StatusStrip />);
+    render(
+      <MemoryRouter>
+        <StatusStrip />
+      </MemoryRouter>,
+    );
     expect(await screen.findByText("Beatport · not signed in")).toBeInTheDocument();
     act(() => announce?.({ state: "signed_in" }));
     expect(await screen.findByText("Beatport · signed in")).toBeInTheDocument();
@@ -859,5 +864,64 @@ describe("StatusStrip accessibility (HARDEN-08)", () => {
     render(<StatusStrip />);
     await screen.findByText("Matching on Beatport · 3 of 10");
     await expectNoAxeViolations();
+  });
+});
+
+describe("Sign in to Beatport (F4 B)", () => {
+  function signedOut(extra: Record<string, unknown> = {}) {
+    bridge({
+      getBeatportAuth: vi.fn().mockResolvedValue({ state: "signed_out" }),
+      onBeatportAuthChanged: vi.fn(() => () => undefined),
+      ...extra,
+    });
+  }
+
+  it("is a primary button after the words while signed out, and gone once signed in", async () => {
+    let announce: ((auth: { state: string }) => void) | null = null;
+    signedOut({
+      onBeatportAuthChanged: vi.fn((listener: (auth: { state: string }) => void) => {
+        announce = listener;
+        return () => undefined;
+      }),
+    });
+    render(
+      <MemoryRouter>
+        <StatusStrip />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Beatport · not signed in")).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Sign in to Beatport" });
+    expect(button).toHaveClass("cp-btn--primary");
+    act(() => announce?.({ state: "signed_in" }));
+    await screen.findByText("Beatport · signed in");
+    expect(screen.queryByRole("button", { name: "Sign in to Beatport" })).toBeNull();
+  });
+
+  it("opens the sign-in window, and is disabled while it is open", async () => {
+    let finish: () => void = () => undefined;
+    const beatportSignIn = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    signedOut({ beatportSignIn });
+    render(
+      <MemoryRouter>
+        <StatusStrip />
+      </MemoryRouter>,
+    );
+    const button = await screen.findByRole("button", { name: "Sign in to Beatport" });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(beatportSignIn).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    await waitFor(() => expect(button).toBeEnabled());
+  });
+
+  it("says when the window could not open", async () => {
+    signedOut({ beatportSignIn: vi.fn().mockRejectedValue(new Error("no")) });
+    render(
+      <MemoryRouter>
+        <StatusStrip />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in to Beatport" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not open the Beatport sign-in.");
   });
 });

@@ -313,3 +313,21 @@ describe("MatchWindow accessibility (HARDEN-08)", () => {
     await expectNoAxeViolations();
   });
 });
+
+describe("signed out (F4 B)", () => {
+  it("reads Sign in to match and signs in instead of matching", () => {
+    const onStart = vi.fn();
+    const onSignIn = vi.fn();
+    render(<MatchWindow open tracks={null} health={HEALTH} onStart={onStart} onClose={vi.fn()} signedIn={false} onSignIn={onSignIn} />);
+    const dialog = screen.getByRole("dialog", { name: "Match on Beatport" });
+    expect(within(dialog).queryByRole("button", { name: /^Match / })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sign in to match" }));
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("keeps Match when the sign-in is not known", () => {
+    render(<MatchWindow open tracks={null} health={HEALTH} onStart={vi.fn()} onClose={vi.fn()} signedIn={null} onSignIn={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Sign in to match" })).toBeNull();
+  });
+});

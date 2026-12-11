@@ -9,7 +9,7 @@
  * (C215); the step's one main action, **Sync to files…**, is at the bottom right (C216), with the
  * facts of the review on the left (C235): it opens the Sync window on the ticked tracks
  * (`SyncPlaylistDialog.tsx`). Nothing is written to a value or a file before Sync. The way back is
- * the area's **‹ Playlists** button.
+ * the step bar's **Pick playlists**.
  *
  * The keys are the Library's (C190, C191): Up and Down move along the table and select (Shift
  * extends; the panel follows), Enter plays the track, Space ticks it, Ctrl+A selects every track
@@ -38,7 +38,17 @@ import { ReviewTable } from "./ReviewTable";
 import { SyncPlaylistDialog } from "./SyncPlaylistDialog";
 import { NEXT_TO_CHECK_KEY, isSelectAll, matchCommand } from "./matchKeyboard";
 import { reviewMenuItems } from "./reviewMenu";
-import { allTickedLine, barFacts, nextToCheck, reviewCandidateOf, tickedLine, toCheckOnlyLabel } from "./reviewList";
+import {
+  allTickedLine,
+  barFacts,
+  nextToCheck,
+  noMatchOnlyLabel,
+  reviewCandidateOf,
+  shownUnder,
+  tickedLine,
+  toCheckOnlyLabel,
+  type ReviewShow,
+} from "./reviewList";
 import { useMatchReview, type ReviewSource } from "./useMatchReview";
 import { useReviewTicks } from "./useReviewTicks";
 
@@ -57,8 +67,15 @@ interface ReviewTabProps {
   initialTrackId?: number;
   /** Whether the panel is open, so a match that ends does not replace what is being read. */
   onPanelChange?: (open: boolean) => void;
-  /** Open with "To check only" on (D17): Match opens on the tracks that wait for a decision. */
-  startOnToCheck?: boolean;
+  /**
+   * What the review opens on (D17, S5 A): every track, "To check only" (Match opens on the tracks
+   * that wait for a decision), or only the tracks with no match.
+   */
+  initialShow?: ReviewShow;
+  /** A new value opens the Sync window, once, when something is ticked (the step bar's step 4). */
+  syncRequest?: string;
+  /** What the step bar needs to know: how many are ticked and whether the Sync window is open. */
+  onState?: (state: { ticked: number; syncOpen: boolean }) => void;
 }
 
 /** The most tracks one Play, Play next or Add to queue reads from the Library at once. */
@@ -72,7 +89,9 @@ export function ReviewTab({
   onChanged,
   initialTrackId,
   onPanelChange,
-  startOnToCheck = false,
+  initialShow = "all",
+  syncRequest,
+  onState,
 }: ReviewTabProps) {
   const { push } = useToast();
   const [reads, setReads] = useState(0);
@@ -87,21 +106,35 @@ export function ReviewTab({
   const ticks = useReviewTicks(source, patchTrack, reread);
   const [choosing, setChoosing] = useState(false);
 
-  // "To check only" (M508): the tracks that wait for a decision, out of however many were matched.
-  const [onlyToCheck, setOnlyToCheck] = useState(startOnToCheck);
+  // "To check only" (M508): the tracks that wait for a decision, out of however many were matched;
+  // or, from "no match" in the step bar's what's-left line, only the tracks Beatport found nothing for.
+  const [show, setShow] = useState<ReviewShow>(initialShow);
   const rows = useMemo(
-    () => (review?.tracks ?? []).filter((row) => !onlyToCheck || row.status === "to_check"),
-    [review, onlyToCheck],
+    () => (review?.tracks ?? []).filter((row) => shownUnder(show, row.status)),
+    [review, show],
   );
   const counts = review?.counts ?? { matched: 0, to_check: 0, not_found: 0, search_failed: 0 };
   const total = review?.total ?? 0;
   const ticked = review?.ticked ?? 0;
   const tickable = counts.matched + counts.to_check;
+  const noMatch = counts.not_found + counts.search_failed;
+
+  // The step bar's step 4: it opens the Sync window from outside, and hears whether it is open.
+  const handledSync = useRef<string | undefined>(syncRequest);
+  useEffect(() => {
+    // Waits for the table: until it is read nothing is known to be ticked.
+    if (!review || !syncRequest || handledSync.current === syncRequest) return;
+    handledSync.current = syncRequest;
+    if (ticked > 0) setSyncOpen(true);
+  }, [review, syncRequest, ticked]);
+  useEffect(() => {
+    onState?.({ ticked, syncOpen });
+  }, [onState, syncOpen, ticked]);
 
   // A filter looks at every track: the pages still to come are read, so none that waits is missed.
   useEffect(() => {
-    if (onlyToCheck && hasMore) loadAll();
-  }, [hasMore, loadAll, onlyToCheck]);
+    if (show !== "all" && hasMore) loadAll();
+  }, [hasMore, loadAll, show]);
 
   // The row the panel is open on. A re-read that no longer holds it must not close the panel or
   // empty what is being read: the last row seen stands in for it until the panel is closed.
@@ -226,8 +259,11 @@ export function ReviewTab({
    */
   const goToNextToCheck = useCallback(
     (from: number | null = null) => {
-      const target = nextToCheck(rows, from ?? current ?? panel);
+      // "No match only" shows no track that waits: show the ones to check, then go to the next.
+      const noMatchShown = show === "no_match";
+      const target = nextToCheck(noMatchShown ? (review?.tracks ?? []) : rows, from ?? current ?? panel);
       if (!target) return false;
+      if (noMatchShown) setShow("to_check");
       setCurrent(target.track_id);
       setSelected(new Set([target.track_id]));
       anchor.current = target.track_id;
@@ -235,7 +271,7 @@ export function ReviewTab({
       else setFocusToken((token) => token + 1);
       return true;
     },
-    [current, panel, rows],
+    [current, panel, review, rows, show],
   );
 
   // A layout effect would be too early for a key pressed as the table appears; a window listener
@@ -521,11 +557,11 @@ export function ReviewTab({
         <label className="clean-toolbar__check">
           <input
             type="checkbox"
-            checked={onlyToCheck}
-            disabled={!onlyToCheck && counts.to_check === 0}
-            onChange={(event) => setOnlyToCheck(event.target.checked)}
+            checked={show !== "all"}
+            disabled={show === "all" && counts.to_check === 0}
+            onChange={(event) => setShow(event.target.checked ? "to_check" : "all")}
           />
-          {toCheckOnlyLabel(counts.to_check)}
+          {show === "no_match" ? noMatchOnlyLabel(noMatch) : toCheckOnlyLabel(counts.to_check)}
         </label>
         <Hint text={counts.to_check === 0 ? "Nothing is waiting to be checked" : undefined}>
           <Button

@@ -1,13 +1,12 @@
 /**
- * The Match area (C14, C22, D13).
+ * The Match area (C14, C22, D13, F2 B).
  *
- * One row at the top: the sub-tabs **Playlists** (the default, where Match opens: tick playlists
- * and match them) and **Past searches** (every match run; opening one opens its review), the
- * page's search at the left, where the Library's sits (C223), and the caption that says which of the
- * three steps this is ("Step 1 of 3 · Tick playlists"). There is no tab for a review: a review is a view inside Playlists.
- * While one is shown the Playlists sub-tab stays selected and a quiet **‹ Playlists** button sits
- * left of the caption; it returns to the list, which kept its scroll and its ticks (its pane is
- * hidden, not unmounted).
+ * Row 1 is the step bar (`MatchStepBar.tsx`): Pick playlists, Match, Check, Sync and Reload Tag, the
+ * dropdown that names what a review checks, and **Past matches** at the right. Row 2 is, in the
+ * playlists, the page's search (where the Library's sits, C223) and the step's action; in Past
+ * matches, its search; in a review of a playlist or the whole library, what is left (S5 A). A review
+ * is a view inside Pick playlists: **Pick playlists** returns to the list, which kept its scroll and its
+ * ticks (its pane is hidden, not unmounted).
  *
  * A match that finishes opens the review of the first playlist it was started on, and so do
  * Review on a row, Open on a past search and the Inspector's link. What a review shows is a
@@ -17,22 +16,25 @@
 import { Activity, useCallback, useEffect, useRef, useState } from "react";
 
 import type { CleanPlaylistStatus, MatchRun } from "../../../api/cuepointBridge.types";
-import { Button } from "../../../components/Button";
 import { SearchField } from "../../../components/SearchField";
-import { Tabs, panelId, tabId } from "../../../components/Tabs";
 import { usePageSearch } from "../../../components/usePageSearch";
+import { formatAgo } from "../../../format/relativeTime";
 import type { CleanOpening } from "../cleanLink";
 import type { CleanMatch } from "../useCleanMatch";
 import { PastSearches } from "./PastSearches";
+import { MatchSteps } from "./MatchStepBar";
 import { PlaylistsView } from "./PlaylistsView";
 import { ReviewTab } from "./ReviewTab";
+import { WhatsLeft, type LeftKind } from "./WhatsLeft";
 import type { MatchChoice } from "./matchPlaylists";
 import { runSelection } from "./matchScope";
 import { runsOwnJob, whatLine } from "./pastSearchWords";
 import type { CleanPlaylistsState } from "./useCleanPlaylists";
 import { WHOLE_LIBRARY_NAME } from "./useCleanPlaylists";
 import type { ReviewSource } from "./useMatchReview";
-import { loadMatchTab, saveMatchTab, stepCaption, type MatchTab, type MatchView } from "./matchTab";
+import { loadMatchTab, saveMatchTab, type MatchTab, type MatchView } from "./matchTab";
+import { matchSteps } from "./matchSteps";
+import type { ReviewShow } from "./reviewList";
 import "./match.css";
 
 export type { MatchTab, MatchView };
@@ -61,8 +63,8 @@ interface Reviewing {
   name: string;
   /** A track to open the panel on once the table is read (the Inspector's link). */
   trackId?: number;
-  /** Open with "To check only" on: Match opens on the tracks that wait (D17). */
-  toCheckOnly?: boolean;
+  /** What it opens on: Match opens on "To check only" when tracks wait (D17); "no match" from what's left. */
+  show?: ReviewShow;
 }
 
 interface MatchAreaProps {
@@ -86,6 +88,14 @@ interface MatchAreaProps {
    * on that list, with "To check only" on, instead of on the playlists (D17, M507).
    */
   toCheck?: number | null;
+  /** When the library was imported (ISO), for "Last import 3 days ago" in what's left. */
+  importedAt?: string | null;
+  /** Whether Beatport is signed in (null: not known): Match reads "Sign in to match" while signed out (F4 B). */
+  signedIn?: boolean | null;
+  /** Start the Beatport sign-in. */
+  onSignIn?: () => void;
+  signInBusy?: boolean;
+  signInProblem?: string | null;
 }
 
 export function MatchArea({
@@ -98,11 +108,23 @@ export function MatchArea({
   onReviewOpened,
   onViewChange,
   toCheck = null,
+  importedAt = null,
+  signedIn = null,
+  onSignIn,
+  signInBusy = false,
+  signInProblem = null,
 }: MatchAreaProps) {
   const [tab, setTab] = useState<MatchTab>(loadMatchTab);
   const [review, setReview] = useState<Reviewing | null>(null);
   const openings = useRef(0);
   const [panelOpen, setPanelOpen] = useState(false);
+  // What the open review tells the step bar: how many are ticked and whether its Sync window is open.
+  const [reviewState, setReviewState] = useState({ ticked: 0, syncOpen: false });
+  // The review last shown, so Check can go back to it; the tokens are one per request.
+  const lastTarget = useRef<{ source: ReviewSource; name: string } | null>(null);
+  const requests = useRef(0);
+  const [syncRequest, setSyncRequest] = useState<string | undefined>(undefined);
+  const [tickRequest, setTickRequest] = useState<{ playlistId: number | null; token: string } | null>(null);
   // The one search of the row filters the list shown; each list keeps its own text.
   const [filter, setFilter] = useState("");
   const [pastText, setPastText] = useState("");
@@ -129,9 +151,10 @@ export function MatchArea({
   const closeReview = useCallback(() => {
     setReview(null);
     setPanelOpen(false);
+    setReviewState({ ticked: 0, syncOpen: false });
   }, []);
 
-  /** A sub-tab: also the way out of a review, which belongs to Playlists. */
+  /** Pick playlists or Past matches: also the way out of a review, which belongs to Playlists. */
   const chooseTab = useCallback(
     (id: string) => {
       decided.current = true;
@@ -144,18 +167,20 @@ export function MatchArea({
   );
 
   /** Show this review, replacing any other. */
-  const showReview = useCallback((entry: { source: ReviewSource; name: string; trackId?: number; toCheckOnly?: boolean }) => {
+  const showReview = useCallback((entry: { source: ReviewSource; name: string; trackId?: number; show?: ReviewShow }) => {
     decided.current = true;
     openings.current += 1;
+    lastTarget.current = { source: entry.source, name: entry.name };
     setReview({ ...entry, key: String(openings.current) });
     setPanelOpen(false);
+    setReviewState({ ticked: 0, syncOpen: false });
   }, []);
 
   useEffect(() => {
     if (decided.current || toCheck === null) return;
     decided.current = true;
     if (toCheck > 0 && tab === "playlists" && !focus && !reviewOpening) {
-      showReview({ source: {}, name: WHOLE_LIBRARY_NAME, toCheckOnly: true });
+      showReview({ source: {}, name: WHOLE_LIBRARY_NAME, show: "to_check" });
     }
   }, [focus, reviewOpening, showReview, tab, toCheck]);
 
@@ -211,55 +236,107 @@ export function MatchArea({
     [match],
   );
 
-  const tabs = [
-    { id: "playlists", label: "Playlists" },
-    { id: "past", label: "Past matches" },
-  ];
-  const caption = stepCaption(view, match.matching, review?.name);
   const shown = (visible: boolean) => (visible ? "visible" : "hidden");
+  const nextToken = () => {
+    requests.current += 1;
+    return String(requests.current);
+  };
+
+  // Check: back to the last review, else the whole library (on the tracks that wait, if any do).
+  const checkAgain = () => {
+    const last = lastTarget.current;
+    // A playlist that is gone (a reimport) has nothing to go back to: the whole library instead.
+    const gone =
+      last?.source.playlistId !== undefined &&
+      playlists.data !== null &&
+      playlists.data !== undefined &&
+      !playlists.data.playlists.some((entry) => entry.id === last.source.playlistId);
+    if (last && !gone) showReview(last);
+    else showReview({ source: {}, name: WHOLE_LIBRARY_NAME, show: (toCheck ?? 0) > 0 ? "to_check" : "all" });
+  };
+
+  // What a review of a playlist or the whole library can say: the dropdown, and what is left.
+  const ownReview = review && review.source.jobId === undefined ? review : null;
+  const checking = (() => {
+    if (!ownReview) return null;
+    const current = ownReview.source.playlistId;
+    const options = [
+      { value: "all", label: WHOLE_LIBRARY_NAME },
+      ...(playlists.data?.playlists ?? [])
+        .filter((entry) => entry.track_count > 0 || entry.id === current)
+        .map((entry) => ({ value: String(entry.id), label: entry.name })),
+    ];
+    // A playlist that is not in the list (gone after a reimport, or not read yet) is its own option,
+    // so the Select never shows another playlist's name.
+    if (current !== undefined && !options.some((option) => option.value === String(current))) {
+      options.push({ value: String(current), label: ownReview.name });
+    }
+    return {
+      value: current === undefined ? "all" : String(current),
+      options,
+      onChoose: (value: string) => {
+        const picked = playlists.data?.playlists.find((entry) => String(entry.id) === value) ?? null;
+        reviewPlaylist(picked);
+      },
+    };
+  })();
+  const leftCounts = ownReview
+    ? ownReview.source.playlistId === undefined
+      ? playlists.data?.whole_library
+      : playlists.data?.playlists.find((entry) => entry.id === ownReview.source.playlistId)
+    : undefined;
+  const goLeft = (kind: LeftKind) => {
+    if (!ownReview) return;
+    const { source, name } = ownReview;
+    if (kind === "not_matched") {
+      // The list may be filtered by text that hides the ticked playlist: clear it.
+      setFilter("");
+      setTickRequest({ playlistId: source.playlistId ?? null, token: nextToken() });
+      chooseTab("playlists");
+    } else if (kind === "unsaved") {
+      setSyncRequest(nextToken());
+    } else {
+      showReview({ source, name, show: kind === "waiting" ? "to_check" : "no_match" });
+    }
+  };
+  const leftShown = ownReview !== null && leftCounts !== undefined;
+  const searchShown = !review && (tab !== "past" || pastCount !== 0);
 
   return (
     <div className="match-area">
-      {/* One toolbar (D13, M147): the sub-tabs, the search, the step's action and the step caption at
-          its right; a review adds a back line. The search follows the sub-tabs at the left, where
-          the Library's search sits (C223). */}
-      <div className="cp-toolbar match-area__row">
-        <Tabs
-          tabs={tabs}
-          activeId={review ? "playlists" : tab}
-          onChange={chooseTab}
-          variant="sub"
-          idPrefix="match"
-          label="Match views"
+      {/* Row 1 (F2 B): the step bar, what is checked, and Past matches at the right. */}
+      <div className="cp-toolbar match-area__row match-area__steps">
+        <MatchSteps
+          steps={matchSteps(view, match.matching, view === "review" && reviewState.syncOpen)}
+          onPick={() => chooseTab("playlists")}
+          onCheck={checkAgain}
+          onSync={review && reviewState.ticked > 0 ? () => setSyncRequest(nextToken()) : null}
+          checking={checking}
+          pastShown={view === "past"}
+          onPast={() => chooseTab(view === "past" ? "playlists" : "past")}
         />
-        {!review && (tab !== "past" || pastCount !== 0) && (
-          <SearchField
-            ref={searchRef}
-            thing={tab === "past" ? "past matches" : "playlists"}
-            label={tab === "past" ? "Search past matches" : "Filter playlists"}
-            className="match-area__search"
-            value={tab === "past" ? pastText : filter}
-            onValueChange={tab === "past" ? setPastText : setFilter}
-          />
-        )}
-        <div className="match-area__actions" ref={setActionHost} />
-        {caption && <span className="match-area__caption">{caption}</span>}
       </div>
-      {/* The way back is a quiet line of its own under the row, as the D13 mockup draws it. */}
-      {review && (
-        <div className="match-area__back">
-          <Button variant="quiet" size="sm" icon="chevron-left" onClick={() => chooseTab("playlists")}>
-            Playlists
-          </Button>
+      {/* Row 2: the search and the step's action; or, in a review, what is left (S5 A). */}
+      {(searchShown || leftShown) && (
+        <div className="cp-toolbar match-area__row">
+          {searchShown && (
+            <SearchField
+              ref={searchRef}
+              thing={tab === "past" ? "past matches" : "playlists"}
+              label={tab === "past" ? "Search past matches" : "Filter playlists"}
+              className="match-area__search"
+              value={tab === "past" ? pastText : filter}
+              onValueChange={tab === "past" ? setPastText : setFilter}
+            />
+          )}
+          {searchShown && tab === "playlists" && <div className="match-area__actions" ref={setActionHost} />}
+          {ownReview && leftCounts && leftShown && (
+            <WhatsLeft counts={leftCounts} onGo={goLeft} ticked={reviewState.ticked} lastImport={importedAt ? formatAgo(importedAt) : ""} />
+          )}
         </div>
       )}
 
-      <div
-        className="match-area__body"
-        role="tabpanel"
-        id={panelId("match", review ? "playlists" : tab)}
-        aria-labelledby={tabId("match", review ? "playlists" : tab)}
-      >
+      <div className="match-area__body">
         {opened.has("playlists") && (
           <Activity mode={shown(!review && tab === "playlists")}>
             <PlaylistsView
@@ -276,6 +353,11 @@ export function MatchArea({
               onStop={match.stop}
               actionHost={actionHost}
               active={!review && tab === "playlists"}
+              tickRequest={tickRequest}
+              signedIn={signedIn}
+              onSignIn={onSignIn}
+              signInBusy={signInBusy}
+              signInProblem={signInProblem}
               onSynced={() => {
                 playlists.reload();
                 onHealthChanged();
@@ -293,7 +375,9 @@ export function MatchArea({
             onPanelChange={setPanelOpen}
             onChanged={onHealthChanged}
             initialTrackId={review.trackId}
-            startOnToCheck={review.toCheckOnly}
+            initialShow={review.show}
+            syncRequest={syncRequest}
+            onState={setReviewState}
           />
         )}
         {opened.has("past") && (
@@ -312,6 +396,9 @@ export function MatchArea({
                 // job and its resumes, so a review is matched to the runs, not only to the ids sent.
                 const opened = review?.source.jobId;
                 if (opened && (ids.includes(opened) || runsOwnJob(runs, opened))) closeReview();
+                // Check must not go back to a run that was deleted.
+                const last = lastTarget.current?.source.jobId;
+                if (last && (ids.includes(last) || runsOwnJob(runs, last))) lastTarget.current = null;
               }}
               onCount={setPastCount}
             />

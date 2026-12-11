@@ -1,6 +1,6 @@
 /**
  * The Match area (C14, C22, D13): one row of Playlists and Past matches, a step caption and the
- * search; a review takes the body below that row and has a ‹ Playlists link back.
+ * search; a review takes the body below that row and has Pick playlists in the step bar to go back.
  *
  * Against the real area over a faked bridge: which tab opens and is remembered, how reviews are
  * opened (Review on a row, a match that finished for several playlists, Past matches, the
@@ -101,63 +101,115 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function tabNames() {
-  return screen.getAllByRole("tab").map((tab) => tab.textContent);
+function stepNames() {
+  return within(screen.getByRole("navigation", { name: "Match steps" }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent!.replace(/^(Done: )?\d?/, "").replace("›", "").trim());
 }
 
-describe("the sub-tabs", () => {
-  it("are the small sub-tab row, not the page's big tab strip", () => {
-    renderArea();
-    expect(screen.getByRole("tablist")).toHaveClass("cp-tabs--sub");
-  });
+const current = () => document.querySelector('[aria-current="step"]')?.textContent ?? null;
 
-  it("are named, and wired to the panel they show (M474)", () => {
+describe("the step bar (F2 B)", () => {
+  it("has the four steps, opening on Pick playlists, with no sub-tabs", () => {
     renderArea();
-    expect(screen.getByRole("tablist", { name: "Match views" })).toBeInTheDocument();
-    const tab = screen.getByRole("tab", { name: "Playlists" });
-    const panel = document.getElementById(tab.getAttribute("aria-controls")!);
-    expect(panel).toHaveAttribute("role", "tabpanel");
-    expect(panel).toHaveAttribute("aria-labelledby", tab.id);
-  });
-
-  it("are Playlists and Past matches, opening on Playlists", async () => {
-    renderArea();
-    expect(tabNames()).toEqual(["Playlists", "Past matches"]);
-    expect(screen.getByRole("tab", { name: "Playlists" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(stepNames()).toEqual(["Pick playlists", "Match", "Check", "Sync and Reload Tag"]);
+    expect(current()).toMatch(/Pick playlists/);
     expect(screen.getByRole("table", { name: /Your playlists/ })).toBeInTheDocument();
   });
 
-  it("remember Past matches, and open on it again", () => {
+  it("is on step 2 while a match runs", () => {
+    renderArea({ match: stubMatch({ matching: true }) });
+    expect(current()).toMatch(/Match/);
+  });
+
+  it("remembers Past matches, and opens on it again", () => {
     const { unmount } = renderArea();
-    fireEvent.click(screen.getByRole("tab", { name: "Past matches" }));
+    fireEvent.click(screen.getByRole("button", { name: "Past matches" }));
     expect(localStorage.getItem(MATCH_TAB_STORAGE_KEY)).toBe("past");
     unmount();
     renderArea();
-    expect(screen.getByRole("tab", { name: "Past matches" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Past matches" })).toHaveAttribute("aria-pressed", "true");
+    expect(current()).toBeNull();
   });
 
-  it("open on Playlists when a tab that no longer exists was remembered", () => {
+  it("opens on the playlists when a tab that no longer exists was remembered", () => {
     localStorage.setItem(MATCH_TAB_STORAGE_KEY, "review");
     renderArea();
-    expect(screen.getByRole("tab", { name: "Playlists" })).toHaveAttribute("aria-selected", "true");
+    expect(current()).toMatch(/Pick playlists/);
+  });
+
+  it("shows Past matches and returns from it with the same button or Pick playlists", () => {
+    renderArea();
+    const past = screen.getByRole("button", { name: "Past matches" });
+    fireEvent.click(past);
+    expect(past).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(past);
+    expect(past).toHaveAttribute("aria-pressed", "false");
+    expect(current()).toMatch(/Pick playlists/);
+    fireEvent.click(past);
+    fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
+    expect(current()).toMatch(/Pick playlists/);
+  });
+
+  it("opens the whole library's review from Check when none was open before", async () => {
+    renderArea();
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByRole("region", { name: "Review All tracks" }, LOADED)).toBeInTheDocument();
+    expect(current()).toMatch(/Check/);
+  });
+
+  it("opens Check on To check only when Health says tracks wait, and on all tracks otherwise", async () => {
+    const first = renderArea({ toCheck: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByRole("checkbox", { name: /^To check only/ }, LOADED)).not.toBeChecked();
+    first.unmount();
+    localStorage.clear();
+    renderArea({ toCheck: null, focus: null });
+    // Not yet known: nothing opened by itself; Check opens it plainly.
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByRole("checkbox", { name: /^To check only/ }, LOADED)).not.toBeChecked();
+  });
+
+  it("returns to the review last checked with Check", async () => {
+    renderArea();
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
+    expect(screen.queryByRole("region", { name: /^Review / })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByRole("region", { name: "Review Peak time" }, LOADED)).toBeInTheDocument();
+  });
+
+  it("enables Sync and Reload Tag only in a review with a ticked track, and opens its Sync window", async () => {
+    world.review = [reviewTrack(1, "matched"), reviewTrack(2, "not_found")];
+    renderArea();
+    expect(screen.getByRole("button", { name: "Sync and Reload Tag" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync and Reload Tag" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Sync and Reload Tag" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await waitFor(() => expect(current()).toMatch(/Sync and Reload Tag/));
   });
 });
 
-describe("the one row (D13)", () => {
-  it("says the step and holds the search, on the same row as the sub-tabs", () => {
+describe("the two rows (D13, F2 B)", () => {
+  it("holds the steps on the first row, and the search and the action on the second", () => {
     renderArea();
-    const row = screen.getByRole("tablist").parentElement!;
-    expect(row).toHaveClass("match-area__row");
-    expect(within(row).getByText("Step 1 of 3 \u00b7 Tick playlists")).toBeInTheDocument();
-    expect(within(row).getByLabelText("Filter playlists")).toBeInTheDocument();
+    const rows = document.querySelectorAll(".match-area__row");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByRole("navigation", { name: "Match steps" })).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByRole("button", { name: "Past matches" })).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByLabelText("Filter playlists")).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByRole("button", { name: "Match ticked playlists" })).toBeInTheDocument();
   });
 
-  it("puts the search at the left, straight after the sub-tabs, where the Library's sits (C223)", async () => {
+  it("puts the search at the left of the second row, where the Library's sits (C223)", async () => {
     renderArea();
-    const row = screen.getByRole("tablist").parentElement!;
-    const children = Array.from(row.children);
+    const row = screen.getByLabelText("Filter playlists").closest(".match-area__row")!;
     const search = screen.getByLabelText("Filter playlists").closest(".match-area__search")!;
-    expect(children.indexOf(search)).toBe(1);
+    expect(Array.from(row.children).indexOf(search)).toBe(0);
     const css = (await import("./match.css?raw")).default;
     const rule = /\.match-area__search\s*\{([^}]*)\}/.exec(css)![1]!;
     expect(rule).not.toMatch(/margin-inline-start:\s*auto/);
@@ -170,20 +222,31 @@ describe("the one row (D13)", () => {
     expect(screen.queryByText("Closing")).toBeNull();
   });
 
-  it("says Matching while a match runs, and nothing on Past matches", () => {
-    renderArea({ match: stubMatch({ matching: true }) });
-    expect(screen.getByText("Step 2 of 3 \u00b7 Matching")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Past matches" }));
-    expect(screen.queryByText(/^Step /)).toBeNull();
+  it("has its own search on Past matches, and no step current", async () => {
+    world.runs = [run({ job_id: "job-9", label: "Peak time" })];
+    renderArea();
+    fireEvent.click(screen.getByRole("button", { name: "Past matches" }));
+    expect(screen.getByLabelText("Search past matches")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Filter playlists")).toBeNull();
+    expect(current()).toBeNull();
+  });
+
+  it("has no old sub-tabs, back line or step caption", async () => {
+    renderArea();
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByText(/^Step \d of 3/)).toBeNull();
+    expect(document.querySelector(".match-area__back, .match-area__caption")).toBeNull();
+    expect(screen.queryByRole("button", { name: /‹|Playlists$/ })).toBeNull();
   });
 });
 
 describe("Review on a row", () => {
-  it("opens the playlist's tracks in place of the tabs' body, with no Review tab", async () => {
+  it("opens the playlist's tracks in place of the list, on step 3, with no search", async () => {
     renderArea();
     fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
-    expect(tabNames()).toEqual(["Playlists", "Past matches"]);
-    expect(screen.getByText("Step 3 of 3 \u00b7 Check and sync Peak time")).toBeInTheDocument();
+    expect(current()).toMatch(/Check/);
     // The search belongs to the lists; a review has its own selection.
     expect(screen.queryByLabelText("Filter playlists")).toBeNull();
     await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
@@ -201,38 +264,138 @@ describe("Review on a row", () => {
     renderArea();
     fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
     await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
-    fireEvent.click(screen.getByRole("button", { name: "Playlists" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
     fireEvent.click(screen.getByRole("button", { name: /^Review Closing/ }));
     expect(screen.getAllByRole("region", { name: /^Review / })).toHaveLength(1);
     expect(screen.getByRole("region", { name: "Review Closing" })).toBeInTheDocument();
   });
 
-  it("puts ‹ Playlists on a line of its own below the row of tabs (D13)", async () => {
+  it("goes back with Pick playlists, and lands on the list, keeping its ticks", async () => {
     renderArea();
-    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
-    const back = screen.getByRole("button", { name: "Playlists" });
-    const row = screen.getByRole("tablist").parentElement!;
-    expect(row.contains(back)).toBe(false);
-    expect(back.closest(".match-area__back")).not.toBeNull();
-  });
-
-  it("goes back with ‹ Playlists, and lands on Playlists", async () => {
-    renderArea();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Match Closing" }));
     fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
     await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
-    fireEvent.click(screen.getByRole("button", { name: "Playlists" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
     expect(screen.queryByRole("region", { name: /^Review / })).toBeNull();
-    expect(screen.getByRole("tab", { name: "Playlists" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("Step 1 of 3 \u00b7 Tick playlists")).toBeInTheDocument();
+    expect(current()).toMatch(/Pick playlists/);
+    expect(screen.getByRole("checkbox", { name: "Match Closing" })).toBeChecked();
   });
 
-  it("goes back by choosing either sub-tab", async () => {
+  it("goes back to Past matches from a review", async () => {
     renderArea();
     fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
     await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
-    fireEvent.click(screen.getByRole("tab", { name: "Past matches" }));
+    fireEvent.click(screen.getByRole("button", { name: "Past matches" }));
     expect(screen.queryByRole("region", { name: /^Review / })).toBeNull();
-    expect(screen.getByRole("tab", { name: "Past matches" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Past matches" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("what is checked (the dropdown)", () => {
+  it("names the playlist, lists All tracks and every playlist with tracks, and opens the one chosen", async () => {
+    renderArea();
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    const select = screen.getByRole("combobox", { name: "What is checked" });
+    expect(select).toHaveValue("7");
+    expect(within(select).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "All tracks",
+      "Peak time",
+      "Closing",
+      "Not yet",
+    ]);
+    fireEvent.change(select, { target: { value: "8" } });
+    expect(await screen.findByRole("region", { name: "Review Closing" }, LOADED)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "What is checked" }), { target: { value: "all" } });
+    expect(await screen.findByRole("region", { name: "Review All tracks" }, LOADED)).toBeInTheDocument();
+  });
+
+  it("is left out of the review of a past run", async () => {
+    world.runs = [run({ job_id: "job-9", label: "Peak time" })];
+    renderArea();
+    fireEvent.click(screen.getByRole("button", { name: "Past matches" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open/ }, LOADED));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    expect(screen.queryByRole("combobox", { name: "What is checked" })).toBeNull();
+    expect(screen.queryByText("What's left:")).toBeNull();
+  });
+});
+
+describe("what's left (S5 A)", () => {
+  const COUNTED: CleanPlaylists = {
+    whole_library: { ...COUNTS, track_count: 300, not_matched: 29, waiting: 23, unsaved: 236, no_match: 12 },
+    playlists: [{ id: 7, name: "Peak time", path: "Techno", ...COUNTS, not_matched: 4, waiting: 5, unsaved: 6, no_match: 0 }],
+  };
+
+  async function openWhole() {
+    const view = renderArea({
+      playlists: { data: COUNTED, error: null, loading: false, reload: vi.fn() },
+      importedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Review All tracks/ }));
+    await screen.findByRole("region", { name: "Review All tracks" }, LOADED);
+    return view;
+  }
+
+  it("reads the counts of the whole library, with when it was imported", async () => {
+    await openWhole();
+    expect(screen.getByText("What's left:")).toBeInTheDocument();
+    for (const name of ["29 not looked up yet", "23 to check", "236 ready to sync", "12 no match"]) {
+      expect(await screen.findByRole("button", { name }, LOADED)).toBeInTheDocument();
+    }
+    expect(screen.getByText("Last import 3 days ago")).toBeInTheDocument();
+  });
+
+  it("reads the playlist's own counts, and a zero is not a button", async () => {
+    renderArea({ playlists: { data: COUNTED, error: null, loading: false, reload: vi.fn() } });
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    expect(screen.getByRole("button", { name: "4 not looked up yet" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /no match/ })).toBeNull();
+    expect(screen.getByText("0").closest(".match-left__item")).toHaveTextContent("0 no match");
+  });
+
+  it("goes to the playlists with the whole library ticked from not looked up yet", async () => {
+    await openWhole();
+    fireEvent.click(screen.getByRole("button", { name: "29 not looked up yet" }));
+    expect(current()).toMatch(/Pick playlists/);
+    expect(screen.getByRole("checkbox", { name: "Match All tracks" })).toBeChecked();
+  });
+
+  it("ticks that playlist from its own not looked up yet", async () => {
+    renderArea({ playlists: { data: COUNTED, error: null, loading: false, reload: vi.fn() } });
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    fireEvent.click(screen.getByRole("button", { name: "4 not looked up yet" }));
+    expect(screen.getByRole("checkbox", { name: "Match Peak time" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Match All tracks" })).not.toBeChecked();
+  });
+
+  it("opens the same review on To check only from to check", async () => {
+    await openWhole();
+    expect(screen.getByRole("checkbox", { name: /^To check only/ })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "23 to check" }));
+    expect(await screen.findByRole("checkbox", { name: /^To check only/ }, LOADED)).toBeChecked();
+  });
+
+  it("opens the review on the tracks with no match from no match, and unticking shows them all", async () => {
+    await openWhole();
+    fireEvent.click(screen.getByRole("button", { name: "12 no match" }));
+    const box = await screen.findByRole("checkbox", { name: /^No match only/ }, LOADED);
+    expect(box).toBeChecked();
+    expect(box.closest("label")).toHaveTextContent("No match only (1)");
+    expect(screen.getAllByRole("row").filter((row) => row.hasAttribute("data-track-id"))).toHaveLength(1);
+    fireEvent.click(box);
+    expect(await screen.findByRole("checkbox", { name: /^To check only/ })).not.toBeChecked();
+    expect(screen.getAllByRole("row").filter((row) => row.hasAttribute("data-track-id"))).toHaveLength(3);
+  });
+
+  it("opens the Sync window from ready to sync when something is ticked", async () => {
+    world.review = [reviewTrack(1, "matched"), reviewTrack(2, "not_found")];
+    await openWhole();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync and Reload Tag" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "236 ready to sync" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 });
 
@@ -258,10 +421,9 @@ describe("a review opened from the page", () => {
     const onReviewOpened = vi.fn();
     const { update } = renderArea({ reviewOpening: opening, onReviewOpened });
     expect(await screen.findByRole("region", { name: "Review Peak time" }, LOADED)).toBeInTheDocument();
-    expect(tabNames()).toEqual(["Playlists", "Past matches"]);
     expect(onReviewOpened).toHaveBeenCalledTimes(1);
     // Used once: going back and coming back to the area does not open it again.
-    fireEvent.click(screen.getByRole("button", { name: "Playlists" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
     update({ reviewOpening: opening });
     expect(screen.queryByRole("region", { name: /^Review / })).toBeNull();
     await waitFor(() => expect(onReviewOpened).toHaveBeenCalledTimes(1));
@@ -277,19 +439,11 @@ describe("Past matches", () => {
   it("opens a run's review from its row, all of its tracks", async () => {
     world.runs = [run({ job_id: "job-9", label: "Peak time" })];
     renderArea();
-    fireEvent.click(screen.getByRole("tab", { name: "Past matches" }));
+    fireEvent.click(screen.getByRole("button", { name: "Past matches" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Open/ }, LOADED));
     expect(await screen.findByRole("region", { name: "Review Peak time" }, LOADED)).toBeInTheDocument();
     await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
     expect(bridge.getMatchReview).toHaveBeenCalledWith({ jobId: "job-9", limit: 2000 });
-  });
-
-  it("has its own search on the shared row", async () => {
-    world.runs = [run({ job_id: "job-9", label: "Peak time" })];
-    renderArea();
-    fireEvent.click(screen.getByRole("tab", { name: "Past matches" }));
-    expect(screen.getByLabelText("Search past matches")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Filter playlists")).toBeNull();
   });
 });
 
@@ -321,7 +475,7 @@ describe("opening on the tracks to check (D17)", () => {
     expect(await screen.findByRole("region", { name: "Review All tracks" }, LOADED)).toBeInTheDocument();
     expect(await screen.findByRole("checkbox", { name: /^To check only/ }, LOADED)).toBeChecked();
     // Back to the list: it does not jump into the review again.
-    fireEvent.click(screen.getByRole("button", { name: "Playlists" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
     update({ toCheck: 6 });
     expect(screen.queryByRole("region", { name: /^Review / })).toBeNull();
   });
@@ -336,5 +490,77 @@ describe("opening on the tracks to check (D17)", () => {
     renderArea({ toCheck: null });
     await screen.findByText("Peak time");
     expect(screen.queryByRole("region", { name: /^Review / })).toBeNull();
+  });
+});
+
+describe("review follow-ups (batch 2 review)", () => {
+  const COUNTED: CleanPlaylists = {
+    whole_library: { ...COUNTS, track_count: 300, not_matched: 29, waiting: 23, unsaved: 236, no_match: 12 },
+    playlists: [{ id: 7, name: "Peak time", path: "Techno", ...COUNTS, not_matched: 4, waiting: 5, unsaved: 6, no_match: 0 }],
+  };
+  const withData = (data: CleanPlaylists) => ({ data, error: null, loading: false, reload: vi.fn() });
+
+  it("does not go back to a past run that was deleted: Check opens the whole library", async () => {
+    world.runs = [run({ job_id: "job-9", label: "Peak time" })];
+    renderArea();
+    fireEvent.click(screen.getByRole("button", { name: "Past matches" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Open/ }, LOADED));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    // The review is left (Pick playlists), then the run is deleted from Past matches.
+    fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
+    fireEvent.click(screen.getByRole("button", { name: "Past matches" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^More for / }, LOADED));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete this past match?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(bridge.deleteMatchJobs).toHaveBeenCalled(), LOADED);
+    fireEvent.click(await screen.findByRole("button", { name: "Pick playlists" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByRole("region", { name: "Review All tracks" }, LOADED)).toBeInTheDocument();
+    expect(bridge.getMatchReview).not.toHaveBeenLastCalledWith({ jobId: "job-9", limit: 2000 });
+  });
+
+  it("does not go back to a playlist that is gone after a reimport: Check opens the whole library", async () => {
+    const view = renderArea();
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
+    view.update({ playlists: withData({ ...PLAYLISTS, playlists: PLAYLISTS.playlists.filter((entry) => entry.id !== 7) }) });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByRole("region", { name: "Review All tracks" }, LOADED)).toBeInTheDocument();
+  });
+
+  it("names the review in the dropdown when its playlist is not in the list", async () => {
+    const view = renderArea();
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    view.update({ playlists: withData({ ...PLAYLISTS, playlists: PLAYLISTS.playlists.filter((entry) => entry.id !== 7) }) });
+    const select = screen.getByRole("combobox", { name: "What is checked" });
+    expect(select).toHaveValue("7");
+    expect(within(select).getByRole("option", { name: "Peak time" })).toBeInTheDocument();
+  });
+
+  it("clears the playlists filter on not looked up yet, so the ticked playlist is shown", async () => {
+    renderArea({ playlists: withData(COUNTED) });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Filter playlists" }), { target: { value: "Peak" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("region", { name: "Review Peak time" }, LOADED);
+    fireEvent.click(screen.getByRole("button", { name: "4 not looked up yet" }));
+    expect(screen.getByRole("searchbox", { name: "Filter playlists" })).toHaveValue("");
+  });
+
+  it("shows ready to sync as plain text while nothing is ticked, and as a button once something is", async () => {
+    world.review = [reviewTrack(1, "to_check", { ticked: false }), reviewTrack(2, "not_found", { ticked: false })];
+    renderArea({ playlists: withData(COUNTED) });
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
+    expect(screen.getByText("6").closest(".match-left__item")).toHaveTextContent("6 ready to sync");
+    expect(screen.queryByRole("button", { name: "6 ready to sync" })).toBeNull();
+  });
+
+  it("says why Sync and Reload Tag is greyed", () => {
+    renderArea();
+    expect(screen.getByRole("button", { name: "Sync and Reload Tag" })).toBeDisabled();
+    expect(screen.getByTitle("Tick tracks in a review to sync")).toBeInTheDocument();
   });
 });

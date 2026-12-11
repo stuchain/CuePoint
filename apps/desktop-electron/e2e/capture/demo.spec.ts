@@ -302,6 +302,12 @@ async function glide(window: Page, target: Locator, steps = 18) {
   await window.waitForTimeout(180);
 }
 
+/** Back to the playlists: the step bar's Pick playlists, which is only a word while it is the current step. */
+async function pickPlaylists(window: Page) {
+  const step = window.getByRole("button", { name: "Pick playlists", exact: true });
+  if ((await step.count()) > 0) await press(window, step);
+}
+
 async function press(window: Page, target: Locator) {
   await glide(window, target);
   await window.mouse.down();
@@ -604,14 +610,14 @@ test.describe("the demo video's clips", () => {
         await settled(window);
         await pointerAway();
         const stop = await record(app, "clean");
-        await press(window, window.getByRole("tab", { name: "Playlists", exact: true }));
+        await pickPlaylists(window);
         await press(window, window.getByRole("checkbox", { name: `Match ${showcase.livePlaylist}`, exact: true }));
         await press(window, window.getByRole("button", { name: "Match ticked playlists" }));
         await window.waitForTimeout(1500);
         await idle(window);
         await window.waitForTimeout(1800);
         await closeToasts(window);
-        await press(window, window.getByRole("tab", { name: "Playlists", exact: true }));
+        await pickPlaylists(window);
         await press(window, window.getByRole("button", { name: /^Review Peak time: \d+ to check$/ }));
         await window.waitForTimeout(1000);
         await press(window, window.getByRole("checkbox", { name: /^To check only/ }));
@@ -712,7 +718,7 @@ test.describe("the demo video's clips", () => {
         await expect(window.getByRole("heading", { name: "Clean", level: 1 })).toBeVisible();
         const sync = window.locator(".review__sync").filter({ visible: true }).first();
         if (!(await sync.isVisible())) {
-          await window.getByRole("tab", { name: "Playlists", exact: true }).click();
+          await pickPlaylists(window);
           await window.getByRole("button", { name: /^Review Peak time/ }).click();
         }
         await expect(sync).toBeVisible({ timeout: 30_000 });

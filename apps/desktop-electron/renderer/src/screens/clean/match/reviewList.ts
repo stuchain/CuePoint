@@ -159,3 +159,21 @@ export function nextToCheck(rows: readonly ReviewTrack[], fromId: number | null)
 export function toCheckOnlyLabel(count: number): string {
   return `To check only (${formatCount(count)})`;
 }
+
+/** What a review shows: every track, only those to check, or only those with no match (S5 A). */
+export type ReviewShow = "all" | "to_check" | "no_match";
+
+/** "No match only (12)": the review's filter when it shows the tracks Beatport found nothing for. */
+export function noMatchOnlyLabel(count: number): string {
+  return `No match only (${formatCount(count)})`;
+}
+
+/** A track Beatport found nothing for: not found, or the search failed. */
+export function hasNoMatch(status: string): boolean {
+  return status === "not_found" || status === "search_failed";
+}
+
+/** Whether a row of this status is shown under this filter. */
+export function shownUnder(show: ReviewShow, status: string): boolean {
+  return show === "all" || (show === "to_check" ? status === "to_check" : hasNoMatch(status));
+}

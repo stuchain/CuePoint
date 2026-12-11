@@ -234,6 +234,8 @@ function launch(userDataDir: string, cuepointHome: string): Promise<ElectronAppl
     NODE_ENV: "production",
     CUEPOINT_HOME: cuepointHome,
     CUEPOINT_SKIP_BEATPORT: "1",
+    // Signed in by the environment: Match reads "Match ticked playlists", not "Sign in to match" (F4 B).
+    BEATPORT_ACCESS_TOKEN: "e2e-env-token",
   } as Record<string, string>;
   delete env.ELECTRON_RUN_AS_NODE;
   return launchElectron({ cwd: DESKTOP_ROOT, args: [".", `--user-data-dir=${userDataDir}`], env });
@@ -724,12 +726,12 @@ test.describe("FLW-1: every action in the table has a visible place that works f
   test("Match: a tick and the Match button on Clean ▸ Playlists", async () => {
     await go(win, "#/clean");
     const before = await jobsOf(win, "clean_match");
-    await win.getByRole("tab", { name: "Playlists", exact: true }).click();
-    // Match opens on Playlists (C22): tick the whole library and press Match, none in the header; no window opens.
+    // On the playlists already, Pick playlists is the step's word and not a button.
+    const pickStep = win.getByRole("button", { name: "Pick playlists", exact: true });
+    if ((await pickStep.count()) > 0) await pickStep.click();
+    // Match opens on Pick playlists (C22): tick the whole library and press Match, none in the header; no window opens.
     await win.getByRole("checkbox", { name: "Match All tracks" }).check();
     await use(win, win.getByRole("button", { name: "Match ticked playlists" }), "Match whole library");
-    // M506: not signed in to Beatport, so Match asks first.
-    await win.getByRole("button", { name: "Match anyway" }).click();
     await expect(win.getByRole("dialog", { name: "Match on Beatport" })).toHaveCount(0);
     await expect.poll(() => jobsOf(win, "clean_match"), { timeout: 30_000 }).toBeGreaterThan(before);
     // Nothing here reaches Beatport for real: stop what started, and wait until it has stopped,
@@ -981,7 +983,9 @@ test.describe("FLW-2: each function has one home, and the other places link to i
   test("Matching many tracks is Clean's window; the Library's Beatport menu opens it", async () => {
     // The home: Clean's header.
     await go(win, "#/clean");
-    await win.getByRole("tab", { name: "Playlists", exact: true }).click();
+    // On the playlists already, Pick playlists is the step's word and not a button.
+    const pickStep = win.getByRole("button", { name: "Pick playlists", exact: true });
+    if ((await pickStep.count()) > 0) await pickStep.click();
     await expect(win.getByRole("button", { name: "Match ticked playlists" })).toBeVisible();
 
     // The link: the Library's selection bar.

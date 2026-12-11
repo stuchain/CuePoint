@@ -35,11 +35,21 @@ their dialogs in place, and an old link to Fix values opens the Library.
 
 CuePoint looks each track up on Beatport. You tick the playlists to match, go
 through what it found in a plain table, untick what is wrong, and sync the rest
-into your files. Match has these tabs: **Playlists**, a **Review** tab for each
-playlist you matched or opened (**Review hJ**) and **Past matches**. When tracks
-are waiting to be checked, Match opens on them: the whole library's Review with
-**To check only** on. Otherwise it opens on **Playlists**, or on **Past matches** if
-that is the one you used last. The sidebar's **Clean** shows how many tracks wait.
+into your files. A bar of four steps runs along the top of Match: **Pick
+playlists**, **Match**, **Check** and **Sync and Reload Tag**. The step you are on has
+a coloured box, the steps you have done have a green tick, and **Past matches** sits
+at the right end of the bar. When tracks are waiting to be checked, Match opens on
+them: the whole library's Review with **To check only** on. Otherwise it opens on
+the playlists, or on **Past matches** if that is the one you used last. The
+sidebar's **Clean** shows how many tracks wait.
+
+The steps are also buttons. **Pick playlists** goes back to the list of playlists
+(it keeps its ticks and where you had scrolled to). **Check** opens the review you
+looked at last, or the whole library if you have not opened one (with **To check
+only** on when tracks wait). **Sync and Reload Tag** opens the Sync window of the
+review you are in, and is available once at least one track is ticked. **Match** is
+only a word: it is the step that runs while a match is running. **Past matches** shows
+the list of past matches; press it again, or **Pick playlists**, to come back.
 
 While a match runs, the status strip shows the bar and **Stop**, and the
 **Playlists** list shows the same progress on the playlist being matched (see
@@ -48,10 +58,9 @@ come back to Clean from another page too.
 
 ### Playlists
 
-A caption on the tab row names the step you are on: **Step 1 of 3 · Tick
-playlists** here, **Step 2 of 3 · Matching** while a match runs and **Step 3 of 3 ·
-Check and sync** (with the playlist's name) in a Review. Past matches is not a
-step, so it has no caption.
+The step bar is on **Pick playlists** here, and on **Match** while a match runs. In a
+Review it is on **Check**, and on **Sync and Reload Tag** while the Sync window is
+open. **Past matches** is not a step, so no step is marked there.
 
 One row for every Rekordbox playlist, and a first row, **All tracks**. Each
 row is one compact line with a square tick, and the list is boxed with its
@@ -114,12 +123,13 @@ shows in **Past matches** as **Stopped at 120**, with **Resume**, and the
 **Activity** entry for an interrupted match offers **Resume** too. Resuming
 matches only the tracks it had not reached; nothing is matched twice.
 
-Matching searches Beatport with your Beatport sign-in (**Settings → Beatport**), so
-sign in first. If Beatport does not accept the sign-in, or limits how fast it will
+Matching searches Beatport with your Beatport sign-in, so sign in first: the status
+strip at the bottom of the window has a **Sign in to Beatport** button while you are
+signed out (the same sign-in is in **Settings → Beatport**). If Beatport does not accept the sign-in, or limits how fast it will
 answer, the tracks say **Search failed** rather than **No match**, and matching
-again tries them once that is sorted out. Pressing **Match** while you are not
-signed in asks first, with **Sign in to Beatport**, **Match anyway** and **Cancel**.
-Without a sign-in CuePoint falls back to Beatport's public website, which Beatport
+again tries them once that is sorted out. While you are not signed
+in, the button under the playlists reads **Sign in to match**, and pressing it signs
+you in instead of starting a match. Without a sign-in CuePoint falls back to Beatport's public website, which Beatport
 often blocks.
 
 ### The match window
@@ -154,9 +164,19 @@ turned down, so you can pick another one later.
 
 Every track of one playlist, in one plain table: what Beatport found for it, and
 a tick that says whether its values go into your files. Each playlist you match or
-open is a view inside **Playlists**; the whole library has only its own. The quiet
-**‹ Playlists** button at the left of the tab row closes the review and goes back
-to the list.
+open is a view inside **Pick playlists**; the whole library has only its own. The
+dropdown next to the steps names what you are checking (**All tracks** or one of your
+playlists with tracks in it); choosing another one opens its review. **Pick playlists**
+in the step bar closes the review and goes back to the list.
+
+Under the step bar, **What's left** counts where the playlist (or the whole library)
+stands: **not looked up yet**, **to check**, **ready to sync** and **no match**, with
+when you last imported the library at the right ("Last import 3 days ago"). Each
+count above zero is a button: **not looked up yet** goes to **Pick playlists** with
+that playlist ticked, ready for **Match ticked playlists**; **to check** turns on
+**To check only**; **ready to sync** opens the Sync window; **no match** shows only
+the tracks Beatport found nothing for (**No match only**; untick it to see them all).
+A review of a past match has no dropdown and no counts.
 
 Above the table, **To check only** (with how many) shows only the tracks still
 to check, and **Next to check** (or **N**) goes to the next one. A selection bar
@@ -232,7 +252,7 @@ art and the preview are simply missing, and the rest works.
 
 ### Past matches
 
-With nothing matched yet this tab shows **No searches yet**, a line on what is kept here and a **Go to Playlists** button; its search box appears once there is something to search. Otherwise it lists every search you ran, newest first: **When**, **What was matched** (a playlist's
+With nothing matched yet this tab shows **No searches yet**, a line on what is kept here and a **Go to Playlists** button (it goes to **Pick playlists**); its search box appears once there is something to search. Otherwise it lists every search you ran, newest first: **When**, **What was matched** (a playlist's
 name, or "N tracks"), how many **Tracks**, a **Results** line ("131 confirmed · 42
 to check · 6 no match", with "· 2 rejected", "· 1 search failed" and "· 4 not reached" when
 there are some) and a status of **Done**, **Stopped at 120** or **Running**. The

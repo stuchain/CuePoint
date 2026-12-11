@@ -210,6 +210,14 @@ running before the window was reloaded. Each count is written the same way:
 **Matching on Beatport · 120 of 4,000**. Hover over the name, or tab to it, for
 what CuePoint is doing and whether you can keep working.
 
+At the right end the strip says whether you are signed in to Beatport. While you are
+not, **Beatport · not signed in** is followed by a **Sign in to Beatport** button that
+opens the sign-in window from any page (it is greyed while that window is open, and
+says so if the window could not open). Matching and Discover need the sign-in; once
+you are signed in the button goes away. With a token set in your computer's
+environment, or no sign-in window available, the button opens **Settings** on the
+token field instead.
+
 When more than one thing is running, **+2 more** opens a small list of all of it,
 each with its progress and a **Stop** button where the work can be stopped. Press
 **Esc** or click elsewhere to close it.

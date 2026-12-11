@@ -41,6 +41,9 @@ export function matchRequest(choice: MatchChoice, whole: CleanPlaylistCounts): M
  */
 export const MATCH_TICKED_LABEL = "Match ticked playlists";
 
+/** What that button reads while Beatport is signed out: it signs in instead of matching (F4 B). */
+export const SIGN_IN_TO_MATCH_LABEL = "Sign in to match";
+
 /**
  * A playlist's folder path as shown: without Rekordbox's own `ROOT` container, which wraps every
  * export and is not a folder the user made. "ROOT" alone is the top level (nothing to show);

@@ -1,14 +1,14 @@
 /**
- * The Match area's sub-tabs, the one it remembers, and the caption beside them (D13).
+ * The Match area's two views, Pick playlists and Past matches, and the one it remembers (D13, F2 B).
  *
- * Two sub-tabs: Playlists and Past searches. A review of a run is not a tab: it is a view inside
- * Playlists, shown only on something that was asked for, so only the two tabs are remembered, the
+ * Two views: the playlists and Past matches (the step bar's button). A review of a run is not a
+ * tab: it is a view inside Playlists, shown only on something that was asked for, so only the two tabs are remembered, the
  * way the Clean page remembers its own tab. A stored value that is no longer a tab (the old
  * "review", One at a time, Table) opens Playlists.
  */
 export type MatchTab = "playlists" | "past";
 
-/** What the area is showing: a sub-tab, or a review inside Playlists. */
+/** What the area is showing: a view (the playlists or Past matches), or a review inside Pick playlists. */
 export type MatchView = MatchTab | "review";
 
 /** The two tabs the area remembers. */
@@ -32,17 +32,4 @@ export function saveMatchTab(tab: MatchTab): void {
   } catch {
     // Remembering is a convenience; the area works without it.
   }
-}
-
-/**
- * The caption on the area's one row: which of the three steps this is. Past searches is not a
- * step, so it has none. A review is step 3, named for what it checks; a match that is running is
- * step 2.
- */
-export function stepCaption(view: MatchView, matching: boolean, reviewName?: string): string | null {
-  if (view === "past") return null;
-  if (view === "review") {
-    return reviewName ? `Step 3 of 3 · Check and sync ${reviewName}` : "Step 3 of 3 · Check and sync";
-  }
-  return matching ? "Step 2 of 3 · Matching" : "Step 1 of 3 · Tick playlists";
 }

@@ -121,3 +121,8 @@
   margin-inline: 0;
   color: var(--fg-primary);
 }
+
+/* The sign-in window could not open: said in words beside the button (F4 B). */
+.playlists__problem {
+  color: var(--danger-text);
+}

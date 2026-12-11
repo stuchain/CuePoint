@@ -268,9 +268,9 @@ describe("the list", () => {
     const state = screen.getByText("No past matches yet").closest(".cp-empty-state");
     expect(state).not.toHaveClass("cp-empty-state--compact");
     expect(state?.querySelector(".cp-empty-state__icon")).not.toBeNull();
-    // The button goes to the Playlists sub-tab.
+    // The button goes to the playlists, the step bar's first step.
     fireEvent.click(screen.getByRole("button", { name: "Go to Playlists" }));
-    expect(screen.getByRole("tab", { name: "Playlists" })).toHaveAttribute("aria-selected", "true");
+    expect(document.querySelector('[aria-current="step"]')).toHaveTextContent("Pick playlists");
     unmount();
 
     world.runs = RUNS;
@@ -337,9 +337,9 @@ describe("Opening a run", () => {
     fireEvent.click(screen.getByRole("button", { name: `Open ${ALL}` }));
 
     expect(await screen.findByRole("region", { name: 'Review Playlist "all"' })).toBeInTheDocument();
-    // No Review tab: the one row keeps its sub-tabs and offers a way back (D13).
+    // No Review tab: the step bar offers the way back (D13, F2 B).
     expect(screen.queryByRole("tab", { name: /^Review/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Playlists" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pick playlists" })).toBeInTheDocument();
     expect(bridge.getMatchReview).toHaveBeenCalledWith({ jobId: "job-1", limit: 2000 });
     expect(await screen.findAllByText("Track 2 · Artist 2", undefined, LOADED)).not.toHaveLength(0);
   });

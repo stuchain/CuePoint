@@ -4,11 +4,14 @@ import { describe, expect, it } from "vitest";
 import type { ReviewCandidate } from "../../../api/cuepointBridge.types";
 import {
   allTickedLine,
+  hasNoMatch,
   leftOutWords,
   matchParts,
   matchText,
   nextToCheck,
+  noMatchOnlyLabel,
   reviewCandidateOf,
+  shownUnder,
   barFacts,
   statusIsQuiet,
   statusLabel,
@@ -17,6 +20,7 @@ import {
   tickedLine,
   toCheckOnlyLabel,
 } from "./reviewList";
+import { formatCount } from "../../../format/counts";
 import { reviewTrack } from "../../../test/matchFixtures";
 
 function candidate(overrides: Partial<ReviewCandidate> = {}): ReviewCandidate {
@@ -173,5 +177,27 @@ describe("the next track to check (M508)", () => {
 
   it("names the filter with how many it keeps", () => {
     expect(toCheckOnlyLabel(1234)).toBe("To check only (1,234)");
+  });
+});
+
+describe("the review's filters (S5 A)", () => {
+  it("words the no-match filter with its count", () => {
+    expect(noMatchOnlyLabel(12)).toBe("No match only (12)");
+    expect(noMatchOnlyLabel(1200)).toBe(`No match only (${formatCount(1200)})`);
+  });
+
+  it("counts not found and a failed search as no match", () => {
+    expect(hasNoMatch("not_found")).toBe(true);
+    expect(hasNoMatch("search_failed")).toBe(true);
+    expect(hasNoMatch("to_check")).toBe(false);
+    expect(hasNoMatch("matched")).toBe(false);
+  });
+
+  it("keeps each filter's own rows", () => {
+    expect(shownUnder("all", "matched")).toBe(true);
+    expect(shownUnder("to_check", "to_check")).toBe(true);
+    expect(shownUnder("to_check", "not_found")).toBe(false);
+    expect(shownUnder("no_match", "search_failed")).toBe(true);
+    expect(shownUnder("no_match", "to_check")).toBe(false);
   });
 });

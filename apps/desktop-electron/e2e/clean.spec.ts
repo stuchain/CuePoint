@@ -107,6 +107,8 @@ function launch(userDataDir: string, cuepointHome: string): Promise<ElectronAppl
     NODE_ENV: "production",
     CUEPOINT_HOME: cuepointHome,
     CUEPOINT_BEATPORT_FIXTURE: BEATPORT,
+    // Signed in (by the environment, as a developer is): Match reads "Match ticked playlists", not "Sign in to match".
+    BEATPORT_ACCESS_TOKEN: "e2e-fixture-token",
   } as Record<string, string>;
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.CUEPOINT_SKIP_BEATPORT;
@@ -208,23 +210,18 @@ test.describe("Clean, end to end (CLEAN-14)", () => {
 
       await test.step("match a playlist", async () => {
         await window.getByRole("link", { name: "Clean", exact: true }).click();
-        // Match opens on Playlists (C22): the playlist says it is not matched; tick it and press Match.
-        await expect(window.getByRole("tab", { name: "Playlists", exact: true })).toHaveAttribute(
-          "aria-selected",
-          "true",
-          { timeout: 30_000 },
-        );
+        // Match opens on Pick playlists (C22, F2 B): the playlist says it is not matched; tick it and press Match.
+        await expect(window.locator('[aria-current="step"]')).toContainText("Pick playlists", { timeout: 30_000 });
         const journey = window.getByRole("row").filter({ hasText: "Journey" });
         await expect(journey).toHaveAttribute("data-status", "not_matched", { timeout: 15_000 });
         await window.getByRole("checkbox", { name: "Match Journey" }).check();
         await window.getByRole("button", { name: "Match ticked playlists" }).click();
-        // M506: not signed in to Beatport (the fixture answers for it), so Match asks first.
-        await window.getByRole("button", { name: "Match anyway" }).click();
         await expect(window.getByText("Matching 3 tracks on Beatport", { exact: true })).toBeVisible({ timeout: 30_000 });
         // The run lands on its Review when it ends: every track, with where each stands and a tick.
-        // There is no Review tab (D13): the area's row keeps its two sub-tabs and offers a way back.
+        // There is no Review tab (D13): the step bar is on Check, and Pick playlists is the way back.
         await expect(window.getByRole("region", { name: "Review Journey" })).toBeVisible({ timeout: 90_000 });
-        await expect(window.getByRole("button", { name: "Playlists", exact: true })).toBeVisible();
+        await expect(window.locator('[aria-current="step"]')).toContainText("Check");
+        await expect(window.getByRole("button", { name: "Pick playlists", exact: true })).toBeVisible();
         // The "Matching N tracks" toast is only true while the match runs: it closes when it ends.
         await expect(window.getByText("Matching 3 tracks on Beatport", { exact: true })).toHaveCount(0);
         await idle(window);
@@ -358,7 +355,7 @@ test.describe("Clean, end to end (CLEAN-14)", () => {
         const dialog = window.getByRole("dialog", { name: "Review this refresh" });
         await expect(dialog).toBeVisible({ timeout: 60_000 });
         await expect(dialog.getByRole("alert").filter({ hasText: "your own work" })).toContainText(
-          /1 track you are about to remove carries your own work: .*1 reviewed/,
+          /1 track you are about to remove carries your own work: .*1 checked/,
         );
         await expect(dialog.locator(".library-preview__samples")).toContainText("Tone Two");
         await expect(libraryRow(window, "Tone Two")).toBeVisible();

@@ -122,6 +122,15 @@
   color: var(--fg-muted);
 }
 
+/* "Sign in to Beatport" (F4 B): a small primary button after the words, never squeezed. */
+.cp-status__sign-in {
+  flex: none;
+}
+
+.cp-status__problem {
+  color: var(--danger-text);
+}
+
 /* The Activity button hangs out by its padding so its word ends on the strip's inset (Q1). */
 .cp-status__activity {
   flex: none;

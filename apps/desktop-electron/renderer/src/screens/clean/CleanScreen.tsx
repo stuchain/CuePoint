@@ -8,7 +8,7 @@
  * part is for, so no part opens with a paragraph (C15b); the tabs say where
  * work waits (CLN-3). The header is the shared `ScreenHeader`; its one action
  * lives on the Match tab only (K4: one home per action). Match is the
- * Match area (`match/MatchArea.tsx`): Playlists and Past searches on one row, and the Review of
+ * Match area (`match/MatchArea.tsx`): the step bar on one row, and the Review of
  * a run (when one is open) below it.
  *
  * Match opens on Playlists (C22). Tick one or more playlists (or the whole library) and press
@@ -44,9 +44,7 @@ import { MatchArea, type ReviewOpening, type ReviewTarget } from "./match/MatchA
 import { NothingFoundNote } from "./match/MatchRunLine";
 import { usePageActive } from "../../components/shell/pageActive";
 import { useBeatportSignIn } from "../../components/shell/useBeatportSignIn";
-import { Button } from "../../components/Button";
-import { Notice } from "../../components/Notice";
-import { settingsFocusState } from "../settingsLink";
+import { useStartBeatportSignIn } from "../../components/shell/useStartBeatportSignIn";
 import { WHOLE_LIBRARY_NAME, useCleanPlaylists } from "./match/useCleanPlaylists";
 import { matchRequest, type MatchChoice } from "./match/matchPlaylists";
 import type { NothingFound } from "./match/matchDone";
@@ -143,10 +141,10 @@ export function CleanScreen({
   }, [matchWith, openMatch]);
 
   const cleanHealth = useCleanHealth();
-  // Not signed in to Beatport: the searches would all fail, so say so first and let the person
-  // sign in or go on anyway (M506). Null (not known) never blocks.
+  // Not signed in to Beatport: the searches would all fail, so Match reads "Sign in to match" and
+  // signs in instead (F4 B). Null (not known) never blocks.
   const signedIn = useBeatportSignIn();
-  const [signInAsk, setSignInAsk] = useState<MatchChoice | null>(null);
+  const signIn = useStartBeatportSignIn();
   const { reload: reloadHealth } = cleanHealth;
   const match = useCleanMatch(reloadHealth);
   // The Playlists view's rows live here: a row's Match starts the page's one run (C22).
@@ -238,12 +236,7 @@ export function CleanScreen({
     if (!pageShown.current) navigate("/clean");
   };
   // Match what is ticked: one run over all of it, followed here (C22).
-  const startMatch = (choice: MatchChoice, anyway = false) => {
-    if (signedIn === false && !anyway) {
-      setSignInAsk(choice);
-      return;
-    }
-    setSignInAsk(null);
+  const startMatch = (choice: MatchChoice) => {
     const data = playlists.data;
     // A match started while another runs is queued by the engine and starts by itself (M510).
     if (!data) return;
@@ -296,26 +289,6 @@ export function CleanScreen({
           }
         />
       </div>
-      {signInAsk && signedIn === false && (
-        <Notice
-          kind="warning"
-          action={
-            <>
-              <Button variant="secondary" onClick={() => navigate("/settings", { state: settingsFocusState("beatport-token") })}>
-                Sign in to Beatport
-              </Button>
-              <Button variant="secondary" onClick={() => startMatch(signInAsk, true)}>
-                Match anyway
-              </Button>
-              <Button variant="quiet" onClick={() => setSignInAsk(null)}>
-                Cancel
-              </Button>
-            </>
-          }
-        >
-          You are not signed in to Beatport, so its searches will fail. Sign in first, or match anyway.
-        </Notice>
-      )}
       {!match.matching && nothingFound && (
         <NothingFoundNote
           name={nothingFound.name}
@@ -345,6 +318,11 @@ export function CleanScreen({
               onReviewOpened={reviewOpened}
               onViewChange={setMatchView}
               toCheck={toCheckCount(cleanHealth.health)}
+              importedAt={summary?.source?.imported_at ?? null}
+              signedIn={signedIn}
+              onSignIn={() => void signIn.start()}
+              signInBusy={signIn.busy}
+              signInProblem={signIn.problem}
             />
           </Activity>
         )}
@@ -380,6 +358,9 @@ export function CleanScreen({
           match.start(again ? "rematch-many" : "match-many", selection, again, label)
         }
         onClose={() => setMatchOpen(false)}
+        signedIn={signedIn}
+        onSignIn={() => void signIn.start()}
+        signInBusy={signIn.busy}
       />
     </div>
   );

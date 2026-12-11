@@ -6,8 +6,9 @@
  * yet" otherwise). The first row is the whole library. The box means one thing: include
  * this playlist in the match. Clicking a row only highlights it (C195); it never ticks. Tick one
  * or more playlists, or all of them from the header, and press **Match ticked playlists**: that is
- * the only way to start a match, and its label never changes, so its width does not (the count of
- * what is ticked is beside it). The whole library is its own choice: ticking it unticks and
+ * the only way to start a match. Its label is one of two, "Match ticked playlists" or, while Beatport
+ * is signed out, "Sign in to match" (F4 B), and never changes with the count of what is ticked,
+ * which is beside it. The whole library is its own choice: ticking it unticks and
  * disables the playlists (they are in it), and matches only the collection. A row with tracks to
  * check has a "5 to check" button that opens its review; any other row shows a dash (M146). The
  * area's one search narrows the rows by name or folder, because a library has hundreds of playlists.
@@ -33,7 +34,7 @@ import { formatCount, plural } from "../../../format/counts";
 import { formatDay } from "../../../format/dates";
 import { aboutDuration } from "../../../components/shell/useActiveJob";
 import { RETRY, nothingMatches } from "../../../format/words";
-import { displayFolderPath, MATCH_TICKED_LABEL, type MatchChoice } from "./matchPlaylists";
+import { displayFolderPath, MATCH_TICKED_LABEL, SIGN_IN_TO_MATCH_LABEL, type MatchChoice } from "./matchPlaylists";
 import { playlistStatus } from "./playlistStatus";
 import { reviewedPlaylists, syncAllLabel, syncAllTitle } from "./syncAll";
 import { SyncPlaylistDialog } from "./SyncPlaylistDialog";
@@ -71,6 +72,19 @@ interface PlaylistsViewProps {
   active?: boolean;
   /** Sync all reviewed wrote (or put back) files: the page counts again (M509). */
   onSynced?: () => void;
+  /**
+   * Tick this playlist (null: the whole library, the "All tracks" row), ready for Match: the review's
+   * "not looked up yet" goes here (S5 A). Applied once per token.
+   */
+  tickRequest?: { playlistId: number | null; token: string } | null;
+  /** Whether Beatport is signed in (null: not known). Signed out, Match reads "Sign in to match" (F4 B). */
+  signedIn?: boolean | null;
+  /** Start the Beatport sign-in: what "Sign in to match" does. */
+  onSignIn?: () => void;
+  /** The sign-in window is open. */
+  signInBusy?: boolean;
+  /** The sign-in window could not open, in words. */
+  signInProblem?: string | null;
 }
 
 /** A running playlist's share of the job's time left: by tracks left in it and in the job. */
@@ -127,12 +141,24 @@ export function PlaylistsView({
   actionHost = null,
   active = true,
   onSynced,
+  tickRequest = null,
+  signedIn = null,
+  onSignIn,
+  signInBusy = false,
+  signInProblem = null,
 }: PlaylistsViewProps) {
   // What is ticked: the whole library, or some playlists by id. Never both.
   const [ticked, setTicked] = useState<ReadonlySet<RowKey>>(new Set());
   // The highlighted row: only a place to be, never a tick (C195).
   const [selected, setSelected] = useState<RowKey | null>(null);
   const headerTick = useRef<HTMLInputElement>(null);
+  // A tick asked for from outside (the review's "not looked up yet"), taken once per token.
+  const tickedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tickRequest || tickedFor.current === tickRequest.token) return;
+    tickedFor.current = tickRequest.token;
+    setTicked(new Set([tickRequest.playlistId === null ? WHOLE : tickRequest.playlistId]));
+  }, [tickRequest]);
   const text = filter.trim().toLowerCase();
   const shown = useMemo(
     () => (data ? data.playlists.filter((playlist) => matches(playlist, text)) : []),
@@ -376,16 +402,32 @@ export function PlaylistsView({
         createPortal(
           <>
             {choice && <span className="cp-count playlists__choice">{choiceLine}</span>}
-            <Hint
-              text={
-                !choice ? "Tick one or more playlists" : matching ? "Another match is running: this one waits for it" : undefined
-              }
-              portal
-            >
-              <Button variant="primary" disabled={!choice} onClick={start}>
-                {MATCH_TICKED_LABEL}
+            {signInProblem && (
+              <span className="playlists__problem" role="alert">
+                {signInProblem}
+              </span>
+            )}
+            {signedIn === false ? (
+              // Signed out every search would fail: the button signs in instead (F4 B).
+              <Button variant="primary" disabled={signInBusy} onClick={() => onSignIn?.()}>
+                {SIGN_IN_TO_MATCH_LABEL}
               </Button>
-            </Hint>
+            ) : (
+              <Hint
+                text={
+                  !choice
+                    ? "Tick one or more playlists"
+                    : matching
+                      ? "Another match is running: this one waits for it"
+                      : undefined
+                }
+                portal
+              >
+                <Button variant="primary" disabled={!choice} onClick={start}>
+                  {MATCH_TICKED_LABEL}
+                </Button>
+              </Hint>
+            )}
             {/* Every reviewed playlist in one Sync: one preview, one job, one undo (M509). */}
             {reviewed.length > 0 && (
               <Button variant="secondary" onClick={openSyncAll}>

@@ -17,7 +17,7 @@
  * page, storage or any bridge answer.
  */
 import { test, expect, type ElectronApplication, type Page } from "@playwright/test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -255,7 +255,13 @@ async function renderersHold(window: Page): Promise<string> {
 async function openSignIn(app: ElectronApplication, window: Page, origin: string): Promise<Page> {
   await window.getByRole("link", { name: "Settings" }).click();
   // Exact: the Library's first steps (kept alive behind Settings, C19e) has "Sign in to Beatport…".
-  await window.getByRole("button", { name: "Sign in to Beatport", exact: true }).click();
+  // In the page (main), not the status strip: its "Sign in to Beatport" (F4 B) is the same words.
+  await window.getByRole("main").getByRole("button", { name: "Sign in to Beatport", exact: true }).click();
+  return signInWindowOf(app, origin);
+}
+
+/** The sign-in window, once it is open and parked on the stand-in's authorize page. */
+async function signInWindowOf(app: ElectronApplication, origin: string): Promise<Page> {
   await expect
     .poll(() => app.windows().some((candidate) => candidate.url().startsWith(`${origin}/authorize`)), {
       timeout: 30_000,
@@ -311,6 +317,70 @@ test.describe("Beatport sign-in", () => {
     stand.server.closeAllConnections?.();
     await new Promise<void>((resolve) => stand.server.close(() => resolve()));
     for (const dir of [userDataDir, cuepointHome]) rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("signs in from the status strip, on any page, and the button goes away (F4 B)", async () => {
+    skipPackaged();
+    stand.introspect = "active";
+    const app = await launch(userDataDir, cuepointHome, stand.origin);
+    try {
+      const window = await ready(app);
+      const strip = window.getByRole("contentinfo");
+      await expect(strip.getByText("Beatport · not signed in")).toBeVisible({ timeout: 30_000 });
+      await strip.getByRole("button", { name: "Sign in to Beatport" }).click();
+      await clickSignIn(await signInWindowOf(app, stand.origin));
+      await expect
+        .poll(() => window.evaluate(async () => (await window.cuepoint!.getBeatportAuth()).masked), { timeout: 30_000 })
+        .toBe(MASKED);
+      await expect(strip.getByText("Beatport · signed in")).toBeVisible({ timeout: 15_000 });
+      await expect(strip.getByRole("button", { name: "Sign in to Beatport" })).toHaveCount(0);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test("Clean's Sign in to match, signed out, opens the sign-in like the strip's button (F4 B)", async () => {
+    skipPackaged();
+    stand.introspect = "active";
+    const app = await launch(userDataDir, cuepointHome, stand.origin);
+    try {
+      const window = await ready(app);
+      // A library with one playlist, so Clean offers Match.
+      const xml = path.join(cuepointHome, "collection.xml");
+      writeFileSync(
+        xml,
+        `<?xml version="1.0" encoding="UTF-8"?>
+<DJ_PLAYLISTS Version="1.0.0">
+  <COLLECTION Entries="1">
+<TRACK TrackID="1" Name="One" Artist="A" Genre="House" Tonality="8A" AverageBpm="124.00" Year="2020" TotalTime="300" Location="file://localhost/tmp/none.mp3"/>
+  </COLLECTION>
+  <PLAYLISTS>
+    <NODE Type="0" Name="ROOT" Count="1">
+      <NODE Name="Journey" Type="1" KeyType="0" Entries="1"><TRACK Key="1"/></NODE>
+    </NODE>
+  </PLAYLISTS>
+</DJ_PLAYLISTS>
+`,
+        "utf-8",
+      );
+      const started = await window.evaluate((file) => window.cuepoint!.startLibraryImport!({ xml_path: file }), xml);
+      await expect
+        .poll(async () => (await window.evaluate((id) => window.cuepoint!.getJob!(id), started.job_id))!.state, { timeout: 90_000 })
+        .toBe("succeeded");
+      await window.reload();
+      await window.locator("main.app-main .screen:visible").waitFor({ timeout: 30_000 });
+      await window.getByRole("navigation", { name: /main navigation/i }).getByRole("link", { name: "Clean", exact: true }).click();
+      const signInToMatch = window.getByRole("button", { name: "Sign in to match" });
+      await expect(signInToMatch).toBeVisible({ timeout: 30_000 });
+      await signInToMatch.click();
+      await clickSignIn(await signInWindowOf(app, stand.origin));
+      await expect
+        .poll(() => window.evaluate(async () => (await window.cuepoint!.getBeatportAuth()).masked), { timeout: 30_000 })
+        .toBe(MASKED);
+      await expect(window.getByRole("button", { name: "Match ticked playlists" })).toBeVisible({ timeout: 15_000 });
+    } finally {
+      await app.close();
+    }
   });
 
   test("signs in on the page, keeps the token out of the renderer, and signs out", async () => {

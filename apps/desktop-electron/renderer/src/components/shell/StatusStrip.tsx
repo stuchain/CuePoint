@@ -15,6 +15,7 @@ import { closeActivity, openActivity, useActivityOpen } from "./activityState";
 import { isDialogOpen } from "./shellKeyboard";
 import { jobDoneLine, jobLabel, jobPercent, jobStopLabel, jobTitle, useActiveJob } from "./useActiveJob";
 import { useBeatportSignIn } from "./useBeatportSignIn";
+import { useStartBeatportSignIn } from "./useStartBeatportSignIn";
 import { useEngineStatus } from "./useEngineStatus";
 import { usePlayerStatusMessage } from "./usePlayerStatus";
 import "./StatusStrip.css";
@@ -162,6 +163,26 @@ function RunningList({
       </ul>
       {hidden > 0 && <p className="cp-status__running-note">and {hidden} more</p>}
     </div>
+  );
+}
+
+/**
+ * "Sign in to Beatport" (F4 B), at the strip's right while signed out: the one way in from any
+ * page. Its own component so the sign-in hook (which needs the router) is used only when shown.
+ */
+function SignInButton() {
+  const { start, busy, problem } = useStartBeatportSignIn();
+  return (
+    <>
+      {problem ? (
+        <span className="cp-status__problem" role="alert">
+          {problem}
+        </span>
+      ) : null}
+      <Button variant="primary" size="sm" className="cp-status__sign-in" disabled={busy} onClick={() => void start()}>
+        Sign in to Beatport
+      </Button>
+    </>
   );
 }
 
@@ -428,10 +449,11 @@ export function StatusStrip() {
         <span className="cp-status__tail">
           <UpdateStatusItem />
           {beatport !== null && (
-            <Hint text={beatport ? "Signed in to Beatport: matching and Discover can use it" : "Sign in to Beatport in Settings to match and discover"}>
+            <Hint text={beatport ? "Signed in to Beatport: matching and Discover can use it" : "Matching and Discover need a Beatport sign-in"}>
               <span className="cp-status__beatport">{beatport ? "Beatport · signed in" : "Beatport · not signed in"}</span>
             </Hint>
           )}
+          {beatport === false && <SignInButton />}
           <ActivityButton />
         </span>
       </div>

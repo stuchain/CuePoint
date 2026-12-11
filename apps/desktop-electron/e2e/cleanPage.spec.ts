@@ -6,7 +6,7 @@
  * things only that can show: the page is reachable from the sidebar, reads
  * what the engine really sends, fills the content region, and has three tabs
  * (Match, Missing files, Duplicates; Health and Fix values left it, K3). Match
- * opens on its Playlists sub-tab (C22).
+ * opens on the step bar's Pick playlists (C22, F2 B).
  *
  * CLEAN-14's `clean.spec.ts` is the phase's full journey, matching included;
  * nothing here matches, so Beatport is never reached.
@@ -60,10 +60,13 @@ ${tracks.join("\n")}
 }
 
 function launch(userDataDir: string, cuepointHome: string): Promise<ElectronApplication> {
-  const env = { ...process.env, NODE_ENV: "production", CUEPOINT_HOME: cuepointHome } as Record<
-    string,
-    string
-  >;
+  // Signed in by the environment: Match reads "Match ticked playlists", not "Sign in to match" (F4 B).
+  const env = {
+    ...process.env,
+    NODE_ENV: "production",
+    CUEPOINT_HOME: cuepointHome,
+    BEATPORT_ACCESS_TOKEN: "e2e-env-token",
+  } as Record<string, string>;
   delete env.ELECTRON_RUN_AS_NODE;
   return launchElectron({ cwd: DESKTOP_ROOT, args: [".", `--user-data-dir=${userDataDir}`], env }).then((app) => {
     rememberHome(app, cuepointHome);
@@ -153,10 +156,7 @@ test.describe("The Clean page (CLEAN-12)", () => {
 
       // Match opens on Playlists (C22). Nothing is matched yet: the whole library says so,
       // and offers a tick to match it rather than saying "no tracks".
-      await expect(window.getByRole("tab", { name: "Playlists", exact: true })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
+      await expect(window.locator('[aria-current="step"]')).toContainText("Pick playlists");
       await expect(window.getByRole("row").filter({ hasText: "All tracks" })).toHaveAttribute("data-status", "not_matched", {
         timeout: 30_000,
       });
@@ -192,11 +192,7 @@ test.describe("The Clean page (CLEAN-12)", () => {
       await importAndCheck(window, writeExport(workspace));
       await window.getByRole("link", { name: "Clean" }).click();
 
-      await expect(window.getByRole("tab", { name: "Playlists", exact: true })).toHaveAttribute(
-        "aria-selected",
-        "true",
-        { timeout: 30_000 },
-      );
+      await expect(window.locator('[aria-current="step"]')).toContainText("Pick playlists", { timeout: 30_000 });
       // The export has no playlists: the view says so in one line. Only the whole library has a tick,
       // one Match button in the area's toolbar starts a match, and there is no button in the header (C22).
       await expect(window.locator("p:visible", { hasText: "No playlists yet" })).toBeVisible();

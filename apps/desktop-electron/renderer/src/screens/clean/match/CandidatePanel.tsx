@@ -54,7 +54,7 @@ import { useTrackMatches, type TrackMatchesState } from "../useTrackMatches";
 import { statusIsQuiet, statusLabel, statusTone } from "./reviewList";
 
 /** Said when there is no Beatport sign-in to search with. */
-export const SIGN_IN_WORDS = "Sign in to Beatport in Settings to search from CuePoint.";
+export const SIGN_IN_WORDS = "Use Sign in to Beatport at the bottom of the window to search from CuePoint.";
 
 /** Said while a match runs: searching waits. */
 const ONE_AT_A_TIME = "Wait for the match that is running";

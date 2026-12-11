@@ -591,6 +591,16 @@ describe("keys and selection follow the Library's table (C190, C191)", () => {
     expect(rowOf(1)).toHaveAttribute("aria-selected", "true");
   });
 
+  it("goes to the next track to check from No match only, showing the tracks to check", async () => {
+    renderTab({ initialShow: "no_match" });
+    await loaded();
+    expect(order()).toEqual([3, 5]);
+    await userEvent.click(screen.getByRole("button", { name: "Next to check" }));
+    expect(screen.getByRole("checkbox", { name: /^To check only/ })).toBeChecked();
+    expect(order()).toEqual([1]);
+    expect(rowOf(1)).toHaveAttribute("aria-selected", "true");
+  });
+
   it("offers Try again when the table cannot be read, but not when there is no desktop app", async () => {
     bridge.getMatchReview.mockRejectedValueOnce(new Error("The library service is not running"));
     renderTab();

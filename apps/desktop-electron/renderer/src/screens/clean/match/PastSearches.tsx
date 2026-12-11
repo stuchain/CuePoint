@@ -72,7 +72,7 @@ interface PastSearchesProps {
   onOpen: (run: MatchRun) => void;
   onResume: (run: MatchRun) => void;
   onMatchAgain: (run: MatchRun) => void;
-  /** The empty state's button: back to the Playlists sub-tab, where a match is started. */
+  /** The empty state's button: back to Pick playlists, where a match is started. */
   onGoToPlaylists: () => void;
   /**
    * Runs were deleted, by their job ids and as they were listed, so the area can close a review of

@@ -94,7 +94,8 @@ describe("a fresh install", () => {
     bridge.beatportSignIn = signIn;
     render(<App />);
     await toScreen(4);
-    await userEvent.click(screen.getByRole("button", { name: "Sign in to Beatport" }));
+    // Inside the guide: the status strip has its own "Sign in to Beatport" while signed out (F4 B).
+    await userEvent.click(within(guide()!).getByRole("button", { name: "Sign in to Beatport" }));
     expect(signIn).toHaveBeenCalledTimes(1);
     expect(guide()).toBeInTheDocument();
   });
@@ -103,14 +104,16 @@ describe("a fresh install", () => {
     bridge.beatportSignIn = vi.fn().mockRejectedValue(new Error("closed"));
     render(<App />);
     await toScreen(4);
-    await userEvent.click(screen.getByRole("button", { name: "Sign in to Beatport" }));
+    // Inside the guide: the status strip has its own "Sign in to Beatport" while signed out (F4 B).
+    await userEvent.click(within(guide()!).getByRole("button", { name: "Sign in to Beatport" }));
     expect(guide()).toBeInTheDocument();
   });
 
   it("Sign in to Beatport opens Settings when the bridge cannot sign in", async () => {
     render(<App />);
     await toScreen(4);
-    await userEvent.click(screen.getByRole("button", { name: "Sign in to Beatport" }));
+    // Inside the guide: the status strip has its own "Sign in to Beatport" while signed out (F4 B).
+    await userEvent.click(within(guide()!).getByRole("button", { name: "Sign in to Beatport" }));
     expect(guide()).toBeNull();
     await waitFor(() => expect(window.location.hash).toBe("#/settings"));
   });

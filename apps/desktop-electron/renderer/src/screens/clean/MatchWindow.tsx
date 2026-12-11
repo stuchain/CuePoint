@@ -34,6 +34,7 @@ import {
 import { PlacePicker } from "./PlacePicker";
 import { useCleanSources, type CleanSource } from "./useCleanSources";
 import { useTrackCount } from "./useTrackCount";
+import { SIGN_IN_TO_MATCH_LABEL } from "./match/matchPlaylists";
 
 type Which = "not_yet" | "all" | "places" | "given";
 
@@ -51,13 +52,19 @@ interface MatchWindowProps {
    */
   onStart: (selection: BatchSelection, again: boolean, label: string) => void;
   onClose: () => void;
+  /** Whether Beatport is signed in (null: not known). Signed out, the main button reads "Sign in to match" (F4 B). */
+  signedIn?: boolean | null;
+  /** Start the Beatport sign-in: what "Sign in to match" does. */
+  onSignIn?: () => void;
+  /** The sign-in window is open. */
+  signInBusy?: boolean;
 }
 
 function healthCount(health: LibraryHealth | null, id: string): number | null {
   return health?.counts.find((entry) => entry.id === id)?.count ?? null;
 }
 
-export function MatchWindow({ open, tracks, health, onStart, onClose }: MatchWindowProps) {
+export function MatchWindow({ open, tracks, health, onStart, onClose, signedIn = null, onSignIn, signInBusy = false }: MatchWindowProps) {
   const sources = useCleanSources();
   const [which, setWhich] = useState<Which>(tracks ? "given" : "not_yet");
   const [places, setPlaces] = useState<RuleSource[]>([]);
@@ -171,6 +178,9 @@ export function MatchWindow({ open, tracks, health, onStart, onClose }: MatchWin
     else reason = "All of these are already matched; tick “Match tracks that already have a match again”.";
   }
 
+  // Signed out the searches would all fail: the button signs in instead, as Clean's Match does.
+  const signedOut = signedIn === false;
+
   const start = () => {
     const chosen = selection();
     if (!chosen) return;
@@ -188,10 +198,10 @@ export function MatchWindow({ open, tracks, health, onStart, onClose }: MatchWin
       size="large"
       onClose={onClose}
       primaryAction={{
-        label: primaryLabel,
-        onClick: start,
-        disabled: nothingChosen || nothingToDo,
-        disabledReason: reason ?? undefined,
+        label: signedOut ? SIGN_IN_TO_MATCH_LABEL : primaryLabel,
+        onClick: signedOut ? () => onSignIn?.() : start,
+        disabled: signedOut ? signInBusy : nothingChosen || nothingToDo,
+        disabledReason: signedOut ? undefined : (reason ?? undefined),
       }}
       secondaryAction={{ label: "Cancel", onClick: onClose }}
     >
