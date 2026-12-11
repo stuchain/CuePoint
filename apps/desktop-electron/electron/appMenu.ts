@@ -24,6 +24,7 @@ export type MenuPlatform = "darwin" | "win32" | "linux";
 export const MENU_COMMAND_IDS = [
   "settings",
   "getting-started",
+  "words",
   "shortcuts",
   "privacy",
   "get-help",
@@ -280,6 +281,7 @@ export function buildMenuTemplate({
       // dialog here only shows something, so none has it, and each dialog's title repeats the
       // item's words.
       command("getting-started", "Getting started"),
+      command("words", "Words CuePoint uses"),
       // Ctrl+/ is the menu's. F1 stays the page's own key for the list (it opens it itself, and
       // sets the state, never toggles it), so it is not shown here.
       command("shortcuts", "Keyboard shortcuts", { accelerator: "CmdOrCtrl+/" }),

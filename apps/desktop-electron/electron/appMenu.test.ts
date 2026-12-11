@@ -467,11 +467,12 @@ describe("no key is taken twice (E3)", () => {
 });
 
 describe("Help", () => {
-  it("lists Getting started, Keyboard shortcuts, Get help, the Rekordbox file and Privacy, with no Troubleshooting", () => {
+  it("lists Getting started, Words CuePoint uses, Keyboard shortcuts, Get help, the Rekordbox file and Privacy, with no Troubleshooting", () => {
     const { items } = template("linux");
     const help = submenu(top(items, "Help"));
     expect(help.filter((item) => item.type !== "separator").map(labelOf)).toEqual([
       "Getting started",
+      "Words CuePoint uses",
       "Keyboard shortcuts",
       "Get help",
       "How to get your Rekordbox file",
@@ -498,6 +499,7 @@ describe("Help", () => {
     for (const label of [
       "Settings",
       "Getting started",
+      "Words CuePoint uses",
       "Diagnostics",
       "Log viewer",
       "Activity",
@@ -515,6 +517,7 @@ describe("Help", () => {
     const { items, sent } = template("linux");
     const ids = [
       "getting-started",
+      "words",
       "shortcuts",
       "get-help",
       "rekordbox-help",
@@ -574,6 +577,7 @@ describe("the command ids", () => {
     expect([...MENU_COMMAND_IDS]).toEqual([
       "settings",
       "getting-started",
+      "words",
       "shortcuts",
       "privacy",
       "get-help",
