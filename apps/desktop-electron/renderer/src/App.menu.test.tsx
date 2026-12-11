@@ -10,6 +10,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import App from "./App";
+import { closeActivity } from "./components/shell/activityState";
 
 type Send = (id: string) => void;
 
@@ -50,6 +51,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // The Activity panel's open state is the module's own: a test that opens it must not leave it
+  // open, a modal dialog, over the next test (whose menu commands then wait behind it, C201).
+  act(() => closeActivity());
   vi.restoreAllMocks();
   delete (window as unknown as { cuepoint?: unknown }).cuepoint;
   localStorage.clear();
