@@ -14,6 +14,7 @@ import { DEFAULT_SCALE, SCALE_OPTIONS, scaleOptionLabel } from "../tokens/scale"
 import { resetKeyColoursForTests } from "../components/wheel/keyColourSetting";
 import { resetKeyNotationForTests } from "../components/wheel/keyNotationSetting";
 import { resetRowDensityForTests } from "../tokens/rowDensity";
+import { resetPlainFontForTests } from "../tokens/plainFont";
 import { ScaleProvider } from "../tokens/ScaleContext";
 import { ThemeProvider } from "../tokens/ThemeContext";
 import { BUILT_IN_THEME_OPTIONS } from "../tokens/theme";
@@ -44,6 +45,8 @@ afterEach(() => {
   delete document.documentElement.dataset.rowDensity;
   delete document.documentElement.dataset.keyColours;
   resetRowDensityForTests();
+  delete document.documentElement.dataset.font;
+  resetPlainFontForTests();
   delete document.documentElement.dataset.keyNotation;
   resetKeyColoursForTests();
   resetKeyNotationForTests();
@@ -139,28 +142,63 @@ describe("size of text and controls", () => {
       Object.defineProperty(window.screen, "availHeight", { value: 0, configurable: true });
     });
 
-    it("greys the sizes that are too big, gives the reason, and marks the suggested one", () => {
+    it("allows every size, says which show fewer rows, and marks the suggested one", () => {
       Object.defineProperty(window.screen, "availHeight", { value: 768, configurable: true });
       renderPanel();
       const option = (name: RegExp) => within(size()).getByRole("option", { name }) as HTMLOptionElement;
       // 768 / 1.5 = 512 < 560, 768 / 1.25 = 614.
-      expect(option(/^Extra small/).disabled).toBe(false);
-      expect(option(/^Small/).disabled).toBe(false);
+      for (const name of [/^Extra small/, /^Small/, /^Medium/, /^Large/, /^Extra large/]) {
+        expect(option(name).disabled).toBe(false);
+      }
       expect(option(/^Small/).textContent).toContain("suggested for this screen");
-      expect(option(/^Medium/).disabled).toBe(true);
-      expect(option(/^Large/).disabled).toBe(true);
-      expect(option(/^Extra large/).disabled).toBe(true);
-      expect(screen.getByText(/Medium, Large and Extra large are too big for this screen/)).toBeInTheDocument();
+      expect(screen.getByText("Medium, Large and Extra large show fewer rows on this screen.")).toBeInTheDocument();
     });
 
-    it("never greys the size in use", () => {
-      Object.defineProperty(window.screen, "availHeight", { value: 768, configurable: true });
-      localStorage.setItem("cuepoint-ui-lab-scale", "2");
+    it("says it in the singular for one size", () => {
+      Object.defineProperty(window.screen, "availHeight", { value: 1000, configurable: true });
       renderPanel();
-      const option = (name: RegExp) => within(size()).getByRole("option", { name }) as HTMLOptionElement;
-      expect(size()).toHaveValue("2");
-      expect(option(/^Large/).disabled).toBe(false);
-      expect(option(/^Extra large/).disabled).toBe(true);
+      // 1000 / 2 = 500 < 560; 1000 / 1.5 = 666.
+      expect(screen.getByText("Large and Extra large show fewer rows on this screen.")).toBeInTheDocument();
+    });
+
+    it("says nothing on a screen where every size fits", () => {
+      Object.defineProperty(window.screen, "availHeight", { value: 1800, configurable: true });
+      renderPanel();
+      expect(screen.queryByText(/show fewer rows/)).toBeNull();
+    });
+  });
+
+  describe("the Plain font setting (R1)", () => {
+    const plain = () => screen.getByRole("checkbox", { name: "Plain font" });
+
+    it("is off by default, with its hint", () => {
+      renderPanel();
+      expect(plain()).not.toBeChecked();
+      expect(screen.getByText("Inter on buttons, tabs and the sidebar. Page and dialog titles and the logo stay pixel.")).toBeInTheDocument();
+      expect(document.documentElement.dataset.font).toBeUndefined();
+    });
+
+    it("stores the choice and writes data-font on the page", async () => {
+      renderPanel();
+      await userEvent.click(plain());
+      expect(plain()).toBeChecked();
+      expect(localStorage.getItem("cuepoint-plain-font")).toBe("true");
+      expect(document.documentElement.dataset.font).toBe("plain");
+      await userEvent.click(plain());
+      expect(localStorage.getItem("cuepoint-plain-font")).toBeNull();
+      expect(document.documentElement.dataset.font).toBeUndefined();
+    });
+
+    it("is cleared by Reset to defaults, and Undo puts it back", async () => {
+      localStorage.setItem("cuepoint-plain-font", "true");
+      renderPanel();
+      expect(plain()).toBeChecked();
+      await userEvent.click(screen.getByRole("button", { name: "Reset to defaults" }));
+      expect(plain()).not.toBeChecked();
+      expect(document.documentElement.dataset.font).toBeUndefined();
+      await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(plain()).toBeChecked();
+      expect(document.documentElement.dataset.font).toBe("plain");
     });
   });
 

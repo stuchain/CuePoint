@@ -47,6 +47,21 @@
       })();
     </script>
     <!--
+      The Plain font before the first paint (R1): the same attribute tokens/plainFont.ts writes, so
+      controls are Inter from the first frame. plainFontCss.test.ts runs this script.
+    -->
+    <script id="boot-font">
+      (function () {
+        try {
+          if (localStorage.getItem("cuepoint-plain-font") === "true") {
+            document.documentElement.setAttribute("data-font", "plain");
+          }
+        } catch (error) {
+          // Storage can be unavailable; main.tsx applies the setting when it runs.
+        }
+      })();
+    </script>
+    <!--
       Motion before the first paint (M381). MotionProvider writes data-motion-<kind> on <html>, but
       only once React runs; this writes the same from storage first, so the first frame already
       knows which kinds move. The same rule as tokens/motion.ts and MotionContext: every kind on

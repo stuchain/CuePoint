@@ -16,6 +16,7 @@ import { useTheme } from "../tokens/ThemeContext";
 import { useKeyColours } from "../components/wheel/keyColourSetting";
 import { saveKeyNotation, useKeyNotation } from "../components/wheel/keyNotationSetting";
 import { useRowDensity } from "../tokens/rowDensity";
+import { usePlainFont } from "../tokens/plainFont";
 import { ResetToDefaults } from "./ResetToDefaults";
 import { TableSettings } from "./TableSettings";
 import "./theme-settings.css";
@@ -168,12 +169,14 @@ function ThemeRow({
 export const SIZE_FIELD_ID = "settings-ui-size";
 const SIZE_HINT_ID = "settings-ui-size-hint";
 
-/** "Large is too big" / "Large and Extra large are too big" / "Large, Huge and Extra large are too big". */
-function tooBigNames(values: number[]): string {
+const PLAIN_FONT_HINT_ID = "settings-plain-font-hint";
+
+/** "Large shows fewer rows" / "Large and Extra large show fewer rows" / "Medium, Large and Extra large show fewer rows". */
+function fewerRowsNames(values: number[]): string {
   const names = values.map((value) => scaleName(value));
   const list =
     names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]!;
-  return `${list} ${names.length > 1 ? "are" : "is"} too big`;
+  return `${list} ${names.length > 1 ? "show" : "shows"} fewer rows`;
 }
 
 export function ThemeSettingsPanel({ focusSizeToken = null }: { focusSizeToken?: string | null } = {}) {
@@ -188,8 +191,9 @@ export function ThemeSettingsPanel({ focusSizeToken = null }: { focusSizeToken?:
     endPreview,
   } = useTheme();
   const { scale, setScale } = useScale();
-  const sizes = scaleChoices(scale, screenAvailHeight());
-  const tooBig = sizes.filter((size) => size.disabled);
+  const sizes = scaleChoices(screenAvailHeight());
+  const fewerRows = sizes.filter((size) => size.fewerRows);
+  const [plainFont, setPlainFont] = usePlainFont();
   const [saved, markSaved] = useSavedSignal();
   const [density, setDensity] = useRowDensity();
   const [coloured, setColoured] = useKeyColours();
@@ -285,12 +289,13 @@ export function ThemeSettingsPanel({ focusSizeToken = null }: { focusSizeToken?:
   // SET-11. A custom theme is not touched; only which theme and size are in use,
   // and the Tables choices (Compact rows, coloured keys, keys written as Camelot).
   const resetToDefaults = () => {
-    const before = { theme: activeThemeId, scale, density, coloured, notation };
+    const before = { theme: activeThemeId, scale, density, coloured, notation, plainFont };
     setTheme(DEFAULT_THEME);
     setScale(DEFAULT_SCALE);
     setDensity("compact");
     setColoured(true);
     saveKeyNotation("camelot");
+    setPlainFont(false);
     markSaved();
     return () => {
       setTheme(before.theme);
@@ -298,6 +303,7 @@ export function ThemeSettingsPanel({ focusSizeToken = null }: { focusSizeToken?:
       setDensity(before.density);
       setColoured(before.coloured);
       saveKeyNotation(before.notation);
+      setPlainFont(before.plainFont);
       markSaved();
     };
   };
@@ -317,7 +323,8 @@ export function ThemeSettingsPanel({ focusSizeToken = null }: { focusSizeToken?:
                 scale === DEFAULT_SCALE &&
                 density === "compact" &&
                 coloured &&
-                notation === "camelot"
+                notation === "camelot" &&
+                !plainFont
               }
             />
           }
@@ -346,19 +353,32 @@ export function ThemeSettingsPanel({ focusSizeToken = null }: { focusSizeToken?:
               setScale(Number(e.target.value) as ScaleFactor);
               markSaved();
             }}
-            aria-describedby={tooBig.length > 0 ? SIZE_HINT_ID : undefined}
-            options={sizes.map((option) => ({
-              value: String(option.value),
-              label: option.label,
-              disabled: option.disabled,
-            }))}
+            aria-describedby={fewerRows.length > 0 ? SIZE_HINT_ID : undefined}
+            options={sizes.map((option) => ({ value: String(option.value), label: option.label }))}
           />
-          {tooBig.length > 0 ? (
+          {fewerRows.length > 0 ? (
             <SettingsHint id={SIZE_HINT_ID}>
-              {tooBigNames(tooBig.map((size) => size.value))} for this screen: not enough rows would
-              fit in the Library.
+              {fewerRowsNames(fewerRows.map((size) => size.value))} on this screen.
             </SettingsHint>
           ) : null}
+        </div>
+
+        <div className="settings-option">
+          <label className="theme-settings__option settings-check">
+            <input
+              type="checkbox"
+              checked={plainFont}
+              aria-describedby={PLAIN_FONT_HINT_ID}
+              onChange={(e) => {
+                setPlainFont(e.target.checked);
+                markSaved();
+              }}
+            />
+            <span>Plain font</span>
+          </label>
+          <SettingsHint id={PLAIN_FONT_HINT_ID}>
+            Inter on buttons, tabs and the sidebar. Page and dialog titles and the logo stay pixel.
+          </SettingsHint>
         </div>
 
         {customThemes.length > 0 && (

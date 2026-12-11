@@ -62,7 +62,7 @@
 }
 
 .cp-modal__title {
-  font-family: var(--font-voice);
+  font-family: var(--font-title);
   margin: 0;
   /* A name without spaces wraps instead of pushing the × past the dialog's edge (M246). */
   min-width: 0;

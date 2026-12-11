@@ -68,6 +68,9 @@
      700 only, so a control is 400. 11 times 1.5 is fractional, so the size rounds. */
   --font-control: var(--font-pixel-digits);
   --font-voice: var(--font-pixel-digits);
+  /* Page titles, dialog titles and the logo name (R1): always the pixel face. Nothing overrides it,
+     so the Plain font setting below can turn every other word into Inter and leave these. */
+  --font-title: var(--font-pixel-digits);
   --control-font-size: round(nearest, calc(11px * var(--scale)), 1px);
   --control-font-weight: var(--font-weight-regular);
   /* Hover for every control (area 79): a shade of the text colour, and a firmer border on fields. */
@@ -331,6 +334,30 @@
   /* Native controls follow the theme (a custom light theme gets light ones); dark until one is set. */
   color-scheme: var(--color-scheme, dark);
 }
+
+/*
+ * The Plain font setting (R1, tokens/plainFont.ts): buttons, tabs, chips, labels, column headers and
+ * the sidebar speak in Inter. Page and dialog titles and the logo name keep --font-title. The
+ * rules below reach the few places that name the pixel digits directly (counts beside a label), and
+ * the logo name, which --font-voice would otherwise turn into Inter.
+ */
+:root[data-font="plain"] {
+  --font-control: var(--font-data);
+  --font-voice: var(--font-data);
+}
+
+:root[data-font="plain"] .cp-sidebar__brand-name {
+  font-family: var(--font-title);
+}
+
+:root[data-font="plain"] .cp-sidebar__count,
+:root[data-font="plain"] .cp-tabs__detail,
+:root[data-font="plain"] .cp-queue__count,
+:root[data-font="plain"] .keys-tracks__count,
+:root[data-font="plain"] .cp-digits {
+  font-family: var(--font-data);
+}
+
 
 html,
 body,

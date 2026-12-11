@@ -84,36 +84,32 @@ describe("the size suggested for a screen (R2-5)", () => {
   });
 });
 
-describe("a size too big for the screen", () => {
-  it("disables a size whose 1x height is under the floor, never the current one", () => {
+describe("a size too big for the screen (R3: every size is allowed)", () => {
+  it("never disables a size; one under the floor is marked as showing fewer rows", () => {
     expect(MIN_ROWS_HEIGHT).toBe(560);
     // 720 / 1.5 = 480 < 560; 720 / 1.25 = 576 is fine.
-    const choices = scaleChoices(1.25, 720);
-    expect(choices.filter((c) => c.disabled).map((c) => c.value)).toEqual([1.5, 2, 3]);
-    // The current size stays on offer, even when it is too big.
-    const current = scaleChoices(2, 720);
-    expect(current.find((c) => c.value === 2)!.disabled).toBe(false);
-    expect(current.find((c) => c.value === 3)!.disabled).toBe(true);
+    const choices = scaleChoices(720);
+    expect(choices.some((c) => "disabled" in c)).toBe(false);
+    expect(choices.filter((c) => c.fewerRows).map((c) => c.value)).toEqual([1.5, 2, 3]);
+    expect(choices.find((c) => c.value === 1.25)!.fewerRows).toBe(false);
+    expect(choices.find((c) => c.value === 2)!.fewerRows).toBe(true);
   });
 
-  it("disables nothing when the screen height is unknown", () => {
-    expect(scaleChoices(1.5, 0).some((c) => c.disabled)).toBe(false);
+  it("marks nothing when the screen height is unknown", () => {
+    expect(scaleChoices(0).some((c) => c.fewerRows)).toBe(false);
   });
 
-  it("never marks a disabled option as suggested", () => {
+  it("never suggests a size that shows fewer rows", () => {
     for (const height of [400, 560, 680, 700, 768, 860, 1080]) {
-      for (const current of [1, 1.25, 1.5, 2, 3]) {
-        const choices = scaleChoices(current, height);
-        expect(choices.filter((c) => c.suggested && c.disabled)).toEqual([]);
-      }
+      expect(scaleChoices(height).filter((c) => c.suggested && c.fewerRows)).toEqual([]);
     }
-    expect(scaleChoices(1.5, 680).find((c) => c.suggested)!.value).toBe(1);
+    expect(scaleChoices(680).find((c) => c.suggested)!.value).toBe(1);
   });
 
   it("marks exactly one option as suggested for this screen", () => {
-    expect(scaleChoices(1.5, 768).filter((c) => c.suggested).map((c) => c.value)).toEqual([1.25]);
-    expect(scaleChoices(1.5, 1080).filter((c) => c.suggested).map((c) => c.value)).toEqual([1.5]);
-    expect(scaleChoices(1.5, 0).some((c) => c.suggested)).toBe(false);
+    expect(scaleChoices(768).filter((c) => c.suggested).map((c) => c.value)).toEqual([1.25]);
+    expect(scaleChoices(1080).filter((c) => c.suggested).map((c) => c.value)).toEqual([1.5]);
+    expect(scaleChoices(0).some((c) => c.suggested)).toBe(false);
   });
 });
 
@@ -193,7 +189,7 @@ describe("a display at a fractional pixel ratio (M493, D35)", () => {
   });
 
   it("marks the same size as suggested in the choices", () => {
-    expect(scaleChoices(1.5, 940, 1.5).find((c) => c.suggested)!.value).toBe(1.25);
+    expect(scaleChoices(940, 1.5).find((c) => c.suggested)!.value).toBe(1.25);
   });
 
   it("publishes the ratio as --dpr, and keeps it as it changes", () => {

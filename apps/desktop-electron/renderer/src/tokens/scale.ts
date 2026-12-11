@@ -99,31 +99,34 @@ export interface ScaleChoice {
   value: ScaleFactor;
   /** The option's words, with what marks it appended. */
   label: string;
-  /** Too big for this screen, and not the size in use. */
-  disabled: boolean;
+  /**
+   * Too big for this screen to keep four Library rows (R3): still allowed, and said in Settings.
+   * Never true when the screen's height is unknown.
+   */
+  fewerRows: boolean;
   suggested: boolean;
 }
 
 /**
- * Every size with its state for a screen: one list for Settings and View → Size. Nothing
- * is disabled or suggested when the height is unknown.
+ * Every size with its state for a screen: one list for Settings and View → Size. Every size is
+ * allowed (R3); one too big for the screen is marked `fewerRows`. Nothing is marked or suggested
+ * when the height is unknown.
  */
 export function scaleChoices(
-  current: number,
   availHeight: number,
   dpr: number = devicePixelRatio(),
 ): ScaleChoice[] {
   const known = availHeight > 0;
   const suggested = known ? suggestedScale(availHeight, dpr) : null;
   return SCALE_OPTIONS.map((value) => {
-    const disabled = known && value !== current && availHeight / value < MIN_ROWS_HEIGHT;
-    // A greyed size is never the suggested one.
-    const isSuggested = value === suggested && !disabled;
+    const fewerRows = known && availHeight / value < MIN_ROWS_HEIGHT;
+    // The suggested size is one that fits, so it never shows fewer rows.
+    const isSuggested = value === suggested && !fewerRows;
     const base = scaleOptionLabel(value);
     return {
       value,
       label: isSuggested ? `${base}, suggested for this screen` : base,
-      disabled,
+      fewerRows,
       suggested: isSuggested,
     };
   });

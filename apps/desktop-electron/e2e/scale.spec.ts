@@ -2,8 +2,8 @@
  * The five sizes in the running app (PAGES-14, DEC-161).
  *
  * A fresh profile opens at the size its screen suggests (1.25× under 860 px of height,
- * else 1.5×; Small where even 1.25× is too big). At 1.25× and 1.5× no border width or
- * shadow length on the Library or Settings is fractional (the pixel style stays sharp).
+ * else 1.5×; Small where even 1.25× is too big), but every size can be chosen on every
+ * screen (R3). At 1.25× and 1.5× no border width or shadow length on the Library or Settings is fractional (the pixel style stays sharp).
  * In the default 1,280 × 800 window nothing scrolls sideways at any of the five sizes,
  * and the Library's table rows are the size's `--row-height` (26, 34, 39, 52 and 78
  * pixels: 2.6 times the extra-small text, a whole pixel since M4, the one row height of every

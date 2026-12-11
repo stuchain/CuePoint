@@ -45,15 +45,11 @@ export function ScaleProvider({ children }: { children: ReactNode }) {
 
   // View → Size in the native menu shows these options with the current one ticked (FLW-20),
   // so main is told whenever the size changes, and once at start.
-  // The greyed state is computed on a scale change only: the rule reads the screen, not the window.
+  // The suggested size is computed on a scale change only: the rule reads the screen, not the window.
   useEffect(() => {
     const told = window.cuepoint?.menu?.setSizeState({
-      options: scaleChoices(scale, screenAvailHeight(), dpr).map(({ value, label, disabled }) => ({
-        value,
-        label,
-        // Optional, so only a size that is too big for the screen carries it.
-        ...(disabled ? { disabled: true } : {}),
-      })),
+      // Every size is on offer (R3): none is sent greyed.
+      options: scaleChoices(screenAvailHeight(), dpr).map(({ value, label }) => ({ value, label })),
       current: scale,
     });
     void Promise.resolve(told).catch(() => undefined);

@@ -242,7 +242,7 @@ legend,
  */
 .cp-text-page {
   margin: 0;
-  font-family: var(--font-voice);
+  font-family: var(--font-title);
   font-size: var(--font-size-page);
   font-weight: var(--weight-strong);
   color: var(--fg-primary);
@@ -250,7 +250,7 @@ legend,
 
 .cp-text-dialog {
   margin: 0;
-  font-family: var(--font-voice);
+  font-family: var(--font-title);
   font-size: var(--font-size-dialog);
   font-weight: var(--weight-strong);
   color: var(--fg-primary);

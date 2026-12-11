@@ -4,6 +4,7 @@ import './index.css'
 import { applyKeyColours } from './components/wheel/keyColourSetting.ts'
 import { applyKeyNotation } from './components/wheel/keyNotationSetting.ts'
 import { applyRowDensity } from './tokens/rowDensity.ts'
+import { applyPlainFont } from './tokens/plainFont.ts'
 import { ErrorBoundary } from './reporting/ErrorBoundary.tsx'
 import { ErrorScreen } from './reporting/ErrorScreen.tsx'
 import { reportUnexpected, setupRendererReporting } from './reporting/reporting.ts'
@@ -14,6 +15,8 @@ import { reportUnexpected, setupRendererReporting } from './reporting/reporting.
 const SETUP_WAIT_MS = 2000
 
 async function start() {
+  // The Plain font first: the reporting wait below must not leave the page in the wrong face.
+  applyPlainFont()
   await Promise.race([
     setupRendererReporting(),
     new Promise<void>((resolve) => setTimeout(resolve, SETUP_WAIT_MS)),
