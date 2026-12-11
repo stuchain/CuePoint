@@ -1,0 +1,29 @@
+/*
+ * The sidebar's "Get started N/6": an entry's look (.cp-sidebar__link) with a small bar along its
+ * foot. It sits in the rail's column like the Search button, so it must not take the link's
+ * `flex: 1`, which would split the rail's height.
+ */
+.cp-guide-entry {
+  position: relative;
+  flex: none;
+  width: 100%;
+}
+
+.cp-sidebar--collapsed .cp-guide-entry {
+  width: var(--toolbar-height);
+}
+
+.cp-guide-entry__bar {
+  position: absolute;
+  right: var(--space-sm);
+  bottom: var(--space-2xs);
+  left: var(--space-sm);
+  height: var(--space-2xs);
+  background: var(--bg-input);
+}
+
+.cp-guide-entry__fill {
+  display: block;
+  height: 100%;
+  background: var(--accent-primary);
+}

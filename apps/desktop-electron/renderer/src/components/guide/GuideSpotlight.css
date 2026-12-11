@@ -1,0 +1,75 @@
+/*
+ * Show me's spotlight: the page dimmed, the real control outlined, a small tip beside it.
+ *
+ * The dim is the outline's own huge shadow, so the control stays lit and the pointer goes through
+ * to it. Nothing here moves, so there is nothing for reduced motion to hold back.
+ */
+
+.cp-spotlight {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-popover);
+  pointer-events: none;
+}
+
+.cp-spotlight[data-missing] {
+  background: color-mix(in srgb, var(--bg-app) var(--dim-veil), transparent);
+}
+
+.cp-spotlight__outline {
+  position: fixed;
+  box-sizing: border-box;
+  border: var(--border-width-heavy) solid var(--accent-primary);
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg-app) var(--dim-veil), transparent);
+}
+
+.cp-spotlight__tip {
+  position: fixed;
+  top: var(--space-lg);
+  left: var(--space-lg);
+  box-sizing: border-box;
+  width: calc(240px * var(--scale));
+  max-width: calc(100vw - var(--space-lg) * 2);
+  padding: var(--space-md);
+  border: var(--hairline) solid var(--accent-primary);
+  background: var(--bg-panel);
+  color: var(--fg-primary);
+  font-family: var(--font-meta);
+  font-size: var(--text-body);
+  pointer-events: auto;
+}
+
+/* Measured before it is placed, so it does not flash in the corner. */
+.cp-spotlight__tip:not([data-placed]) {
+  visibility: hidden;
+}
+
+.cp-spotlight[data-missing] .cp-spotlight__tip {
+  visibility: visible;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.cp-spotlight__title {
+  margin: 0 0 var(--space-xs);
+  font-family: var(--font-control);
+  font-size: var(--control-font-size);
+}
+
+.cp-spotlight__text {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.cp-spotlight__step {
+  margin: var(--space-xs) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--font-size-xs);
+}
+
+.cp-spotlight__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-sm);
+}

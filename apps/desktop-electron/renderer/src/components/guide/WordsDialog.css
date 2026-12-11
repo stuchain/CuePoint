@@ -1,0 +1,24 @@
+.words-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin: 0;
+}
+
+.words-dialog__entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.words-dialog__term {
+  color: var(--accent-primary);
+  font-family: var(--font-control);
+  font-size: var(--control-font-size);
+}
+
+.words-dialog__def {
+  margin: 0;
+  font-family: var(--font-meta);
+  line-height: 1.5;
+}
