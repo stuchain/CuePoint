@@ -451,6 +451,14 @@ export const OPEN_IN_REKORDBOX =
   "Database → rekordbox xml. It appears in the tree as “rekordbox xml” (turn that on under Preferences → " +
   "View → Layout if it is hidden), beside your collection rather than merged into it.";
 
+/**
+ * The short form of the sentence above, for the export window's lead (S2): where Rekordbox finds the
+ * file. The done message keeps the long one.
+ */
+export const WHERE_REKORDBOX_FINDS_IT =
+  "Then in Rekordbox: it shows under “rekordbox xml” in the tree, once you choose this file under " +
+  "Preferences → Advanced → Database → rekordbox xml.";
+
 // ------------------------------------------------------------- what is chosen
 
 /**

@@ -95,7 +95,13 @@ function reviewAnswer(
   return {
     ...answer,
     ticked: all.filter((row) => row.ticked).length,
-    ...(params.tickedIds ? { ids: all.filter((row) => row.ticked).map((row) => row.track_id), tracks: [] } : {}),
+    ...(params.tickedIds
+      ? {
+          ids: all.filter((row) => row.ticked).map((row) => row.track_id),
+          to_check_ids: all.filter((row) => row.ticked && row.status === "to_check").map((row) => row.track_id),
+          tracks: [],
+        }
+      : {}),
   };
 }
 

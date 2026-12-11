@@ -498,10 +498,10 @@ describe("Beatport's state", () => {
 });
 
 describe("the lookup prompt (DSC-4)", () => {
-  it("says how many matched tracks still need looking up, and starts the lookup", async () => {
+  it("says how many confirmed tracks still need looking up, and starts the lookup", async () => {
     renderDiscover();
     const prompt = await screen.findByRole("status", { name: "Beatport lookup" });
-    expect(prompt).toHaveTextContent("2 matched tracks have no Beatport artist yet");
+    expect(prompt).toHaveTextContent("2 confirmed tracks have no Beatport artist yet");
     expect(prompt).not.toHaveTextContent("more accurate");
     install({ ...bridge, getDiscoverOptions: vi.fn(async () => asAnswer(fixture.options_resolved)) });
     fireEvent.click(within(prompt).getByRole("button", { name: "Read artists from Beatport" }));

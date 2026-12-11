@@ -14,7 +14,7 @@
  * recorded batch. **Undo this sync** restores the files and takes that batch back. Cancelling the
  * window has nothing to take back, because nothing was done.
  *
- * It also syncs several reviews at once (M509, "Sync all reviewed"): the ticked tracks of every
+ * It also syncs several reviews at once (M509, "Sync all checked"): the ticked tracks of every
  * one are read and handed to the window as one selection, so there is one preview and one job.
  */
 import { useEffect, useRef, useState } from "react";
@@ -44,6 +44,8 @@ type Phase = "reading" | "ready" | "empty" | "failed";
 export function SyncPlaylistDialog({ open, name, source, title, onClose, onChanged }: SyncPlaylistDialogProps) {
   const [phase, setPhase] = useState<Phase>("reading");
   const [ids, setIds] = useState<number[]>([]);
+  /** Of those, the ticked tracks still To check: the window says so and offers to leave them out. */
+  const [unchecked, setUnchecked] = useState<number[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   /** One per opening: a new opening is a new Sync window, with its own preview. */
   const [opening, setOpening] = useState(0);
@@ -60,6 +62,7 @@ export function SyncPlaylistDialog({ open, name, source, title, onClose, onChang
     setPhase("reading");
     setProblem(null);
     setIds([]);
+    setUnchecked([]);
     void (async () => {
       try {
         const read = window.cuepoint?.getMatchReview;
@@ -79,6 +82,8 @@ export function SyncPlaylistDialog({ open, name, source, title, onClose, onChang
         // One selection, each track once, for one preview and one job (M509).
         const picked = syncAllSelection(answers.map((answer) => answer.ids ?? []))?.track_ids ?? [];
         setIds(picked);
+        const inSelection = new Set(picked);
+        setUnchecked([...new Set(answers.flatMap((answer) => answer.to_check_ids ?? []))].filter((id) => inSelection.has(id)));
         setPhase(picked.length === 0 ? "empty" : "ready");
       } catch (cause) {
         reportUnexpected(cause);
@@ -99,6 +104,7 @@ export function SyncPlaylistDialog({ open, name, source, title, onClose, onChang
       variant="sync"
       selection={phase === "ready" ? { track_ids: ids } : null}
       count={ids.length}
+      unchecked={unchecked}
       // Until the tracks are known the window is named for the playlist; then for how many (M277).
       title={phase === "ready" ? undefined : (title ?? `Sync ${quoted(name)} to your files`)}
       loadingWhat={phase === "reading" ? "the ticked tracks" : undefined}

@@ -214,6 +214,9 @@ const GLOSSARY: { never: RegExp; say: string; only?: RegExp; approved?: { file: 
     approved: RESTORE_APPROVED,
   },
   { never: /\baccepted\b/i, say: "confirmed (a match), Mark OK (a warning)" },
+  { never: /\breviewed\b/i, say: "checked (Sync all checked, 6 checked)" },
+  // The template form is `${n} matched ` + "track has": its literal piece is " matched " alone.
+  { never: /\bmatched tracks?\b|^ matched $/i, say: "confirmed (2 confirmed tracks)" },
   { never: /rekordbox export|xml export|your export|this export/i, say: "Rekordbox file" },
   { never: /library service/i, say: "not named (CuePoint stopped working in the background)" },
   { never: /rekordbox collection/i, say: "Rekordbox file" },
@@ -278,6 +281,22 @@ describe("the glossary", () => {
       "Your export is old",
       "Paste a token",
       "New search",
+    ]);
+  });
+
+  it("catches Sync all reviewed and matched tracks, in a literal and in both template forms", () => {
+    const found = scan(
+      "./screens/clean/x.tsx",
+      'const a = "Sync all reviewed (3 playlists)"; const b = `Sync ${n} reviewed playlists`; const c = `${n} matched tracks`; ' +
+        'const d = `${n} matched ${n === 1 ? "track has" : "tracks have"} no artist`; const e = "A track matched on Beatport"; const f = "Sync all checked (3 playlists)"; const g = "2 confirmed tracks";',
+      glossaryWord,
+      [],
+    );
+    expect(found.map((h) => h.text)).toEqual([
+      "Sync all reviewed (3 playlists)",
+      "reviewed playlists",
+      "matched tracks",
+      "matched",
     ]);
   });
 });

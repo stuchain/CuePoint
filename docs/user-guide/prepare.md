@@ -127,7 +127,7 @@ running order with its repeats is the Prepare page's.
 ## The page
 
 The header's title is the Set's name, with a small arrow: it opens the Set's menu
-(see [Opening a Set](#opening-a-set)). Its buttons are **View**, **Export ▾** (the
+(see [Opening a Set](#opening-a-set)). Its buttons are **View**, **Share ▾** (the
 main one) and **Play Set**. Under them, one line says how many tracks the Set has,
 its planned running time (left out until you type a time), and how many warnings
 its checks found ("32 tracks · 1:58:40 · 19 warnings"; hover the time for how many
@@ -143,7 +143,7 @@ row, not here.
 
 The Set's menu holds **Notes…** (notes for the whole Set: the venue, the set
 times, anything you want to remember; it reads **Notes (1)…** once the Set has
-some). **Export** holds **Export to Rekordbox…**, **Save set list…** and **Copy
+some). **Share** holds **Export to Rekordbox…**, **Save set list…** and **Copy
 set list**. **View** has three ticked items, **Tempo and key lane**, **Transition
 strip** and **Mix-in and mix-out columns**; the label never changes, the tick says
 whether it is on, and the menu stays open so you can set several. The small
@@ -391,7 +391,7 @@ to queue** put entries in the queue without interrupting what is playing.
 
 ### Set lists
 
-**Export → Save set list…** writes the Set as a file, to the place you choose
+**Share → Save set list…** writes the Set as a file, to the place you choose
 in the save dialog. The file's extension chooses the form:
 
 - **Text** (`.txt`): the Set's name and running time, then each chapter as a
@@ -404,13 +404,13 @@ in the save dialog. The file's extension chooses the form:
 - **M3U8** (`.m3u8`): a playlist other players open, in running order with
   repeats, with each chapter as a comment line. It carries no times.
 
-**Export → Copy set list** puts the text form on the clipboard, for a message
+**Share → Copy set list** puts the text form on the clipboard, for a message
 or a post. A missing file is listed, and counted, never left out. Each save is
 recorded in **Activity**. The Library's right-click menu on a Set has both too.
 
 ### Rekordbox
 
-**Export → Export to Rekordbox…** opens the export with the Set ticked. The
+**Share → Export to Rekordbox…** opens the export with the Set ticked. The
 Set is written as **one playlist**, in its running order with its repeats, under
 the export's `CuePoint` folder at the folder path it has in CuePoint. Its
 chapters, times, notes and warnings marked OK are not written: the playlist is

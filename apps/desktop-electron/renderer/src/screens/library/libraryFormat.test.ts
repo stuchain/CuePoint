@@ -409,7 +409,7 @@ describe("referenceWarning (DEC-011)", () => {
     });
     expect(referenceWarning(everything)).toBe(
       "12 tracks you are about to remove carry your own work: 3 in 2 Collections, " +
-        "5 rated or noted, 4 tagged, 6 reviewed, 2 edited. Removing them removes that too.",
+        "5 rated or noted, 4 tagged, 6 checked, 2 edited. Removing them removes that too.",
     );
   });
 

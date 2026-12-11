@@ -4100,6 +4100,20 @@ class TestMatchReview:
         assert answer["tracks"] == []
         assert answer["ticked"] == 1
 
+    def test_ticked_ids_names_the_ticked_tracks_still_to_check(self, engine):
+        job_id, ids = self.five_ways()
+
+        answer = self.review(engine, job_id, ticked_ids="true")
+
+        # The sure match and the one to check are both ticked; only the second is unchecked.
+        assert answer["ids"] == [ids["sure"], ids["check"]]
+        assert answer["to_check_ids"] == [ids["check"]]
+
+        self.tick(engine, False, track_ids=[ids["check"]])
+        answer = self.review(engine, job_id, ticked_ids="true")
+        assert answer["ids"] == [ids["sure"]]
+        assert answer["to_check_ids"] == []
+
     def test_a_playlist_is_ticked_through_its_scope(self, engine):
         from tests.unit.persistence.match_status_support import add_playlist
 

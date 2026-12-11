@@ -1,5 +1,5 @@
 /**
- * Sync all reviewed (M509): which playlists count as reviewed, and the one selection their ticked
+ * Sync all checked (M509): which playlists count as reviewed, and the one selection their ticked
  * tracks make, so there is one preview, one job and one undo batch.
  */
 import { describe, expect, it } from "vitest";
@@ -57,8 +57,8 @@ describe("the one selection (M509)", () => {
 
 describe("the words", () => {
   it("names how many playlists, and opens a window", () => {
-    expect(syncAllLabel(3)).toBe("Sync all reviewed (3 playlists)…");
-    expect(syncAllLabel(1)).toBe("Sync all reviewed (1 playlist)…");
-    expect(syncAllTitle(3)).toBe("Sync 3 reviewed playlists to your files");
+    expect(syncAllLabel(3)).toBe("Sync all checked (3 playlists)…");
+    expect(syncAllLabel(1)).toBe("Sync all checked (1 playlist)…");
+    expect(syncAllTitle(3)).toBe("Sync 3 checked playlists to your files");
   });
 });

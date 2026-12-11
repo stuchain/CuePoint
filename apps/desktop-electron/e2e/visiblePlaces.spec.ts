@@ -1028,7 +1028,7 @@ test.describe("FLW-2: each function has one home, and the other places link to i
   });
 
   test("Export to Rekordbox is the Library's and the tree's, and Prepare's for a Set; the File menu opens the Library's", async () => {
-    // One dialog from the Library header, the tree's bar and Prepare's Export menu.
+    // One dialog from the Library header, the tree's bar and Prepare's Share menu.
     await openLibrary(win);
     const exporting = win.getByRole("dialog", { name: "Export to Rekordbox" });
     await use(win, win.locator('[data-slot="library-header"]').getByRole("button", { name: "Export to Rekordbox…" }), "the header's Export to Rekordbox…");
@@ -1051,8 +1051,8 @@ test.describe("FLW-2: each function has one home, and the other places link to i
 
     const setId = await makeSet(win, "Home set", ["Warm One", "Warm Two"]);
     await openSet(win, setId);
-    // D21: Prepare's main button is an Export menu holding Export to Rekordbox….
-    await use(win, win.getByRole("button", { name: "Export", exact: true }), "Prepare's Export menu");
+    // D21: Prepare's main button is a Share menu holding Export to Rekordbox….
+    await use(win, win.getByRole("button", { name: "Share", exact: true }), "Prepare's Share menu");
     await choose(win, "Export to Rekordbox…");
     await expect(exporting).toBeVisible({ timeout: 15_000 });
     await win.keyboard.press("Escape");

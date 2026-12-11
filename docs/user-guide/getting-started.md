@@ -1,6 +1,6 @@
 # Getting Started
 
-This guide takes you from installing CuePoint to a first set of matched, reviewed tracks.
+This guide takes you from installing CuePoint to a first set of confirmed, checked tracks.
 
 ## System requirements
 

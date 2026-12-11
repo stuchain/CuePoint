@@ -17,6 +17,7 @@ interface DialogProps {
   count: number;
   variant?: string;
   title?: string;
+  unchecked?: readonly number[];
   onClose: () => void;
   onChanged?: () => void;
 }
@@ -33,6 +34,7 @@ vi.mock("../../../components/saveToFiles/SaveToFilesDialog", async (importOrigin
       <div role="dialog" aria-label="Sync window">
         <p>{props.title ?? "default title"}</p>
         <p>{`${props.count} tracks, ${(props.selection?.track_ids ?? []).join(",")}, ${props.variant}`}</p>
+        <p>{`unchecked ${(props.unchecked ?? []).join(",")}`}</p>
         <button type="button" onClick={props.onChanged}>
           files written
         </button>
@@ -100,6 +102,21 @@ describe("opening it", () => {
     // The window names the tracks itself: "Sync 3 tracks to your files".
     expect(screen.getByText("default title")).toBeInTheDocument();
     nothingWritten();
+  });
+
+  it("hands the window the ticked tracks still To check, once each and only the ones it syncs", async () => {
+    bridge.getMatchReview
+      .mockResolvedValueOnce({ ids: [3, 5, 8], to_check_ids: [5, 8], tracks: [], total: 9, ticked: 3 })
+      .mockResolvedValueOnce({ ids: [8, 9], to_check_ids: [8, 77], tracks: [], total: 9, ticked: 2 });
+    dialog({ source: [{ playlistId: 7 }, { playlistId: 8 }] });
+    await screen.findByRole("dialog", { name: "Sync window" });
+    expect(screen.getByText("unchecked 5,8")).toBeInTheDocument();
+  });
+
+  it("hands over none when the engine names none", async () => {
+    dialog();
+    await screen.findByRole("dialog", { name: "Sync window" });
+    expect(screen.getByText("unchecked")).toBeInTheDocument();
   });
 
   it("reads a run's ticked tracks by the run, and the whole library's with neither", async () => {

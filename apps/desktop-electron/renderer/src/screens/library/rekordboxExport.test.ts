@@ -25,6 +25,7 @@ import fixture from "./rekordboxExport.fixture.json";
 import {
   EXPORT_KEY_FORMATS,
   OPEN_IN_REKORDBOX,
+  WHERE_REKORDBOX_FINDS_IT,
   canConfirm,
   changeLine,
   confirmBlocker,
@@ -602,6 +603,14 @@ describe("Settings", () => {
     expect(historyOutcome(cancelled!)).toBe("Stopped - nothing was written");
     expect(historyOutcome({ ...written!, outcome: "failed", error: "Disk full" })).toBe(
       "Failed: Disk full",
+    );
+  });
+});
+
+describe("WHERE_REKORDBOX_FINDS_IT", () => {
+  it("is the short form of where Rekordbox finds the file", () => {
+    expect(WHERE_REKORDBOX_FINDS_IT).toBe(
+      "Then in Rekordbox: it shows under “rekordbox xml” in the tree, once you choose this file under Preferences → Advanced → Database → rekordbox xml.",
     );
   });
 });

@@ -1,5 +1,5 @@
 /**
- * "Sync all reviewed (3 playlists)…" (M509): one Sync for every playlist whose review is done.
+ * "Sync all checked (3 playlists)…" (M509): one Sync for every playlist whose review is done.
  *
  * Matching three playlists used to mean three Reviews, three syncs and three undos. A playlist is
  * **reviewed** when it was matched, nothing in it waits to be checked, and its files are not
@@ -19,14 +19,14 @@ export function reviewedPlaylists(data: CleanPlaylists | null): CleanPlaylistSta
   );
 }
 
-/** The toolbar button: "Sync all reviewed (3 playlists)…". */
+/** The toolbar button: "Sync all checked (3 playlists)…". */
 export function syncAllLabel(count: number): string {
-  return opensDialog(`Sync all reviewed (${plural(count, "playlist")})`);
+  return opensDialog(`Sync all checked (${plural(count, "playlist")})`);
 }
 
-/** The Sync window's title while it reads them: "Sync 3 reviewed playlists to your files". */
+/** The Sync window's title while it reads them: "Sync 3 checked playlists to your files". */
 export function syncAllTitle(count: number): string {
-  return `Sync ${plural(count, "reviewed playlist")} to your files`;
+  return `Sync ${plural(count, "checked playlist")} to your files`;
 }
 
 /**

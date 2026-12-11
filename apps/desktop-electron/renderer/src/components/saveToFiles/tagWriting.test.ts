@@ -8,6 +8,7 @@ import {
   fieldName,
   fieldSkipText,
   fileSkipText,
+  RELOAD_TAG_REMINDER,
   restoreHeadline,
   writeHeadline,
 } from "./tagWriting";
@@ -94,6 +95,14 @@ describe("a finished write and restore", () => {
     );
     expect(restoreHeadline({ ...result, already: 0, skipped: 0, failed: 2, cancelled: true })).toBe(
       "Stopped early. Undid 2 files, 2 could not be undone.",
+    );
+  });
+});
+
+describe("the Reload Tag reminder", () => {
+  it("says what to do in Rekordbox, in one sentence (also the dialog's second line)", () => {
+    expect(RELOAD_TAG_REMINDER).toBe(
+      "Then in Rekordbox: select these tracks, right-click and choose Reload Tag to see the new values.",
     );
   });
 });

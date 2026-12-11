@@ -28,7 +28,7 @@ import type {
 import { announceLibraryChange } from "../../api/libraryChanges";
 import { buildCollectionTree, type CollectionTreeNode } from "./collectionTree";
 import fixture from "./rekordboxExport.fixture.json";
-import { OPEN_IN_REKORDBOX } from "./rekordboxExport";
+import { OPEN_IN_REKORDBOX, WHERE_REKORDBOX_FINDS_IT } from "./rekordboxExport";
 import { RekordboxExportDialog, type RekordboxExportDialogProps } from "./RekordboxExportDialog";
 import { expectNoAxeViolations } from "../../test/axe";
 
@@ -1079,6 +1079,14 @@ describe("the playlists line and the lead (M513, M514)", () => {
         "Makes the file Rekordbox imports. It does not change your music files; Sync to files writes tags into them.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("S2: says where Rekordbox finds the file, in a second line with the lead in bold", async () => {
+    renderDialog({ initialIds: [7] });
+    await previewed();
+    const line = within(dialog()).getByText("Then in Rekordbox:").closest("span")!;
+    expect(line.textContent).toBe(WHERE_REKORDBOX_FINDS_IT);
+    expect(within(line).getByText("Then in Rekordbox:").tagName).toBe("STRONG");
   });
 });
 

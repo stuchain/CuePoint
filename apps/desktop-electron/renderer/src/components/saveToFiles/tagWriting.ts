@@ -108,6 +108,9 @@ export function restoreHeadline(result: TagRestoreResult): string {
   return result.cancelled ? `Stopped early. ${line}` : line;
 }
 
-/** The reminder a write always ends with: Rekordbox reads tags only when told to. */
+/**
+ * What to do in Rekordbox after a sync: it reads tags only when told to. The one sentence of the
+ * dialog's second line and of the done message.
+ */
 export const RELOAD_TAG_REMINDER =
-  "Rekordbox keeps showing the old values until it re-reads these files: select them in Rekordbox and choose Reload Tag.";
+  "Then in Rekordbox: select these tracks, right-click and choose Reload Tag to see the new values.";

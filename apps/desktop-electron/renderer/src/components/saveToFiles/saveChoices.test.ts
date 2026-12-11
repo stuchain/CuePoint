@@ -18,10 +18,12 @@ import {
   keyIn,
   loadSaveChoices,
   noneTicked,
+  nothingLine,
   previewOptions,
   rememberSaveChoices,
   saveState,
   tagOptionsFor,
+  uncheckedLine,
   type SaveChoices,
 } from "./saveChoices";
 
@@ -450,5 +452,66 @@ describe("the Sync window's Comment row", () => {
     expect(state).toMatchObject({ enabled: false, reason: NO_COMMENT });
     const off = { ...comment("  "), fields: { ...DEFAULT_SYNC_CHOICES.fields, comment: false } };
     expect(saveState({ choices: off, preview: preview(), total: 38, count: 22, variant: "sync" }).enabled).toBe(true);
+  });
+});
+
+describe("uncheckedLine", () => {
+  it("says how many ticked tracks were never checked, and what Sync does with them", () => {
+    expect(uncheckedLine(23)).toEqual({
+      lead: "Includes 23 you haven't checked.",
+      rest: "Sync confirms their matches too.",
+    });
+    expect(uncheckedLine(1000).lead).toBe("Includes 1,000 you haven't checked.");
+  });
+});
+
+describe("nothingLine", () => {
+  const text = (line: ReturnType<typeof nothingLine>) =>
+    `${line.lead} ${line.body.map((part) => (typeof part === "string" ? part : part.em)).join("")}`;
+
+  it("names the ticked fields in row order, lower-case but BPM, and says what unticking would change", () => {
+    const line = nothingLine({
+      fields: ["bpm", "genre", "label", "year", "key"],
+      variant: "sync",
+      keepExisting: true,
+      replaceCount: 164,
+    });
+    expect(line.lead).toBe("Nothing would change.");
+    expect(text(line)).toBe(
+      "Nothing would change. These files already have a BPM, genre, label, year and key, and Only fill empty values is on. " +
+        "Untick it to replace them with Beatport's (164 files would change).",
+    );
+    // The name of the box is the italic part.
+    expect(line.body).toContainEqual({ em: "Only fill empty values" });
+  });
+
+  it("says CuePoint's for the save window, and counts one file in the singular", () => {
+    expect(
+      text(nothingLine({ fields: ["key", "genre"], variant: "save", keepExisting: true, replaceCount: 1 })),
+    ).toBe(
+      "Nothing would change. These files already have a key and genre, and Only fill empty values is on. " +
+        "Untick it to replace them with CuePoint's (1 file would change).",
+    );
+  });
+
+  it("names a single field and the comment as a comment", () => {
+    expect(
+      text(nothingLine({ fields: ["comment"], variant: "sync", keepExisting: true, replaceCount: 3 })),
+    ).toContain("already have a comment, and");
+  });
+
+  it("says only that nothing would change while the box is on and the replace count is not known", () => {
+    const line = nothingLine({ fields: ["genre"], variant: "sync", keepExisting: true, replaceCount: null });
+    expect(line.lead).toBe("Nothing would change.");
+    expect(line.body).toEqual([]);
+  });
+
+  it("gives no advice when unticking would change nothing either, or when the box is already off", () => {
+    expect(text(nothingLine({ fields: ["genre"], variant: "sync", keepExisting: true, replaceCount: 0 }))).toBe(
+      "Nothing would change. These files already hold these values.",
+    );
+    expect(text(nothingLine({ fields: ["genre"], variant: "sync", keepExisting: false, replaceCount: null }))).toBe(
+      "Nothing would change. These files already hold these values.",
+    );
   });
 });

@@ -609,7 +609,7 @@ class TestAName:
         half = service.beatport("artist", "name:ame")
         assert (half.state, half.reason) == (STATE_NAME_ONLY, REASON_NOT_RESOLVED)
         assert half.action is None and half.resolvable == 0
-        assert "none of these tracks is matched" in half.message
+        assert "none of these tracks has a confirmed Beatport match" in half.message
         assert world.requests == []
 
     def test_resolving_is_offered_when_it_would_link_the_name(
@@ -623,7 +623,7 @@ class TestAName:
             ACTION_RESOLVE,
             2,
         )
-        assert "2 matched tracks" in half.message
+        assert "2 confirmed tracks" in half.message
         assert world.requests == []
 
     def test_a_shared_name_says_so(self, service, lib, world):

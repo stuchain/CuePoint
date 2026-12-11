@@ -703,7 +703,12 @@ export function CollectionsPane({
           }}
         >
           {status === "ready" && rows.length === 0 && (
-            <EmptyState compact className="cp-collections__empty" headline={NO_COLLECTIONS} />
+            <EmptyState
+              compact
+              className="cp-collections__empty"
+              headline={NO_COLLECTIONS}
+              description="Your own list of tracks (not Rekordbox's Collection)."
+            />
           )}
         </PaneTree>
       )}

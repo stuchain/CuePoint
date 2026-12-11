@@ -263,37 +263,63 @@ memory, and reading your files. **Cancel** just closes it. You choose what goes
 into the files, here and nowhere else:
 
 > ☑ BPM  ☑ Genre  ☑ Label  ☑ Year  ☐ Key [Am / 8A / Amin]  ☑ Comment [ok]
-> ☑ Keep values already in the files
+> ☑ Only fill empty values (keep what is already in the files)
 
 Each value shows how many files it would change. **Key** has a style (**Am**,
 **8A** or **Amin**) and starts unticked. **Comment** writes the text beside it
 (**ok** to start with, up to 255 characters, on one line) into each file's comment
 tag, the one Rekordbox lists as **Comments**, so you can see in Rekordbox which
 files were synced; it is your text, not a Beatport value, so CuePoint keeps no copy
-of it. **Keep values already in the files**
+of it. **Only fill empty values (keep what is already in the files)**
 leaves a field alone that the file already holds, a comment included: only files
 with no comment get yours. **Undo this sync** puts a comment back as it was. **See every change** lists the
 before and after of each file. Your choices are remembered for next time.
 
 Each ticked row shows how many files that value will change, and the button
 reads how many files get synced, such as **Sync 17 files**; when every ticked row
-is 0 it is dimmed and reads **Nothing to sync**, with the reason beside it. A note
+is 0 it is dimmed and reads **Nothing to sync**, and the reason is shown above the buttons. A note
 such as "WAV files are skipped (Rekordbox does not read their tags)." sits just
-above the buttons. Pressing **Sync N files** does it in one step: the files are written first, with
+above the buttons.
+
+Pressing **Sync N files** does it in one step: the files are written first, with
 each old value recorded before it is replaced. Then, for the values each file
 actually received, CuePoint accepts the ticked matches and copies those values
 into its own, as one recorded batch. A value a file already held, or kept under
-**Keep values already in the files**, is not written and so not copied: the files
+**Only fill empty values**, is not written and so not copied: the files
 and CuePoint agree. A value you typed yourself is replaced only when you ticked
 that value and it was written. If the files could not be written, nothing else
 changes. **Undo this sync** puts the files back and takes that batch back with
-them, matches included; Activity offers it too. WAV files are skipped, since
+them, matches included; Activity offers it too.
+
+The window starts with what a Sync does: it writes the ticked values into the
+tracks' music files, keeps the old values so you can undo it from Activity, and
+says what to do next: **Then in Rekordbox:** select these tracks, right-click
+and choose **Reload Tag** to see the new values. The same line closes the window
+after a Sync.
+
+If some of the ticked tracks are still **To check**, a warning above the buttons
+says **Includes N you haven't checked.** Sync confirms their matches too. **Leave
+them out** takes them out of this Sync: the files are read again for the smaller
+selection and the title and the button count only the rest. If every ticked track
+is unchecked the warning stays, with nothing to leave out.
+
+When nothing would change, the window says why instead of only dimming the button.
+If **Only fill empty values** is the reason, it says so and how many files would
+change without it: "**Nothing would change.** These files already have a BPM,
+genre, label, year and key, and *Only fill empty values* is on. Untick it to
+replace them with Beatport's (164 files would change)." If unticking it would
+change nothing either, it says "These files already hold these values."
+
+WAV files are skipped, since
 Rekordbox does not read their tags; Rekordbox shows the new values after **Reload
 Tag**. See [Syncing to files](library.md#syncing-to-files). The key of a match is
 the track's shown key unless you typed one yourself, which Sync never replaces.
 
 To sync the whole collection, open the **All tracks** row's **Review** and use
 its **Sync to files…**.
+
+On the Playlists list, **Sync all checked (N playlists)…** syncs, in one window,
+every playlist that was matched, has nothing left to check and is not synced yet.
 
 ## Missing files
 

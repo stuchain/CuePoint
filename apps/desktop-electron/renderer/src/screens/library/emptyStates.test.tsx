@@ -124,6 +124,7 @@ describe("a library with no Collections", () => {
     );
 
     expect(screen.getByText("No Collections yet")).toBeInTheDocument();
+    expect(screen.getByText("Your own list of tracks (not Rekordbox's Collection).")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Create your first/ })).toBeNull();
   });
 });

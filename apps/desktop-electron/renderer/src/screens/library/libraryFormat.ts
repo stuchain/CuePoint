@@ -197,7 +197,7 @@ export function referenceWarning(diff: RefreshDiff): string | null {
   const counted: Array<[number, string]> = [
     [references.rated_track_count, "rated or noted"],
     [references.tagged_track_count, "tagged"],
-    [references.reviewed_track_count, "reviewed"],
+    [references.reviewed_track_count, "checked"],
     [references.edited_track_count, "edited"],
   ];
   for (const [count, words] of counted) {

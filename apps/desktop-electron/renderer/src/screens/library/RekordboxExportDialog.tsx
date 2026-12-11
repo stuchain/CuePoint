@@ -44,6 +44,7 @@ import {
   DEFAULT_EXPORT_KEY_FORMAT,
   EXPORT_KEY_FORMATS,
   OPEN_IN_REKORDBOX,
+  WHERE_REKORDBOX_FINDS_IT,
   canConfirm,
   changeLine,
   confirmBlocker,
@@ -498,7 +499,14 @@ export function RekordboxExportDialog({
               {/* M514: what this is, beside Sync to files (the plan's "Save to files" is a retired
                   word, D3: the shared one is used). */}
               <p className="cp-modal__lead">
-                {`Makes the file Rekordbox imports. It does not change your music files; ${SYNC_TO_FILES} writes tags into them.`}
+                <span>
+                  {`Makes the file Rekordbox imports. It does not change your music files; ${SYNC_TO_FILES} writes tags into them.`}
+                </span>
+                <br />
+                <span>
+                  <strong>Then in Rekordbox:</strong>
+                  {WHERE_REKORDBOX_FINDS_IT.slice("Then in Rekordbox:".length)}
+                </span>
               </p>
               <div className="rekordbox-export__destination">
                 <Hint text={destination ? displayPath(destination, { keepHome: true }) : undefined} inline>

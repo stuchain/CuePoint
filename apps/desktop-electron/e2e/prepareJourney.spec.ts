@@ -486,14 +486,14 @@ test.describe("the whole of Phase 10 (PREP-12)", () => {
       ] as const) {
         const file = path.join(lists, `Friday.${extension}`);
         await saveDialogAnswers(app, file);
-        await win.getByRole("button", { name: "Export", exact: true }).click();
+        await win.getByRole("button", { name: "Share", exact: true }).click();
         await menu(win, "Save set list…");
         await expect(win.getByText(new RegExp(`^Saved “Friday” as ${form} set list`))).toBeVisible({ timeout: 15_000 });
         expect(existsSync(file)).toBe(true);
       }
       const m3u8 = readFileSync(path.join(lists, "Friday.m3u8"), "utf-8");
       expect(m3u8.split("\n").filter((line) => line.endsWith("1.mp3"))).toHaveLength(2);
-      await win.getByRole("button", { name: "Export", exact: true }).click();
+      await win.getByRole("button", { name: "Share", exact: true }).click();
       await menu(win, "Copy set list");
       await expect(win.getByText("Copied the set list for “Friday”")).toBeVisible({ timeout: 15_000 });
       const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
@@ -508,7 +508,7 @@ test.describe("the whole of Phase 10 (PREP-12)", () => {
       mkdirSync(path.dirname(exported));
       await saveDialogAnswers(app, exported);
       // Export is a menu in the header (C216, M201): its first item is the file for Rekordbox.
-      await win.getByRole("button", { name: "Export", exact: true }).click();
+      await win.getByRole("button", { name: "Share", exact: true }).click();
       await menu(win, "Export to Rekordbox…");
       const dialog = win.getByRole("dialog", { name: "Export to Rekordbox" });
       // The playlist ticks sit behind "What goes in the file", which starts closed (DEC-247, P10).

@@ -504,14 +504,14 @@ class EntityPageService(IEntityPageService):
         elif resolvable:
             message = (
                 f"CuePoint knows this {noun} only by name. Looking up"
-                f" {_count(resolvable, 'matched track', 'matched tracks')}"
+                f" {_count(resolvable, 'confirmed track', 'confirmed tracks')}"
                 " on Beatport will find them"
             )
             action = ACTION_RESOLVE
         else:
             message = (
                 f"CuePoint knows this {noun} only by name, and none of these"
-                " tracks is matched to Beatport, so it cannot tell which"
+                " tracks has a confirmed Beatport match, so it cannot tell which"
                 f" Beatport {noun} this is"
             )
         if reason == REASON_NOT_ON_BEATPORT and resolvable:

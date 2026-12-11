@@ -14,7 +14,7 @@ as they are replaced.
 | Writing values into the audio files | **Sync** ("Sync to files", "Sync 12 files", "Synced 12 files"); a library whose files match is **Up to date** | "Write", "Writing tags", "Save to files", "Write N files", "Nothing to write", "In sync", "Save changes into the files" |
 | Taking back a change | **Undo** | "Revert", "Restore", "Put back", "Go back to…" |
 | Agreeing with a Beatport match | **Use this match** (the button), **Confirmed** (the state) | "accepted", "Take", "Resolved", "Use this", "Correct" |
-| The state of a track's Beatport match | **Confirmed**, **To check**, **No match**, **Not looked up yet**, **Rejected** | "Matched", "Not matched", "Waiting for you", "To review", "Not found", "Not searched yet" |
+| The state of a track's Beatport match | **Confirmed**, **To check**, **No match**, **Not looked up yet**, **Rejected** | "Matched", "Not matched", "Waiting for you", "To review", "Not found", "Not searched yet"; "matched tracks" (say **confirmed tracks**); "reviewed" (say **checked**, as in "Sync all checked") |
 | The picture on a track | **Artwork** | "cover art" |
 | The strip along the bottom of the window | **status strip** | "status bar" |
 | Agreeing a Prepare warning is fine | **Mark OK** | "Accept", "Undo accept" |
@@ -58,6 +58,9 @@ as they are replaced.
   Organize, Beatport and More, then "N selected ×". A track's right-click menu holds the same
   four groups. On Discover's artist and label pages and on Similar tracks the bar is shorter
   (Play and More), and the right-click menu there holds the same groups.
+- **Collection**: Your own list of tracks in CuePoint, made by hand or as a Smart
+  Collection that fills itself from rules. It is not Rekordbox's Collection, which is
+  every track in your library.
 - **Playlist**: A named collection of tracks inside the Rekordbox XML.
 - **Preflight**: In the command-line tool, validation checks that run before processing.
 - **Match**: A Beatport result associated with an input track.

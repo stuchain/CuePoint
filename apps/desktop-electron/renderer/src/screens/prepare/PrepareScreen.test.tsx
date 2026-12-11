@@ -286,9 +286,9 @@ function openSetMenu(name = "Friday") {
   fireEvent.click(within(screen.getByRole("heading", { level: 1 })).getByRole("button", { name }));
 }
 
-/** Opens the header's Export menu: the file for Rekordbox, the set list. */
+/** Opens the header's Share menu: the file for Rekordbox, the set list. */
 function openExportMenu() {
-  fireEvent.click(screen.getByRole("button", { name: "Export" }));
+  fireEvent.click(screen.getByRole("button", { name: "Share" }));
 }
 
 /** An entry's menu opens once the track's credits are read, so it is awaited. */
@@ -530,7 +530,7 @@ describe("the header's facts and buttons (PRP-3, PRP-6, PRP-10)", () => {
     );
   });
 
-  it("titles the page with the Set's name, then View, Export as the main action and a grey Play Set (D21, M201, M326)", async () => {
+  it("titles the page with the Set's name, then View, Share as the main action and a grey Play Set (D21, M201, M326)", async () => {
     renderAt(preparePath(IDS.friday));
     await opened();
     const header = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
@@ -541,28 +541,28 @@ describe("the header's facts and buttons (PRP-3, PRP-6, PRP-10)", () => {
     expect(buttons.map((button) => button.textContent)).toEqual([
       "Friday",
       "View",
-      "Export",
+      "Share",
       "Play Set",
       "5 warnings",
       "Missing files",
     ]);
-    // Export is the one violet button, the main action; Play Set is grey (M326).
+    // Share is the one violet button, the main action; Play Set is grey (M326).
     expect(buttons[2]).toHaveClass("cp-btn--primary");
     expect(header.querySelectorAll(".cp-btn--primary")).toHaveLength(1);
     expect(buttons[3]).toHaveClass("cp-btn--secondary");
     const actions = header.querySelector(".cp-screen-header__actions")!;
     expect(actions).toContainElement(buttons[2]);
     expect(actions).toContainElement(buttons[3]);
-    for (const name of ["View", "Export"]) {
+    for (const name of ["View", "Share"]) {
       const button = within(header).getByRole("button", { name });
       expect(button).toHaveAttribute("aria-haspopup", "menu");
     }
   });
 
-  it("holds Export to Rekordbox, Save set list and Copy set list in one Export menu", async () => {
+  it("holds Export to Rekordbox, Save set list and Copy set list in one Share menu", async () => {
     renderAt(preparePath(IDS.friday));
     await opened();
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
     expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Export to Rekordbox…",
       "Save set list…",
@@ -1249,7 +1249,7 @@ describe("set lists and the export", () => {
     );
   });
 
-  it("opens the Rekordbox export with the Set ticked, from the header's Export button (C216)", async () => {
+  it("opens the Rekordbox export with the Set ticked, from the header's Share button (C216)", async () => {
     renderAt(preparePath(IDS.friday));
     await opened();
     openExportMenu();
@@ -1302,7 +1302,7 @@ describe("selecting in the Set (area 36)", () => {
   it("draws View and Export as menu buttons with a small arrow, the height of Play Set", async () => {
     renderAt(preparePath(IDS.friday));
     await opened();
-    for (const name of ["View", "Export"]) {
+    for (const name of ["View", "Share"]) {
       const trigger = screen.getByRole("button", { name });
       expect(trigger).toHaveAttribute("aria-haspopup", "menu");
       expect(trigger.querySelector('.cp-btn__menu [data-icon="chevron-down"]')).not.toBeNull();
@@ -2268,7 +2268,7 @@ describe("Prepare accessibility (HARDEN-08)", () => {
     await expectNoAxeViolations();
   });
 
-  it("has none with the header's Export menu open", async () => {
+  it("has none with the header's Share menu open", async () => {
     renderAt(preparePath(IDS.friday));
     await opened();
     openExportMenu();

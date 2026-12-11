@@ -46,7 +46,7 @@ open in Rekordbox.
 1. On the **Library** page, click **Export to Rekordbox…** in the header, beside
    **Check for changes**. Or right-click a Collection, Smart Collection, Set or folder in
    the left pane and choose **Export to Rekordbox…** — it opens with that one
-   already ticked. On the Prepare page, **Export ▾ → Export to Rekordbox…**
+   already ticked. On the Prepare page, **Share ▾ → Export to Rekordbox…**
    opens it with the open Set ticked.
 2. **Choose…** where to save the file. The save dialog opens in the folder your
    last export went to and suggests a name with today's date. It never suggests

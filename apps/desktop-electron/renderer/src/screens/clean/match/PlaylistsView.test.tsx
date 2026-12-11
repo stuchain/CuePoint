@@ -377,7 +377,7 @@ describe("Sync all reviewed (M509)", () => {
     renderView({ data });
     const host = screen.getByTestId("action-host");
     // "Found nothing" and "Done one" were matched, wait for nothing and are not synced yet.
-    fireEvent.click(within(host).getByRole("button", { name: "Sync all reviewed (2 playlists)…" }));
+    fireEvent.click(within(host).getByRole("button", { name: "Sync all checked (2 playlists)…" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(getMatchReview).toHaveBeenCalledWith({ playlistId: 7, tickedIds: true });
     expect(getMatchReview).toHaveBeenCalledWith({ playlistId: 9, tickedIds: true });
@@ -386,6 +386,6 @@ describe("Sync all reviewed (M509)", () => {
 
   it("is not offered when no playlist is reviewed", () => {
     renderView({ data: { ...DATA, playlists: DATA.playlists.filter((playlist) => playlist.id !== 7) } });
-    expect(screen.queryByRole("button", { name: /^Sync all reviewed/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Sync all checked/ })).toBeNull();
   });
 });

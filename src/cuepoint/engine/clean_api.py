@@ -686,7 +686,8 @@ def match_review(params: Dict[str, List[str]]) -> Dict[str, Any]:
     :data:`REVIEW_LIMIT_MAX`) and ``after`` page them; ``after`` is the ``cursor``
     of the last row read, which carries its own place in the order, so a page
     read on never skips or repeats a track. ``ticked_ids`` answers just the ids
-    of the ticked tracks, which is what Sync takes to the files.
+    of the ticked tracks, which is what Sync takes to the files, and
+    ``to_check_ids``, those of them still To check.
 
     The work is a few queries over the whole run, never one per track: states
     in chunks, the candidates of the proposals and refusals (their guards say
@@ -758,6 +759,12 @@ def match_review(params: Dict[str, List[str]]) -> Dict[str, Any]:
         return {
             **base,
             "ids": [track_id for track_id, tick in zip(ids, ticks) if tick],
+            # The ticked ones still To check: Sync confirms their matches too.
+            "to_check_ids": [
+                track_id
+                for track_id, tick, status in zip(ids, ticks, statuses)
+                if tick and status == review.STATUS_TO_CHECK
+            ],
             "tracks": [],
         }
 

@@ -11,7 +11,7 @@ import type {
   TagFieldChoices,
   TagWritePreview,
 } from "../../api/cuepointBridge.types";
-import { countNoun } from "../../format/counts";
+import { countNoun, formatCount } from "../../format/counts";
 import { SYNC } from "../../format/words";
 import { fieldName, fileSkipText, type DialogTagOptions } from "./tagWriting";
 
@@ -249,6 +249,60 @@ export function saveTitle(count: number): string {
 export function syncButton(total: number | null): string {
   if (total === null) return "Sync files";
   return total === 0 ? SYNC.empty : SYNC.button(total);
+}
+
+/** The label of the box that keeps what the files already hold. */
+export const KEEP_LABEL = "Only fill empty values (keep what is already in the files)";
+
+/** What the warning says when ticked tracks were never checked: a bold lead, then the rest. */
+export function uncheckedLine(count: number): { lead: string; rest: string } {
+  return {
+    lead: `Includes ${formatCount(count)} you haven't checked.`,
+    rest: "Sync confirms their matches too.",
+  };
+}
+
+/** A piece of a sentence: plain text, or the italic name of a box. */
+export type LinePart = string | { em: string };
+
+export interface NothingLineInput {
+  /** The ticked fields, in the order the window lists them. */
+  fields: readonly SaveFieldId[];
+  variant: SaveVariant;
+  keepExisting: boolean;
+  /** The files that would change with the keep box off; null while that is being counted. */
+  replaceCount: number | null;
+}
+
+/** "a BPM, genre and key": the ticked fields as a person says them. */
+function fieldList(fields: readonly SaveFieldId[]): string {
+  const names = fields.map((id) => (id === "bpm" ? "BPM" : id));
+  const last = names.pop();
+  const list = names.length > 0 ? `${names.join(", ")} and ${last}` : (last ?? "");
+  return `${/^[aeiou]/i.test(list) ? "an" : "a"} ${list}`;
+}
+
+/**
+ * What the window says when nothing would change: why, and (when the keep box is the reason) how many
+ * files unticking it would change. While the keep box is on and that count is unknown (not asked yet,
+ * or the count failed), it says only "Nothing would change." (the lead, with no body): the reason
+ * needs the count to be worth giving.
+ */
+export function nothingLine({ fields, variant, keepExisting, replaceCount }: NothingLineInput): {
+  lead: string;
+  body: LinePart[];
+} {
+  const lead = "Nothing would change.";
+  if (!keepExisting || replaceCount === 0) return { lead, body: ["These files already hold these values."] };
+  if (replaceCount === null) return { lead, body: [] };
+  const body: LinePart[] = [
+    `These files already have ${fieldList(fields)}, and `,
+    { em: "Only fill empty values" },
+    " is on.",
+  ];
+  const whose = variant === "sync" ? "Beatport's" : "CuePoint's";
+  body.push(` Untick it to replace them with ${whose} (${countNoun(replaceCount, "file")} would change).`);
+  return { lead, body };
 }
 
 export const NONE_TICKED = "Tick at least one value.";

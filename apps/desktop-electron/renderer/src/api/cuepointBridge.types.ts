@@ -1425,6 +1425,8 @@ export interface MatchReview {
   ticked: number;
   /** With `tickedIds`: the id of every ticked track. */
   ids?: number[];
+  /** With `tickedIds`: the ticked ids whose match is still To check (same order as `ids`). */
+  to_check_ids?: number[];
   tracks: ReviewTrack[];
 }
 

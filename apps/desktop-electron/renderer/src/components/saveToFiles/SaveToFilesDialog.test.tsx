@@ -14,6 +14,7 @@ import { LIBRARY_CHANGED_EVENT } from "../../api/libraryChanges";
 import type { TagWritePreview, TagWriteResult } from "../../api/cuepointBridge.types";
 import { SAVE_CHOICES_KEY, previewOptions, DEFAULT_SAVE_CHOICES } from "./saveChoices";
 import { SaveToFilesDialog } from "./SaveToFilesDialog";
+import { RELOAD_TAG_REMINDER } from "./tagWriting";
 import dialogCss from "./SaveToFilesDialog.css?raw";
 
 function preview(overrides: Partial<TagWritePreview> = {}): TagWritePreview {
@@ -172,7 +173,7 @@ describe("opening", () => {
     open();
     await ready();
     const names = screen.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label") ?? box.closest("label")?.textContent);
-    expect(names).toEqual(["Key", "Genre", "Label", "Year", "BPM", "Artwork", "Keep values already in the files"]);
+    expect(names).toEqual(["Key", "Genre", "Label", "Year", "BPM", "Artwork", "Only fill empty values (keep what is already in the files)"]);
     expect(within(row("Key")).getByText("31 files")).toBeInTheDocument();
     expect(within(row("Genre")).getByText("22 files")).toBeInTheDocument();
     expect(within(row("Artwork")).getByText("9 files")).toBeInTheDocument();
@@ -186,7 +187,7 @@ describe("opening", () => {
       (boxes: HTMLElement[]) => boxes.every((box) => (box as HTMLInputElement).checked),
     );
     for (const name of ["Year", "BPM", "Artwork"]) expect(screen.getByRole("checkbox", { name })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Keep values already in the files" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Only fill empty values (keep what is already in the files)" })).toBeChecked();
   });
 
   it("shows ellipses for counts while a job-sized preview reads, with its progress", async () => {
@@ -226,7 +227,7 @@ describe("counts that move without a new preview", () => {
   it("add the files that would be replaced when Keep is turned off", async () => {
     open();
     await ready();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Keep values already in the files" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Only fill empty values (keep what is already in the files)" }));
     expect(within(row("Key")).getByText("36 files")).toBeInTheDocument();
     expect(within(row("Genre")).getByText("26 files")).toBeInTheDocument();
     // Artwork is only ever fill.
@@ -282,7 +283,7 @@ describe("the footer total", () => {
     // One burst: three clicks with no wait between them, however slow the machine.
     fireEvent.click(screen.getByRole("checkbox", { name: "Year" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "BPM" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Keep values already in the files" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Only fill empty values (keep what is already in the files)" }));
     await waitFor(() => expect(bridge.countTagPreview).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(bridge.countTagPreview).toHaveBeenCalledTimes(1);
@@ -303,7 +304,7 @@ describe("remembered choices", () => {
     await waitFor(() => expect(bridge.countTagPreview).toHaveBeenCalled());
     expect(screen.getByRole("checkbox", { name: "Key" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Year" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Keep values already in the files" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Only fill empty values (keep what is already in the files)" })).not.toBeChecked();
     expect(screen.getByLabelText("Key notation")).toHaveValue("camelot");
     expect(bridge.previewTagWrite).toHaveBeenCalledWith(
       expect.objectContaining({ options: expect.objectContaining({ key_format: "camelot", keep_existing: false }) }),
@@ -402,7 +403,7 @@ describe("See changes", () => {
   it("follows the ticks and Keep, strikes the old value, and says how many more there are", async () => {
     open({ count: 47 });
     await ready();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Keep values already in the files" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Only fill empty values (keep what is already in the files)" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Year" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Genre" }));
     await userEvent.click(screen.getByRole("button", { name: "See changes" }));
@@ -458,7 +459,7 @@ describe("Save", () => {
     await ready();
     await userEvent.click(screen.getByRole("button", { name: /^Sync 38 files$/ }));
     expect(await screen.findByText("Synced 38 files.")).toBeInTheDocument();
-    expect(screen.getByText(/Reload Tag/)).toBeInTheDocument();
+    expect(screen.getByText(RELOAD_TAG_REMINDER)).toBeInTheDocument();
     expect(props.onChanged).toHaveBeenCalled();
     expect(heard).toHaveBeenCalled();
     window.removeEventListener(LIBRARY_CHANGED_EVENT, heard);
@@ -651,7 +652,7 @@ describe("See changes, in the style chosen", () => {
     open();
     await ready();
     await userEvent.selectOptions(screen.getByLabelText("Key notation"), "camelot");
-    await userEvent.click(screen.getByRole("checkbox", { name: "Keep values already in the files" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Only fill empty values (keep what is already in the files)" }));
     await userEvent.click(screen.getByRole("button", { name: "See changes" }));
     const table = screen.getByRole("table");
     expect(within(table).getByText("8A")).toBeInTheDocument();
@@ -702,7 +703,7 @@ describe("the Sync window (a playlist's ticked tracks)", () => {
     const names = screen
       .getAllByRole("checkbox")
       .map((box) => box.getAttribute("aria-label") ?? box.closest("label")?.textContent);
-    expect(names).toEqual(["BPM", "Genre", "Label", "Year", "Key", "Comment", "Keep values already in the files"]);
+    expect(names).toEqual(["BPM", "Genre", "Label", "Year", "Key", "Comment", "Only fill empty values (keep what is already in the files)"]);
     expect(within(row("BPM")).getByText("6 files")).toBeInTheDocument();
     expect(within(row("Year")).getByText("25 files")).toBeInTheDocument();
     // Keep is on, so only the files with no comment yet count.
@@ -780,7 +781,7 @@ describe("the Sync window (a playlist's ticked tracks)", () => {
     await syncReady();
     for (const name of ["BPM", "Genre", "Label", "Year"]) expect(screen.getByRole("checkbox", { name })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Key" })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Keep values already in the files" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Only fill empty values (keep what is already in the files)" })).toBeChecked();
     // The key style is chosen here, with Am / 8A / Amin as examples.
     expect(screen.getByRole("combobox", { name: "Key notation" })).toBeInTheDocument();
   });
@@ -926,10 +927,18 @@ describe("the sync look (C1, C108, C115, C148, C151)", () => {
     expect(back.parentElement!.querySelectorAll("button")).toHaveLength(3);
   });
 
-  it("explains in one line how this differs from Export to Rekordbox (M514)", async () => {
+  it("says what it writes, that the old values are kept, and what to do in Rekordbox (Reload Tag)", async () => {
     open();
     await ready();
-    expect(screen.getByText(/It does not change Rekordbox; Export to Rekordbox makes the file Rekordbox imports/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Writes the ticked values into these tracks' music files. The old values are kept, so you can undo it from Activity.",
+      ),
+    ).toBeInTheDocument();
+    const second = screen.getByText("Then in Rekordbox:").closest("span")!.parentElement!.lastElementChild as HTMLElement;
+    expect(second.textContent).toBe(RELOAD_TAG_REMINDER);
+    expect(within(second).getByText("Reload Tag").tagName).toBe("STRONG");
+    expect(within(second).getByText("Then in Rekordbox:").tagName).toBe("STRONG");
   });
 
   it("draws the comment as the shared text field, its label kept for a reader and not drawn", async () => {
@@ -993,5 +1002,217 @@ describe("the Modal footer (C105, C112)", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Sync 38 files" })).toBeEnabled());
     await userEvent.type(screen.getByRole("textbox", { name: "Comment text" }), "{Enter}");
     expect(bridge.startSync).not.toHaveBeenCalled();
+  });
+});
+
+describe("Sync: ticked tracks that were never checked", () => {
+  beforeEach(() => {
+    bridge.previewSync = vi.fn().mockResolvedValue({ preview: preview() });
+    bridge.startSync = vi.fn().mockResolvedValue({ job_id: "w-1", id: "w-1", state: "queued", preview_id: "p-1" });
+  });
+
+  function sync(overrides: Partial<Parameters<typeof SaveToFilesDialog>[0]> = {}) {
+    return open({
+      variant: "sync",
+      selection: { track_ids: [1, 2, 3, 4, 5] },
+      count: 5,
+      unchecked: [4, 5],
+      ...overrides,
+    });
+  }
+
+  it("warns above the footer how many it includes, with a button to leave them out", async () => {
+    sync();
+    await ready();
+    const notice = screen.getByText("Includes 2 you haven't checked.").closest(".cp-notice")!;
+    expect(notice).toHaveClass("cp-notice--warning");
+    expect(notice.textContent).toContain("Sync confirms their matches too.");
+    expect(within(notice as HTMLElement).getByRole("button", { name: "Leave them out" })).toHaveClass("cp-btn--secondary");
+    const footer = screen.getByRole("dialog").querySelector("footer")!;
+    expect(notice.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Sync 5 tracks to your files" })).toBeInTheDocument();
+  });
+
+  it("Leave them out reads the files again with the smaller selection, retitles it and drops the notice", async () => {
+    sync();
+    await ready();
+    expect(bridge.previewSync).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Leave them out" }));
+    await waitFor(() => expect(bridge.previewSync).toHaveBeenCalledTimes(2));
+    expect(bridge.previewSync.mock.calls[1]![0].selection).toEqual({ track_ids: [1, 2, 3] });
+    await ready();
+    expect(screen.getByRole("dialog", { name: "Sync 3 tracks to your files" })).toBeInTheDocument();
+    expect(screen.queryByText(/Includes \d+ you haven't checked/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Leave them out" })).toBeNull();
+  });
+
+  it("offers Leave them out only once the preview is ready, so no preview job is orphaned", async () => {
+    let resolve!: (value: unknown) => void;
+    bridge.previewSync.mockReturnValueOnce(new Promise((done) => (resolve = done)));
+    sync();
+    await screen.findByText("Includes 2 you haven't checked.");
+    expect(screen.queryByRole("button", { name: "Leave them out" })).toBeNull();
+    await act(async () => resolve({ preview: preview() }));
+    expect(await screen.findByRole("button", { name: "Leave them out" })).toBeInTheDocument();
+  });
+
+  it("keeps focus inside the dialog after Leave them out, and says how many were left out", async () => {
+    sync();
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: "Leave them out" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "BPM" }));
+    const status = screen.getByText("Left out 2 tracks you haven't checked.");
+    expect(status).toHaveAttribute("role", "status");
+    await ready();
+    expect(screen.getByText("Left out 2 tracks you haven't checked.")).toBeInTheDocument();
+  });
+
+  it("asks the footer total again for the new preview after Leave them out", async () => {
+    bridge.previewSync
+      .mockResolvedValueOnce({ preview: preview({ preview_id: "p-1" }) })
+      .mockResolvedValue({ preview: preview({ preview_id: "p-2" }) });
+    sync();
+    await ready();
+    await waitFor(() => expect(bridge.countTagPreview).toHaveBeenCalledWith(expect.objectContaining({ preview_id: "p-1" })));
+    await userEvent.click(screen.getByRole("button", { name: "Leave them out" }));
+    await waitFor(() => expect(bridge.countTagPreview).toHaveBeenCalledWith(expect.objectContaining({ preview_id: "p-2" })));
+  });
+
+  it("is not shown when nothing is unchecked", async () => {
+    sync({ unchecked: [] });
+    await ready();
+    expect(screen.queryByText(/you haven't checked/)).toBeNull();
+  });
+
+  it("counts only the unchecked tracks that are in the selection", async () => {
+    sync({ unchecked: [5, 99] });
+    await ready();
+    expect(screen.getByText("Includes 1 you haven't checked.")).toBeInTheDocument();
+  });
+
+  it("says it but does not offer Leave them out when every track is unchecked", async () => {
+    sync({ selection: { track_ids: [4, 5] }, count: 2 });
+    await ready();
+    expect(screen.getByText("Includes 2 you haven't checked.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Leave them out" })).toBeNull();
+  });
+});
+
+describe("when nothing would change", () => {
+  const zero = { replace: 0, fill: 0 };
+  /** Every row reads 0 with Keep on: the files hold a value for each ticked field. */
+  const held = () =>
+    preview({
+      files: 0,
+      field_choices: {
+        key: { normal: { replace: 9, fill: 0 }, camelot: zero, short: zero },
+        year: { replace: 4, fill: 0 },
+        bpm: { replace: 6, fill: 0 },
+        label: { replace: 2, fill: 0 },
+        genre: { replace: 1, fill: 0 },
+        comment: { replace: 3, fill: 0 },
+      },
+    });
+
+  beforeEach(() => {
+    bridge.previewSync = vi.fn().mockResolvedValue({ preview: held() });
+  });
+
+  function sync() {
+    return open({ variant: "sync", title: "Sync hJ to your files", count: 22 });
+  }
+
+  it("asks again without Keep and says how many files unticking it would change", async () => {
+    bridge.countTagPreview.mockImplementation(async ({ options }: { options: { keep_existing: boolean } }) => ({
+      files: options.keep_existing ? 0 : 164,
+      fields: {},
+    }));
+    sync();
+    const lead = await screen.findByText("Nothing would change.");
+    const notice = lead.closest(".cp-notice")!;
+    expect(notice).toHaveClass("cp-notice--warning");
+    await waitFor(() =>
+      expect(notice.textContent).toBe(
+        "Nothing would change. These files already have a BPM, genre, label, year and comment, and Only fill empty values is on. " +
+          "Untick it to replace them with Beatport's (164 files would change).",
+      ),
+    );
+    expect(within(notice as HTMLElement).getByText("Only fill empty values").tagName).toBe("EM");
+    const calls = bridge.countTagPreview.mock.calls.map(([arg]) => arg.options);
+    const asked = calls.find((options) => options.keep_existing === false)!;
+    expect(asked).toMatchObject({ write_bpm: true, write_genre: true, write_label: true, write_year: true, write_key: false });
+    // The footer's reason is not repeated, and the button stays dimmed.
+    expect(screen.queryAllByText("These files already hold these values.")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Nothing to sync" })).toBeDisabled();
+  });
+
+  it("gives no advice when unticking would change nothing either", async () => {
+    bridge.countTagPreview.mockResolvedValue({ files: 0, fields: {} });
+    sync();
+    expect(await screen.findByText("These files already hold these values.")).toBeInTheDocument();
+    expect(screen.queryByText(/Untick it/)).toBeNull();
+    expect(screen.getByText("Nothing would change.").closest(".cp-notice")).not.toBeNull();
+  });
+
+  it("says CuePoint's in the save window", async () => {
+    bridge.previewTagWrite.mockResolvedValue({ preview: held() });
+    bridge.countTagPreview.mockImplementation(async ({ options }: { options: { keep_existing: boolean } }) => ({
+      files: options.keep_existing ? 0 : 7,
+      fields: {},
+    }));
+    open();
+    expect(await screen.findByText(/with CuePoint's \(7 files would change\)/)).toBeInTheDocument();
+  });
+
+  type CountArg = { options: { keep_existing: boolean } };
+  const keepOff = () =>
+    bridge.countTagPreview.mock.calls.map(([arg]) => arg as CountArg).filter((arg) => !arg.options.keep_existing);
+
+  it("ignores a keep-off count that answers after a tick changed", async () => {
+    const pending: Array<(value: { files: number; fields: object }) => void> = [];
+    bridge.countTagPreview.mockImplementation(({ options }: CountArg) =>
+      options.keep_existing
+        ? Promise.resolve({ files: 0, fields: {} })
+        : new Promise((done) => {
+            pending.push(done);
+          }),
+    );
+    sync();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Genre" }));
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => pending[1]!({ files: 5, fields: {} }));
+    await act(async () => pending[0]!({ files: 164, fields: {} }));
+    const notice = screen.getByText("Nothing would change.").closest(".cp-notice")!;
+    expect(notice.textContent).toContain("(5 files would change)");
+    expect(notice.textContent).not.toContain("164");
+  });
+
+  it("says the files already hold the values, and asks no keep-off count, when Keep is off", async () => {
+    bridge.countTagPreview.mockResolvedValue({ files: 0, fields: {} });
+    sync();
+    await screen.findByText("Nothing would change.");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Only fill empty values/ }));
+    bridge.countTagPreview.mockClear();
+    const notice = (await screen.findByText(/already hold these values/)).closest(".cp-notice")!;
+    expect(notice.textContent).toBe("Nothing would change. These files already hold these values.");
+    await waitFor(() => expect(bridge.countTagPreview).toHaveBeenCalledTimes(1));
+    await new Promise((done) => setTimeout(done, 400));
+    // Only the footer's own total was asked, and it is a keep-off count of the ticked rows.
+    expect(bridge.countTagPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the first sentence, and does not ask in a loop, when the keep-off count fails", async () => {
+    bridge.countTagPreview.mockImplementation(({ options }: CountArg) =>
+      options.keep_existing ? Promise.resolve({ files: 0, fields: {} }) : Promise.reject(new Error("no count")),
+    );
+    sync();
+    await waitFor(() => expect(keepOff()).toHaveLength(1));
+    await new Promise((done) => setTimeout(done, 500));
+    const notice = screen.getByText("Nothing would change.").closest(".cp-notice")!;
+    expect(notice.textContent?.trim()).toBe("Nothing would change.");
+    expect(keepOff()).toHaveLength(1);
   });
 });

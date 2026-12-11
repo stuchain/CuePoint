@@ -34,7 +34,7 @@ import { reportUnexpected } from "../../reporting/reporting";
 import { jobResult } from "./jobResult";
 import { RELOAD_TAG_REMINDER, restoreHeadline, writeHeadline } from "./tagWriting";
 import { NO_VALUE } from "../../words";
-import { formatCount } from "../../format/counts";
+import { formatCount, plural } from "../../format/counts";
 import { BACK, RETRY, SYNC } from "../../format/words";
 import { Button } from "../Button";
 import { Loading } from "../Loading";
@@ -45,6 +45,8 @@ import { Select } from "../Select";
 import { TextField } from "../TextField";
 import {
   ALL_WAV,
+  ALREADY_HOLD,
+  KEEP_LABEL,
   KEY_STYLES,
   MAX_COMMENT_LENGTH,
   SAVE_FIELDS,
@@ -56,12 +58,14 @@ import {
   fileWords,
   loadSaveChoices,
   noneTicked,
+  nothingLine,
   previewOptions,
   rememberSaveChoices,
   saveState,
   saveTitle,
   syncButton,
   tagOptionsFor,
+  uncheckedLine,
   type KeyStyle,
   type SaveChoices,
   type SaveFieldId,
@@ -102,6 +106,11 @@ interface SaveToFilesDialogProps {
   loadingWhat?: string;
   /** The opener found nothing to sync, or could not read what to: said in the body, with Close. */
   unavailable?: { text: string; tone: "info" | "danger" };
+  /**
+   * Sync only: the tracks of the selection that are ticked but still To check. The window says so
+   * and offers to leave them out (the selection it reads and syncs then shrinks).
+   */
+  unchecked?: readonly number[];
 }
 
 type Phase = "reading" | "failed" | "ready" | "saving" | "saved" | "restoring" | "restored";
@@ -145,6 +154,34 @@ function JobProgress({ words, progress }: { words: string; progress: { done: num
   );
 }
 
+/** The selection without some tracks; one that does not name tracks is returned as it is. */
+function withoutIds(selection: BatchSelection | null, ids: readonly number[]): BatchSelection | null {
+  if (!selection?.track_ids || ids.length === 0) return selection;
+  const drop = new Set(ids);
+  return { ...selection, track_ids: selection.track_ids.filter((id) => !drop.has(id)) };
+}
+
+/** "Then in Rekordbox:" and "Reload Tag" in bold, in the words of the reminder after a sync. */
+function ReloadTagLine() {
+  return (
+    <>
+      {RELOAD_TAG_REMINDER.split(/(Then in Rekordbox:|Reload Tag)/).map((part, index) =>
+        index % 2 === 1 ? <strong key={index}>{part}</strong> : part,
+      )}
+    </>
+  );
+}
+
+/** A sentence of `nothingLine`: its bold lead, then its parts, the box's name in italics. */
+function NothingText({ line }: { line: ReturnType<typeof nothingLine> }) {
+  return (
+    <p>
+      <strong>{line.lead}</strong>{" "}
+      {line.body.map((part, index) => (typeof part === "string" ? part : <em key={index}>{part.em}</em>))}
+    </p>
+  );
+}
+
 export function SaveToFilesDialog({
   open,
   selection,
@@ -156,6 +193,7 @@ export function SaveToFilesDialog({
   onChanged,
   loadingWhat,
   unavailable,
+  unchecked,
 }: SaveToFilesDialogProps) {
   /** The opener has not handed over a selection yet: one window from the start (M277). */
   const held = loadingWhat !== undefined || unavailable !== undefined;
@@ -180,8 +218,13 @@ export function SaveToFilesDialog({
   const previewRun = useRef(0);
   /** The comment text the preview in hand (or on its way) was made with. */
   const readText = useRef(commentText(loadSaveChoices(variant)));
-  const selectionRef = useRef(selection);
-  selectionRef.current = selection;
+  /** The unchecked tracks the person chose to leave out of this sync. */
+  const [leftOut, setLeftOut] = useState<readonly number[]>([]);
+  /** The files a Save that kept nothing back would change, with the options and preview it was asked for. */
+  const [replaced, setReplaced] = useState<{ key: string; files: number } | null>(null);
+  const given = useMemo(() => withoutIds(selection, leftOut), [selection, leftOut]);
+  const selectionRef = useRef(given);
+  selectionRef.current = given;
   const progress = useJobProgress(jobId);
   const rootRef = useRef<HTMLDivElement>(null);
   const headlineRef = useRef<HTMLParagraphElement>(null);
@@ -250,6 +293,9 @@ export function SaveToFilesDialog({
       return;
     }
     const remembered = loadSaveChoices(variant);
+    // A new opening starts from the whole selection, so the first reading must not see a left-out set.
+    selectionRef.current = selection;
+    setLeftOut([]);
     setChoices(remembered);
     setView(initialView);
     setWritten(null);
@@ -331,6 +377,55 @@ export function SaveToFilesDialog({
   const state = preview
     ? saveState({ choices, preview, total, count, variant })
     : { label: syncButton(null), enabled: false, reason: null };
+
+  // What was ticked but never checked, among the tracks this sync still holds.
+  const heldIds = given?.track_ids;
+  const stillUnchecked = useMemo(() => {
+    if (variant !== "sync" || !unchecked || !heldIds) return [];
+    const held = new Set(heldIds);
+    return unchecked.filter((id) => held.has(id));
+  }, [variant, unchecked, heldIds]);
+  // The tracks the sync holds now: the selection's own length once some are left out.
+  const trackCount = leftOut.length > 0 && given?.track_ids ? given.track_ids.length : count;
+
+  const leaveOut = () => {
+    const next = [...leftOut, ...stillUnchecked];
+    selectionRef.current = withoutIds(selection, next);
+    setLeftOut(next);
+    setProblem(null);
+    // The button goes with the notice; keep focus inside the window, on the first row's tick.
+    rootRef.current?.querySelector<HTMLInputElement>('.save-dialog__rows input[type="checkbox"]')?.focus();
+    void readFiles(choices);
+  };
+
+  // When nothing would change with the keep box on, ask what it would be with it off, so the notice
+  // can say what unticking it does. Same ticks, same preview; only the keep choice differs.
+  const nothingHere = phase === "ready" && !!preview && state.reason === ALREADY_HOLD;
+  const askReplace = nothingHere && choices.keep_existing;
+  const replaceOptions = useMemo(() => JSON.stringify({ ...tagOptionsFor(choices), keep_existing: false }), [choices]);
+  const replaceKey = preview ? `${preview.preview_id}|${replaceOptions}` : null;
+  useEffect(() => {
+    const ask = window.cuepoint?.countTagPreview;
+    if (!askReplace || !preview || !ask || !replaceKey) return;
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      ask({ preview_id: preview.preview_id, options: JSON.parse(replaceOptions) }).then(
+        (answer) => {
+          if (!stale) setReplaced({ key: replaceKey, files: answer.files });
+        },
+        (cause) => {
+          // The advice is a nicety: without the count the notice gives its first sentence only.
+          reportUnexpected(cause);
+        },
+      );
+    }, COUNT_DELAY_MS);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [askReplace, preview, replaceKey, replaceOptions]);
+  // A count belongs to the options and preview it was asked for: any other is unknown.
+  const replaceCount = replaced && replaced.key === replaceKey ? replaced.files : null;
 
   const runSave = async () => {
     // Sync is one job: the files, then the decisions and the values each file got.
@@ -469,14 +564,18 @@ export function SaveToFilesDialog({
   return (
     <Modal
       open={open}
-      title={title ?? saveTitle(count)}
+      title={title ?? saveTitle(trackCount)}
       onClose={requestClose}
       size="large"
       closeDisabled={busy}
       closeReason={jobId ? "Press Stop first" : "Wait until it finishes"}
       // Why the button is greyed: one line above the footer. That WAV files are skipped is about the
       // files, not the button, so it is a Notice in the body instead (item 10, as C131 for Export).
-      reason={phase === "ready" && state.reason && state.reason !== ALL_WAV ? state.reason : undefined}
+      reason={
+        phase === "ready" && state.reason && state.reason !== ALL_WAV && !(state.reason === ALREADY_HOLD && !list)
+          ? state.reason
+          : undefined
+      }
       extraAction={
         !finished && phase === "ready" && !list
           ? { label: variant === "sync" ? "See every change" : "See changes", onClick: () => setView("changes") }
@@ -518,10 +617,15 @@ export function SaveToFilesDialog({
       <div ref={rootRef} className="save-dialog">
         {choosing && !list && (
           <>
-            {/* Sync to files and Export to Rekordbox are two different writes (M514). */}
             <p className="cp-modal__lead">
-              Writes the ticked values into your music files. It does not change Rekordbox; Export to
-              Rekordbox makes the file Rekordbox imports.
+              <span>
+                Writes the ticked values into these tracks' music files. The old values are kept, so you can
+                undo it from Activity.
+              </span>
+              <br />
+              <span>
+                <ReloadTagLine />
+              </span>
             </p>
             <ul className="save-dialog__rows">
               {(variant === "sync" ? SYNC_FIELDS : SAVE_FIELDS).map(({ id, label }) => (
@@ -572,9 +676,43 @@ export function SaveToFilesDialog({
                 checked={choices.keep_existing}
                 onChange={(event) => change({ keep_existing: event.target.checked })}
               />
-              <span>Keep values already in the files</span>
+              <span>{KEEP_LABEL}</span>
             </label>
             {phase === "ready" && state.reason === ALL_WAV && <Notice kind="info">{ALL_WAV}</Notice>}
+            {nothingHere && (
+              <Notice kind="warning">
+                <NothingText
+                  line={nothingLine({
+                    fields: (variant === "sync" ? SYNC_FIELDS : SAVE_FIELDS)
+                      .map(({ id }) => id as SaveFieldId)
+                      .filter((id) => id !== "artwork" && choices.fields[id]),
+                    variant,
+                    keepExisting: choices.keep_existing,
+                    replaceCount,
+                  })}
+                />
+              </Notice>
+            )}
+            {stillUnchecked.length > 0 && (phase === "ready" || reading) && (
+              <Notice
+                kind="warning"
+                action={
+                  phase === "ready" && stillUnchecked.length < (heldIds?.length ?? 0) ? (
+                    <Button variant="secondary" onClick={leaveOut}>
+                      Leave them out
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <strong>{uncheckedLine(stillUnchecked.length).lead}</strong>{" "}
+                {uncheckedLine(stillUnchecked.length).rest}
+              </Notice>
+            )}
+            {variant === "sync" && leftOut.length > 0 && (
+              <p role="status" className="save-dialog__note">
+                Left out {plural(leftOut.length, "track")} you haven't checked.
+              </p>
+            )}
           </>
         )}
 

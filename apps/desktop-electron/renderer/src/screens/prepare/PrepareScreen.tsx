@@ -5,7 +5,7 @@
  * by side with the source panel (DEC-112). The shared `ScreenHeader` titles the
  * page with the Set's own name, which is also the switcher (D21, M201; this amends DEC-112 and
  * DEC-288): its menu lists the Sets and holds Rename, Notes, New Set, New Set from a list and
- * Delete. Beside it are View, Export (the main action: the file for Rekordbox, the set list) and
+ * Delete. Beside it are View, Share (the main action: the file for Rekordbox, the set list) and
  * Play Set, which is grey, and under them one line of facts: how many tracks, how long the Set is
  * planned to run and what its checks found. The Set table below is a
  * `TrackTable` over its entries and its chapters' headings; the entry selected
@@ -926,7 +926,7 @@ export function PrepareScreen({
 
   const [menu, setMenu] = useState<Menu | null>(null);
   // The header holds three menus, so the page keeps its rows (DEC-112): the Set's name (the Sets,
-  // rename, notes, new, delete), Export (the file, the set list) and "View" (the lanes, the
+  // rename, notes, new, delete), Share (the file, the set list) and "View" (the lanes, the
   // transition strip, times and the columns). Each opens from its own button and closes from it
   // too (C113, C106).
   const titleMenuButton = useMenuButton();
@@ -1466,7 +1466,7 @@ export function PrepareScreen({
         pageActions={
           <>
             <Button variant="primary" menu {...exportMenuButton.buttonProps}>
-              Export
+              Share
             </Button>
             <Button variant="secondary" onClick={() => void playFrom(0)} disabled={entries.length === 0 || !player}>
               Play Set
@@ -1615,7 +1615,7 @@ export function PrepareScreen({
         <TrackContextMenu
           {...belowButton(exportMenuButton.anchor)}
           anchor={exportMenuButton.anchor}
-          label="Export"
+          label="Share"
           onClose={exportMenuButton.close}
           items={[
             { id: "rekordbox", label: opensDialog("Export to Rekordbox"), onSelect: () => setExporting(true) },

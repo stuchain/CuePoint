@@ -48,7 +48,7 @@ See [Prepare](prepare.md) for each step in full.
    **Insert here** or a drag
 5. Read the **Transition** column; **Mark OK** a warning you have heard and
    are happy with
-6. **Play Set** to hear it through, then **Export ▾** to save a set list or
+6. **Play Set** to hear it through, then **Share ▾** to save a set list or
    export it to Rekordbox as one playlist
 
 ## Working from the keyboard
