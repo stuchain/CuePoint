@@ -37,6 +37,22 @@ describe("Show me", () => {
     expect(document.querySelector(".cp-spotlight__outline")).not.toBeNull();
   });
 
+  it("outlines the strip's Sign in to Beatport button while signed out", async () => {
+    renderSpotlight(
+      <span className="cp-status__tail">
+        <span className="cp-status__beatport">Beatport · not signed in</span>
+        <button type="button" className="cp-status__sign-in">
+          Sign in to Beatport
+        </button>
+      </span>,
+    );
+
+    act(() => showMe("sign-in"));
+
+    await screen.findByRole("group", { name: "Show me" });
+    expect(screen.getByRole("button", { name: "Sign in to Beatport" })).toHaveFocus();
+  });
+
   it("opens the page first", async () => {
     renderSpotlight(null, "/library");
     act(() => showMe("sync"));
@@ -129,17 +145,5 @@ describe("Show me, past the first look", () => {
     expect(words).toHaveFocus();
     act(() => endShowMe());
     expect(words).not.toHaveAttribute("tabindex");
-  });
-
-  it("prefers the status strip's own button when it has one", async () => {
-    renderSpotlight(
-      <span className="cp-status__beatport">
-        Beatport · not signed in <button type="button">Sign in</button>
-      </span>,
-      "/library",
-    );
-    act(() => showMe("sign-in"));
-    await screen.findByRole("group", { name: "Show me" });
-    expect(screen.getByRole("button", { name: "Sign in" })).toHaveFocus();
   });
 });

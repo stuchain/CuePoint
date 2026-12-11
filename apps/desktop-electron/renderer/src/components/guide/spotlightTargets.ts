@@ -49,11 +49,11 @@ export const SHOW_ME: Partial<Record<GuideStepId, ShowMeTarget>> = {
     path: null,
     tip: {
       title: "Beatport sign-in",
-      text: "This says whether you are signed in. Signed out, matching and Discover do not work.",
+      text: "This shows whether you are signed in. Signed out, press Sign in to Beatport here: matching and Discover need it.",
     },
     missing: "Beatport's sign-in shows in the status strip at the bottom",
     // The strip's own button when it has one (a Sign in), else the words that say where you stand.
-    find: () => shown(".cp-status__beatport button, .cp-status__beatport a") ?? shown(".cp-status__beatport"),
+    find: () => shown(".cp-status__sign-in") ?? shown(".cp-status__beatport"),
   },
   match: {
     path: "/clean",
