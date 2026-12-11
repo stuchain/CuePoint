@@ -1,7 +1,8 @@
 /**
  * The words CuePoint uses: one list for the guide's word cards and Help › Words CuePoint uses.
  *
- * Each definition follows docs/user-guide/glossary.md. `step` is the guide step whose card shows
+ * Each definition is the glossary's own (docs/user-guide/glossary.md, Terms), word for word:
+ * words.test.ts fails when one drifts. Change the glossary entry and this together. `step` is the guide step whose card shows
  * the word (1 to 6), or null for a word only the Help dialog lists.
  */
 export interface GuideWord {
@@ -13,7 +14,7 @@ export interface GuideWord {
 export const GUIDE_WORDS: readonly GuideWord[] = [
   {
     term: "Rekordbox file",
-    def: "The list of your tracks and playlists that Rekordbox writes out. CuePoint reads it; it never changes Rekordbox.",
+    def: "The list of your tracks and playlists that Rekordbox writes out (rekordbox.xml). CuePoint reads it; it never changes Rekordbox.",
     step: 1,
   },
   {
@@ -48,12 +49,12 @@ export const GUIDE_WORDS: readonly GuideWord[] = [
   },
   {
     term: "Key",
-    def: "A track's musical key, as Beatport gives it after a match, in the notation chosen in Settings.",
+    def: "A track's musical key, written in the notation chosen in Settings (Camelot, \"8A\", by default; or Musical, \"Am\", or Both) with its name (\"A minor\") in Track details. It is the key you typed, or else the key of the track's confirmed Beatport match. Rekordbox's key is never used; a track with neither shows \"—\".",
     step: null,
   },
   {
     term: "Set",
-    def: "A running order prepared on Prepare: tracks in the order you will play them, in chapters, with planned times.",
+    def: "A running order prepared on the Prepare page: tracks in the order you will play them, in chapters, with planned times. It sits in the Collections tree beside Collections, and a track may be in it more than once.",
     step: null,
   },
   {

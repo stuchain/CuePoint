@@ -30,9 +30,9 @@ as they are replaced.
 
 **Help › Words CuePoint uses** lists the terms below that the Get started guide explains, with Key, Set, Collection, Dig and Wantlist, in one dialog.
 
-- **Rekordbox file**: The `rekordbox.xml` you import: a file Rekordbox saved with its tracks and playlists.
-- **Beatport sign-in**: Your Beatport account, so CuePoint can look tracks up and Discover can find new music. Beatport's own page opens for it; CuePoint never sees your password.
-- **To check**: A Beatport match CuePoint is not sure about. It waits for you to use it or leave it out.
+- **Rekordbox file**: The list of your tracks and playlists that Rekordbox writes out (`rekordbox.xml`). CuePoint reads it; it never changes Rekordbox.
+- **Beatport sign-in**: Your Beatport account, so CuePoint can look tracks up and Discover can find new music. CuePoint asks Beatport's own page for it and never sees your password.
+- **To check**: A match CuePoint is not sure about. It waits for you to use it or leave it out.
 - **Confirmed**: A match you agreed with, or one CuePoint was sure about. Its values are ready to sync.
 - **Sync**: Writes the values you confirmed into your music files. It is the only time CuePoint changes a file, and Undo puts the files back.
 - **Reload Tag**: Rekordbox's own command that reads a track's file again. Needed after every Sync.
@@ -68,12 +68,10 @@ as they are replaced.
   Organize, Beatport and More, then "N selected ×". A track's right-click menu holds the same
   four groups. On Discover's artist and label pages and on Similar tracks the bar is shorter
   (Play and More), and the right-click menu there holds the same groups.
-- **Collection**: Your own list of tracks in CuePoint, made by hand or as a Smart
-  Collection that fills itself from rules. It is not Rekordbox's Collection, which is
-  every track in your library.
+- **Smart Collection**: A Collection that fills itself from rules, so it changes as your library does.
 - **Playlist**: A named collection of tracks inside the Rekordbox XML.
 - **Preflight**: In the command-line tool, validation checks that run before processing.
-- **Match**: A Beatport result associated with an input track.
+- **Match**: CuePoint looks each track up on Beatport and brings back its key, genre, label and year.
 - **Low-confidence**: A match with a score below the acceptance threshold.
 - **Run summary**: In the command-line tool, a post-run report with counts, duration, and output paths.
 - **Set**: A running order prepared on the [Prepare](prepare.md) page: tracks in
