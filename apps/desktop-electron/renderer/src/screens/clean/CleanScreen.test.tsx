@@ -941,7 +941,7 @@ describe("opening one track from the Library (CLEAN-13)", () => {
     expect(await screen.findByRole("region", { name: "Review All tracks" })).toBeInTheDocument();
     const panel = await screen.findByRole("complementary", { name: /^Candidates for / });
     expect(panel).toHaveTextContent("Track 2");
-    expect(bridge.getMatchReview).toHaveBeenCalledWith({ limit: 2000 });
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ limit: 2000, order: "score" });
     await waitFor(() => expect(bridge.getTrackMatches).toHaveBeenCalledWith({ trackId: 2 }));
   });
 
@@ -1068,7 +1068,7 @@ describe("matching what is ticked (C22)", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Review all/ }));
     expect(await screen.findByRole("region", { name: /^Review all/ })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /^Review/ })).toBeNull();
-    await waitFor(() => expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 14, limit: 2000 }));
+    await waitFor(() => expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 14, limit: 2000, order: "score" }));
     expect(await screen.findByRole("region", { name: /^Review all/ })).toHaveTextContent(/3 tracks \u00b7 2 ticked to sync/);
     // Every track, not only the ones to check.
     expect(await screen.findByText("Track 3 · Artist 3")).toBeInTheDocument();
@@ -1083,7 +1083,7 @@ describe("matching what is ticked (C22)", () => {
     renderClean(undefined, "playlists");
     fireEvent.click(await screen.findByRole("button", { name: /^Review All tracks/ }));
     expect(await screen.findByRole("region", { name: "Review All tracks" })).toBeInTheDocument();
-    await waitFor(() => expect(bridge.getMatchReview).toHaveBeenCalledWith({ limit: 2000 }));
+    await waitFor(() => expect(bridge.getMatchReview).toHaveBeenCalledWith({ limit: 2000, order: "score" }));
     bridge.correctMatches = vi.fn().mockResolvedValue({ applied: { batch_id: "values", changed: 2 } });
     fireEvent.click(await screen.findByRole("button", { name: "Sync to files…" }));
     // The Sync window reads the ticked tracks of the whole collection, with no playlist or run named.
@@ -1123,7 +1123,7 @@ describe("when a match ends (C22)", () => {
     expect(await screen.findByRole("region", { name: "Review Warmup" }, { timeout: 3000 })).toBeInTheDocument();
     // One review at a time (D13): the first playlist, with no tab for any.
     expect(screen.queryByRole("tab", { name: /^Review/ })).toBeNull();
-    expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 12, limit: 2000 });
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 12, limit: 2000, order: "score" });
     expect(screen.queryByText(/matched ·/)).toBeNull();
     expect(screen.queryByText("Matching finished")).toBeNull();
   });
@@ -1181,7 +1181,7 @@ describe("when a match ends (C22)", () => {
     expect(await screen.findByText("hj matched · 15 confirmed · 9 to check")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     expect(await screen.findByRole("region", { name: "Review hj" })).toBeInTheDocument();
-    await waitFor(() => expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 13, limit: 2000 }));
+    await waitFor(() => expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 13, limit: 2000, order: "score" }));
   });
 });
 

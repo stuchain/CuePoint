@@ -86,11 +86,20 @@ export function removeTableEnvironment() {
 /** The review as the engine answers it: plan order, a page, and the counts and the tick count for all of them. */
 function reviewAnswer(
   all: ReviewTrack[],
-  params: { after?: string; limit?: number; tickedIds?: boolean } = {},
+  params: { after?: string; limit?: number; tickedIds?: boolean; order?: "list" | "score" } = {},
 ) {
-  // A cursor is "<rank>:<track id>" and the fixture's rank is its id, so reading on is "ids after".
-  const after = params.after ? Number(params.after.split(":")[1]) : -1;
-  const page = all.filter((row) => row.track_id > after).slice(0, params.limit ?? 20000);
+  // The score order puts the lowest match first and a track with no match last, a tie in plan order;
+  // a cursor is the row's own `cursor`, and reading on is "the rows after that one".
+  const listed =
+    params.order === "score"
+      ? [...all].sort((a, b) => {
+          const left = a.candidate ? a.candidate.score : Number.POSITIVE_INFINITY;
+          const right = b.candidate ? b.candidate.score : Number.POSITIVE_INFINITY;
+          return left === right ? a.track_id - b.track_id : left - right;
+        })
+      : all;
+  const at = params.after ? listed.findIndex((row) => row.cursor === params.after) : -1;
+  const page = listed.slice(at + 1).slice(0, params.limit ?? 20000);
   const answer = reviewOf(page, { total: all.length, counts: reviewOf(all).counts });
   return {
     ...answer,
@@ -200,7 +209,7 @@ export function installMatchBridge(
       world.runs = world.runs.filter((one) => !job_ids.includes(one.job_id));
       return { deleted: gone.length };
     }),
-    getMatchReview: vi.fn(async (params?: { after?: string; limit?: number; tickedIds?: boolean }) =>
+    getMatchReview: vi.fn(async (params?: { after?: string; limit?: number; tickedIds?: boolean; order?: "list" | "score" }) =>
       reviewAnswer(world.review, params),
     ),
     startCleanMatch: vi.fn().mockResolvedValue({

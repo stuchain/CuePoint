@@ -340,7 +340,7 @@ describe("Opening a run", () => {
     // No Review tab: the step bar offers the way back (D13, F2 B).
     expect(screen.queryByRole("tab", { name: /^Review/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Pick playlists" })).toBeInTheDocument();
-    expect(bridge.getMatchReview).toHaveBeenCalledWith({ jobId: "job-1", limit: 2000 });
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ jobId: "job-1", limit: 2000, order: "score" });
     expect(await screen.findAllByText("Track 2 · Artist 2", undefined, LOADED)).not.toHaveLength(0);
   });
 
@@ -349,7 +349,7 @@ describe("Opening a run", () => {
     await screen.findByRole("table", { name: /Every match run/ }, LOADED);
     fireEvent.click(screen.getByRole("button", { name: `Open ${WHOLE}` }));
     expect(await screen.findByRole("region", { name: "Review All tracks" })).toBeInTheDocument();
-    expect(bridge.getMatchReview).toHaveBeenCalledWith({ jobId: "job-2", limit: 2000 });
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ jobId: "job-2", limit: 2000, order: "score" });
   });
 
   it("marks the run that is open", async () => {

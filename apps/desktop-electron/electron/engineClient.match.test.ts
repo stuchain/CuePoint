@@ -298,6 +298,16 @@ describe("match review", () => {
     expect(second.searchParams.get("after")).toBe("0:1999");
     expect(second.searchParams.get("limit")).toBe("2000");
   });
+
+  it("asks for the lowest match first with order, and sends nothing for the run's own order", async () => {
+    const calls = engineAnswering(json(200, { job_id: "r", label: null, total: 0, counts: {}, tracks: [] }));
+
+    await client().getMatchReview({ jobId: "r", order: "score" });
+    await client().getMatchReview({ jobId: "r" });
+
+    expect(new URL(calls[0]!.url).searchParams.get("order")).toBe("score");
+    expect(new URL(calls[1]!.url).searchParams.has("order")).toBe(false);
+  });
 });
 
 describe("ticking tracks of a review", () => {

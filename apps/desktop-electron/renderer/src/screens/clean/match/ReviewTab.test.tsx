@@ -118,11 +118,12 @@ afterEach(() => {
 });
 
 describe("the table", () => {
-  it("reads every track of the playlist, in plan order", async () => {
+  it("reads every track of the playlist, the lowest match first", async () => {
     renderTab();
     await loaded();
-    expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 7, limit: 2000 });
-    expect(order()).toEqual([1, 2, 3, 4, 5]);
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 7, limit: 2000, order: "score" });
+    // Lowest match first, the tracks with no match last, a tie in plan order.
+    expect(order()).toEqual([1, 2, 4, 3, 5]);
   });
 
   it("says what each row is: its status, your track and the Beatport match", async () => {
@@ -139,14 +140,14 @@ describe("the table", () => {
     expect(within(rowOf(2)).getByText("Confirmed")).toHaveClass("cp-quiet-ok");
     expect(first.getByText("To check")).toHaveClass("cp-badge--warning");
     expect(within(rowOf(3)).getByText("No match")).toBeInTheDocument();
-    expect(within(rowOf(3)).getByText("—")).toBeInTheDocument();
+    expect(within(rowOf(3)).getAllByText("—").length).toBeGreaterThan(0);
     expect(within(rowOf(5)).getByText("Search failed")).toBeInTheDocument();
   });
 
   it("is a table with named columns, and a tick named for each track", async () => {
     renderTab();
     await loaded();
-    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["", "Status", "Your track", "Beatport", "Preview"]);
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["", "Status", "Your track", "Beatport", "Match", "Key", "Genre", "Preview"]);
     expect(screen.getByRole("checkbox", { name: "Sync Track 1 · Artist 1" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Tick every track with a match" })).toBeInTheDocument();
     expect(screen.getByRole("table")).toHaveClass("cp-data-table");
@@ -253,7 +254,7 @@ describe("ticking", () => {
     await loaded();
     await userEvent.click(screen.getByRole("checkbox", { name: "Sync Track 1 · Artist 1" }));
     await userEvent.click(screen.getByRole("checkbox", { name: "Sync Track 4 · Artist 4" }));
-    expect(order()).toEqual([1, 2, 3, 4, 5]);
+    expect(order()).toEqual([1, 2, 4, 3, 5]);
   });
 
   it("puts a tick back, and says why, when the engine refuses it", async () => {
@@ -527,7 +528,7 @@ describe("a long review", () => {
     await loaded();
     await userEvent.click(screen.getByRole("button", { name: "Show all 3" }));
     await waitFor(() => expect(order()).toEqual([1, 2, 3]));
-    expect(bridge.getMatchReview).toHaveBeenLastCalledWith({ playlistId: 7, after: "2:2", limit: 2000 });
+    expect(bridge.getMatchReview).toHaveBeenLastCalledWith({ playlistId: 7, after: "2:2", limit: 2000, order: "score" });
   });
 });
 
@@ -552,7 +553,8 @@ describe("keys and selection follow the Library's table (C190, C191)", () => {
     expect(rowOf(1)).toHaveAttribute("aria-selected", "false");
     press("ArrowDown", { shiftKey: true });
     await waitFor(() => expect(screen.getByText("2 selected")).toBeInTheDocument());
-    expect(rowOf(3)).toHaveAttribute("aria-selected", "true");
+    // The rows run lowest match first: track 4 follows track 2, and 3 (no match) comes last.
+    expect(rowOf(4)).toHaveAttribute("aria-selected", "true");
   });
 
   it("extends with Shift+Down twice from where the cursor is, even with the panel open", async () => {
@@ -639,7 +641,7 @@ describe("selecting rows and the right-click menu", () => {
     renderTab();
     await loaded();
     fireEvent.click(rowOf(1), { ctrlKey: true });
-    fireEvent.click(rowOf(3), { ctrlKey: true });
+    fireEvent.click(rowOf(4), { ctrlKey: true });
     expect(rowOf(1)).toHaveAttribute("aria-selected", "true");
     expect(rowOf(2)).toHaveAttribute("aria-selected", "false");
     expect(screen.getByText("2 selected")).toBeInTheDocument();
@@ -701,5 +703,177 @@ describe("selecting rows and the right-click menu", () => {
     // Moved for M410: the block has a separator above it and no "This page" title.
     expect(within(menu).queryByText("This page")).not.toBeInTheDocument();
     expect(within(menu).getAllByRole("separator").length).toBeGreaterThan(0);
+  });
+});
+
+describe("the Match, Key and Genre columns (E5/K5)", () => {
+  function cells(id: number) {
+    const row = rowOf(id);
+    return {
+      match: row.querySelector<HTMLElement>("td.review-col--match")!,
+      key: row.querySelector<HTMLElement>("td.review-col--key")!,
+      genre: row.querySelector<HTMLElement>("td.review-col--genre")!,
+    };
+  }
+
+  it("says the match as a percent, amber below 75, and a dash for a track with no match", async () => {
+    world.review = [
+      reviewTrack(1, "matched"),
+      reviewTrack(2, "to_check", { candidate: { ...reviewTrack(2, "to_check").candidate!, score: 68.4 } }),
+      reviewTrack(3, "not_found"),
+    ];
+    renderTab();
+    await loaded();
+    expect(cells(1).match).toHaveTextContent("90%");
+    expect(cells(1).match.querySelector(".review-match--low")).toBeNull();
+    expect(cells(2).match).toHaveTextContent("68%");
+    expect(cells(2).match.querySelector(".review-match--low")).not.toBeNull();
+    expect(cells(3).match).toHaveTextContent("—");
+  });
+
+  it("sets the old key beside the new one, the new in the changed tone", async () => {
+    world.review = [reviewTrack(1, "matched", { key: "5A" }), reviewTrack(2, "matched", { key: null })];
+    renderTab();
+    await loaded();
+    expect(cells(1).key).toHaveTextContent("5A → 8A");
+    expect(cells(1).key.querySelector(".review-change__new")).toHaveTextContent("8A");
+    expect(cells(2).key).toHaveTextContent("— → 8A");
+  });
+
+  it("draws the keys as chips, and shows a key of your own alone, with why", async () => {
+    world.review = [
+      reviewTrack(1, "matched", { key: "5A", key_source: "file" }),
+      reviewTrack(2, "matched", { key: "5A", key_source: "yours" }),
+    ];
+    renderTab();
+    await loaded();
+    const [before, after] = cells(1).key.querySelectorAll(".key-chip");
+    expect(before).toHaveClass("key-chip--5A");
+    expect(after).toHaveClass("key-chip--8A");
+    expect(cells(1).key.querySelector(".review-change__new .key-chip--8A")).not.toBeNull();
+    // A correction beats Beatport: no arrow, no new value.
+    expect(cells(2).key.querySelectorAll(".key-chip")).toHaveLength(1);
+    expect(cells(2).key).toHaveTextContent("5A, set by you");
+    expect(cells(2).key).not.toHaveTextContent("→");
+    expect(cells(2).key.querySelector(".review-change__new")).toBeNull();
+    expect(cells(2).key.querySelector('[data-hint="Your key: the match does not change it"]')).not.toBeNull();
+  });
+
+  it("says just the value when the match agrees, and the same for the genre", async () => {
+    world.review = [
+      reviewTrack(1, "matched"),
+      reviewTrack(2, "matched", { genre: "House" }),
+      reviewTrack(3, "matched", { genre: null }),
+    ];
+    renderTab();
+    await loaded();
+    expect(cells(1).key).toHaveTextContent(/^8A$/);
+    expect(cells(1).key.querySelector(".review-change__new")).toBeNull();
+    expect(cells(1).genre).toHaveTextContent(/^Techno$/);
+    expect(cells(2).genre).toHaveTextContent("House → Techno");
+    expect(cells(2).genre.querySelector(".review-change__new")).toHaveTextContent("Techno");
+    expect(cells(3).genre).toHaveTextContent("— → Techno");
+  });
+
+  it("keeps what a track had when there is no match, and a dash when it had nothing", async () => {
+    world.review = [reviewTrack(1, "not_found", { key: "5A", genre: "House" }), reviewTrack(2, "not_found", { key: null, genre: null })];
+    renderTab();
+    await loaded();
+    expect(cells(1).key).toHaveTextContent(/^5A$/);
+    expect(cells(1).genre).toHaveTextContent(/^House$/);
+    expect(cells(2).key).toHaveTextContent("—");
+    expect(cells(2).genre).toHaveTextContent("—");
+  });
+});
+
+describe("the Match order", () => {
+  function header() {
+    return screen.getByRole("columnheader", { name: /^Match/ });
+  }
+
+  it("starts lowest first, says so, and the header switches to the list order and back", async () => {
+    world.review = [
+      reviewTrack(1, "matched"),
+      reviewTrack(2, "to_check", { candidate: { ...reviewTrack(2, "to_check").candidate!, score: 60 } }),
+      reviewTrack(3, "not_found"),
+    ];
+    renderTab();
+    await loaded();
+    expect(order()).toEqual([2, 1, 3]);
+    expect(header()).toHaveAttribute("aria-sort", "ascending");
+    expect(header().querySelector("[data-icon='arrow-up']")).not.toBeNull();
+
+    bridge.getMatchReview.mockClear();
+    await userEvent.click(within(header()).getByRole("button"));
+    await waitFor(() => expect(order()).toEqual([1, 2, 3]));
+    // The run's own order is the engine's default: nothing is asked for.
+    expect(bridge.getMatchReview.mock.calls.at(-1)?.[0]).not.toHaveProperty("order");
+    expect(header()).toHaveAttribute("aria-sort", "none");
+
+    await userEvent.click(within(header()).getByRole("button"));
+    await waitFor(() => expect(order()).toEqual([2, 1, 3]));
+    expect(bridge.getMatchReview).toHaveBeenCalledWith(expect.objectContaining({ order: "score" }));
+  });
+});
+
+describe("Confirm N ticked", () => {
+  beforeEach(() => {
+    world.review = [
+      reviewTrack(1, "to_check"),
+      reviewTrack(2, "to_check"),
+      reviewTrack(3, "to_check", { ticked: false }),
+      reviewTrack(4, "matched"),
+    ];
+  });
+
+  it("counts the ticked tracks still to check, beside Next to check", async () => {
+    renderTab();
+    await loaded();
+    const button = await screen.findByRole("button", { name: "Confirm 2 ticked" }, LOADED);
+    expect(button).toBeEnabled();
+    expect(button.closest(".review__filter")).toContainElement(screen.getByRole("button", { name: "Next to check" }));
+  });
+
+  it("accepts exactly those tracks, then reads the table and tells the page", async () => {
+    const { props } = renderTab();
+    await loaded();
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm 2 ticked" }, LOADED));
+    await waitFor(() =>
+      expect(bridge.decideMatch).toHaveBeenCalledWith({ decision: "accept", selection: { track_ids: [1, 2] } }),
+    );
+    await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
+    expect(bridge.decideMatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the engine again for the ticked ids when it is pressed, so a swapped tick is not missed", async () => {
+    renderTab();
+    await loaded();
+    const button = await screen.findByRole("button", { name: "Confirm 2 ticked" }, LOADED);
+    // One tick moved from track 2 to track 3 behind the table's back: the count is still 2.
+    world.review = world.review.map((row) =>
+      row.track_id === 2 ? { ...row, ticked: false } : row.track_id === 3 ? { ...row, ticked: true } : row,
+    );
+
+    await userEvent.click(button);
+
+    await waitFor(() =>
+      expect(bridge.decideMatch).toHaveBeenCalledWith({ decision: "accept", selection: { track_ids: [1, 3] } }),
+    );
+  });
+
+  it("is hidden when no ticked track is still to check", async () => {
+    world.review = [reviewTrack(1, "matched"), reviewTrack(2, "to_check", { ticked: false })];
+    renderTab();
+    await loaded();
+    await waitFor(() => expect(bridge.getMatchReview).toHaveBeenCalledWith(expect.objectContaining({ tickedIds: true })));
+    expect(screen.queryByRole("button", { name: /^Confirm \d+ ticked$/ })).toBeNull();
+  });
+
+  it("says why when the engine refuses", async () => {
+    bridge.decideMatch.mockRejectedValueOnce(new Error("The library is busy"));
+    renderTab();
+    await loaded();
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm 2 ticked" }, LOADED));
+    expect(await screen.findByText(/library is busy/i, undefined, LOADED)).toBeInTheDocument();
   });
 });

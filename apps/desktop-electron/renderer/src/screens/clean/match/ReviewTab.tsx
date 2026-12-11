@@ -25,7 +25,7 @@ import { Button, Hint, Kbd, Notice, useToast } from "../../../components";
 import { SkeletonTable } from "../SkeletonTable";
 import { SelectionBar } from "../../../components/SelectionBar";
 import { TrackContextMenu, type TrackContextMenuItem } from "../../../components/TrackContextMenu";
-import { countNoun } from "../../../format/counts";
+import { countNoun, formatCount } from "../../../format/counts";
 import { RETRY, SYNC, UNDO, couldNot } from "../../../format/words";
 import { toQueueItem, queuedMessage } from "../../library/useLibraryPlayback";
 import { writeClipboard } from "../../library/trackClipboard";
@@ -49,7 +49,7 @@ import {
   toCheckOnlyLabel,
   type ReviewShow,
 } from "./reviewList";
-import { useMatchReview, type ReviewSource } from "./useMatchReview";
+import { useMatchReview, type ReviewOrder, type ReviewSource } from "./useMatchReview";
 import { useReviewTicks } from "./useReviewTicks";
 
 interface ReviewTabProps {
@@ -95,7 +95,10 @@ export function ReviewTab({
 }: ReviewTabProps) {
   const { push } = useToast();
   const [reads, setReads] = useState(0);
-  const { review, loading, error, hasMore, loadMore, loadAll, patchTrack } = useMatchReview(source, version + reads);
+  // The lowest match first is how a review opens: those are the ones to look at. The Match header
+  // switches to the run's own order and back.
+  const [order, setOrder] = useState<ReviewOrder>("score");
+  const { review, loading, error, hasMore, loadMore, loadAll, patchTrack } = useMatchReview(source, version + reads, order);
   const [panel, setPanel] = useState<number | null>(null);
   const [current, setCurrent] = useState<number | null>(null);
   const [focusToken, setFocusToken] = useState(0);
@@ -105,6 +108,8 @@ export function ReviewTab({
   const reread = useCallback(() => setReads((count) => count + 1), []);
   const ticks = useReviewTicks(source, patchTrack, reread);
   const [choosing, setChoosing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const toggleOrder = useCallback(() => setOrder((now) => (now === "score" ? "list" : "score")), []);
 
   // "To check only" (M508): the tracks that wait for a decision, out of however many were matched;
   // or, from "no match" in the step bar's what's-left line, only the tracks Beatport found nothing for.
@@ -118,6 +123,36 @@ export function ReviewTab({
   const ticked = review?.ticked ?? 0;
   const tickable = counts.matched + counts.to_check;
   const noMatch = counts.not_found + counts.search_failed;
+
+  // The ticked tracks still to check, whatever has been read: the engine's own list, read again when
+  // a tick, a choice or a match changes what is ticked.
+  const [toConfirm, setToConfirm] = useState<number[]>([]);
+  const jobId = source.jobId;
+  const playlistId = source.playlistId;
+  const reviewKnown = review !== null;
+  // Another run or playlist: what was ticked there is not what is ticked here.
+  useEffect(() => {
+    setToConfirm([]);
+  }, [jobId, playlistId]);
+  useEffect(() => {
+    const read = window.cuepoint?.getMatchReview;
+    if (!read || !reviewKnown) return;
+    let cancelled = false;
+    void read({
+      ...(jobId ? { jobId } : {}),
+      ...(playlistId !== undefined ? { playlistId } : {}),
+      tickedIds: true,
+    })
+      .then((answer) => {
+        if (!cancelled) setToConfirm(answer.to_check_ids ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setToConfirm([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId, playlistId, reviewKnown, version, reads, ticked, counts.to_check]);
 
   // The step bar's step 4: it opens the Sync window from outside, and hears whether it is open.
   const handledSync = useRef<string | undefined>(syncRequest);
@@ -402,6 +437,43 @@ export function ReviewTab({
     [onChanged, patchTrack, reread],
   );
 
+  /** Confirm N ticked: accept the match each ticked track still to check proposes, in one decision. */
+  const confirmTicked = useCallback(async () => {
+    const decide = window.cuepoint?.decideMatch;
+    if (!decide) {
+      push(needsDesktopApp(), "warning");
+      return;
+    }
+    setConfirming(true);
+    try {
+      // The ticks may have changed since the count was read (one ticked, another unticked: the same
+      // count, other tracks): ask the engine again, right before deciding, for the ones to confirm.
+      const read = window.cuepoint?.getMatchReview;
+      const now = read
+        ? await read({
+            ...(jobId ? { jobId } : {}),
+            ...(playlistId !== undefined ? { playlistId } : {}),
+            tickedIds: true,
+          })
+        : null;
+      const ids = now ? (now.to_check_ids ?? []) : toConfirm;
+      if (ids.length === 0) {
+        setToConfirm([]);
+        return;
+      }
+      await decide({ decision: "accept", selection: { track_ids: ids } });
+      setSaid(`Confirmed ${countNoun(ids.length, "track")}.`);
+      push(`Confirmed ${countNoun(ids.length, "track")}`, "success");
+      reread();
+      onChanged();
+    } catch (cause) {
+      reportUnexpected(cause);
+      push(userMessage(cause), "warning");
+    } finally {
+      setConfirming(false);
+    }
+  }, [jobId, onChanged, playlistId, push, reread, toConfirm]);
+
   // ------------------------------------------------- the selection and its right-click menu
 
   /** The library's rows for these tracks, read one by one (the queue wants whole rows). */
@@ -536,7 +608,7 @@ export function ReviewTab({
     return (
       <section className="review" aria-label={`Review ${name}`}>
         {/* The table's shape while it loads, not a spinner (M373). */}
-        {loading && <SkeletonTable what="the tracks" columns={["", "Status", "Your track", "Beatport", ""]} />}
+        {loading && <SkeletonTable what="the tracks" columns={["", "Status", "Your track", "Beatport", "Match", "Key", "Genre", ""]} />}
       </section>
     );
   }
@@ -563,6 +635,13 @@ export function ReviewTab({
           />
           {show === "no_match" ? noMatchOnlyLabel(noMatch) : toCheckOnlyLabel(counts.to_check)}
         </label>
+        {toConfirm.length > 0 && (
+          <Hint text="Accept the Beatport match of every ticked track that is still to check">
+            <Button variant="primary" disabled={confirming || ticks.busy} onClick={() => void confirmTicked()}>
+              {`Confirm ${formatCount(toConfirm.length)} ticked`}
+            </Button>
+          </Hint>
+        )}
         <Hint text={counts.to_check === 0 ? "Nothing is waiting to be checked" : undefined}>
           <Button
             variant="secondary"
@@ -605,6 +684,8 @@ export function ReviewTab({
           allTicked={tickable > 0 && ticked >= tickable}
           someTicked={ticked > 0}
           tickable={tickable}
+          order={order}
+          onToggleOrder={toggleOrder}
         />
         {panelShown && (
           <CandidatePanel

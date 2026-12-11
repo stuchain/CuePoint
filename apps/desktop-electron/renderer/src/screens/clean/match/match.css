@@ -473,6 +473,38 @@
   overflow: visible;
 }
 
+/* Match, Key and Genre take what their values need; the titles get the rest. */
+.cp-data-table .review-col--match,
+.cp-data-table .review-col--key {
+  width: 1%;
+  max-width: none;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.cp-data-table .review-col--genre {
+  width: 12%;
+}
+
+/* A match scoring below 75 is worth a second look: amber, like the part of a match that differs. */
+.review-match--low {
+  color: var(--warning-text);
+}
+
+/* The value a match brings, set beside the one the track had: the changed tone. */
+.review-change__new {
+  color: var(--warning-text);
+}
+
+/* The Match header sorts: a button that reads as the header's own text. */
+.review-sort {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+
 /* The play button is the row's right end: wide enough for it and the cell's padding, never clipped. */
 .cp-data-table .review-col--preview {
   width: calc(var(--icon-size-lg) + 2 * var(--space-md));

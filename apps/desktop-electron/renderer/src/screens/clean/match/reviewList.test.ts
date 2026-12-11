@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import type { ReviewCandidate } from "../../../api/cuepointBridge.types";
 import {
+  LOW_MATCH_SCORE,
+  changeOf,
+  isLowMatch,
+  matchPercent,
   allTickedLine,
   hasNoMatch,
   leftOutWords,
@@ -199,5 +203,38 @@ describe("the review's filters (S5 A)", () => {
     expect(shownUnder("to_check", "not_found")).toBe(false);
     expect(shownUnder("no_match", "search_failed")).toBe(true);
     expect(shownUnder("no_match", "to_check")).toBe(false);
+  });
+});
+
+describe("the Match column", () => {
+  it("says the score as a whole percent, and nothing for a track with no match", () => {
+    expect(matchPercent(reviewTrack(1, "matched").candidate)).toBe("90%");
+    expect(matchPercent({ ...reviewTrack(1, "matched").candidate!, score: 86.6 })).toBe("87%");
+    expect(matchPercent(null)).toBeNull();
+  });
+
+  it("calls a score below 75 low, and 75 itself not", () => {
+    expect(LOW_MATCH_SCORE).toBe(75);
+    expect(isLowMatch(74.4)).toBe(true);
+    expect(isLowMatch(75)).toBe(false);
+    expect(isLowMatch(90)).toBe(false);
+  });
+});
+
+describe("what a match changes in a Key or Genre cell", () => {
+  it("is the value alone when the match says the same", () => {
+    expect(changeOf("8A", "8A")).toEqual({ before: "8A", after: "8A", changed: false });
+    expect(changeOf("Techno", " techno ")).toMatchObject({ changed: false });
+  });
+
+  it("is old to new when they differ, and a dash to new when there was none", () => {
+    expect(changeOf("5A", "8A")).toEqual({ before: "5A", after: "8A", changed: true });
+    expect(changeOf(null, "8A")).toEqual({ before: null, after: "8A", changed: true });
+    expect(changeOf("", "8A")).toMatchObject({ before: null, changed: true });
+  });
+
+  it("changes nothing when the match has no value", () => {
+    expect(changeOf("5A", null)).toEqual({ before: "5A", after: null, changed: false });
+    expect(changeOf(null, undefined)).toEqual({ before: null, after: null, changed: false });
   });
 });

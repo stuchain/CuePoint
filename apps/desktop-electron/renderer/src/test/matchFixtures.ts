@@ -256,6 +256,7 @@ export function reviewTrack(
           artists: `Beatport Artist ${id}`,
           mix: "Extended Mix",
           key: "A Minor",
+          key_camelot: "8A",
           bpm: 128,
           label: "Label Two",
           genre: "Techno",
@@ -265,6 +266,9 @@ export function reviewTrack(
         }
       : null,
     differing: status === "to_check" ? ["remix"] : [],
+    // The same key and genre as the match, so a row says only the value, not an arrow.
+    key: "8A",
+    genre: "Techno",
     ...overrides,
   };
 }

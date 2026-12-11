@@ -50,7 +50,10 @@ function bump(counts: MatchReview["counts"], status: ReviewTrack["status"], by: 
   return { ...counts, [status]: Math.max(0, counts[status] + by) };
 }
 
-export function useMatchReview(source: ReviewSource | null, version = 0): MatchReviewState {
+/** How a review is listed: the run's own order, or the lowest match first (a cursor belongs to its order). */
+export type ReviewOrder = "list" | "score";
+
+export function useMatchReview(source: ReviewSource | null, version = 0, order: ReviewOrder = "list"): MatchReviewState {
   const [review, setReview] = useState<MatchReview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +62,8 @@ export function useMatchReview(source: ReviewSource | null, version = 0): MatchR
   const jobId = source?.jobId;
   const playlistId = source?.playlistId;
   // The table starts clean for another source and stays in view while the same one is read again.
-  const wanted = source ? `${jobId ?? ""}|${playlistId ?? ""}` : null;
+  // Another order starts clean too: the cursors of the rows read belong to the order they were read in.
+  const wanted = source ? `${jobId ?? ""}|${playlistId ?? ""}|${order}` : null;
 
   const read = useCallback(
     (after: string | null, limit: number) => {
@@ -70,9 +74,10 @@ export function useMatchReview(source: ReviewSource | null, version = 0): MatchR
         ...(playlistId !== undefined ? { playlistId } : {}),
         ...(after ? { after } : {}),
         limit,
+        ...(order === "score" ? { order } : {}),
       });
     },
-    [jobId, playlistId],
+    [jobId, playlistId, order],
   );
   // How many rows are loaded, for a re-read to ask for as many.
   const loadedRows = useRef(0);

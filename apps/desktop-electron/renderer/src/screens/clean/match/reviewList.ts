@@ -177,3 +177,38 @@ export function hasNoMatch(status: string): boolean {
 export function shownUnder(show: ReviewShow, status: string): boolean {
   return show === "all" || (show === "to_check" ? status === "to_check" : hasNoMatch(status));
 }
+
+/** A match scoring below this is drawn in the warning colour: worth a second look. */
+export const LOW_MATCH_SCORE = 75;
+
+/** The Match column's number: the score as a whole percent, or null for a track with no match. */
+export function matchPercent(candidate: ReviewCandidate | null): string | null {
+  return candidate ? `${Math.round(candidate.score)}%` : null;
+}
+
+/** Whether a score is one to look at again. */
+export function isLowMatch(score: number): boolean {
+  return score < LOW_MATCH_SCORE;
+}
+
+/** What a match does to a Key or Genre cell: the value before, the value after and whether they differ. */
+export interface CellChange {
+  before: string | null;
+  after: string | null;
+  changed: boolean;
+}
+
+function clean(value: string | null | undefined): string | null {
+  const text = value?.trim();
+  return text ? text : null;
+}
+
+/**
+ * The old and new value of a cell. A match with no value changes nothing; one that says the same
+ * (ignoring case) changes nothing either, so the cell shows just the value.
+ */
+export function changeOf(before: string | null | undefined, after: string | null | undefined): CellChange {
+  const old = clean(before);
+  const next = clean(after);
+  return { before: old, after: next, changed: next !== null && next.toLowerCase() !== (old ?? "").toLowerCase() };
+}

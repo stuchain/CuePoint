@@ -24,11 +24,14 @@ import { Badge } from "../../../components/Badge";
 import { EmptyState } from "../../../components/EmptyState";
 import { Hint } from "../../../components/Hint";
 import { MissingValue } from "../../../components/MissingValue";
+import { PixelIcon } from "../../../components/PixelIcon";
 import { PlayButton } from "../../../components/PlayButton";
 import { ShowMore } from "../../../components/ShowMore";
 import { useBeatportPreview } from "../../../components/preview/useBeatportPreview";
+import { KeyChip } from "../../../components/wheel/KeyChip";
 import { DISPUTED_HINT } from "../cleanFormat";
-import { matchParts, statusIsQuiet, statusLabel, statusTone } from "./reviewList";
+import { changeOf, isLowMatch, matchParts, matchPercent, statusIsQuiet, statusLabel, statusTone, type CellChange } from "./reviewList";
+import type { ReviewOrder } from "./useMatchReview";
 
 /** The row height before it has been measured (the table's own is `--row-height`), and the rows drawn beyond the ones in view. */
 const ROW_HEIGHT = 26;
@@ -67,6 +70,41 @@ interface ReviewTableProps {
   someTicked: boolean;
   /** Tracks with a match: none, and the header tick has nothing to do. */
   tickable: number;
+  /** How the rows are listed: the lowest match first (the default) or the run's own order. */
+  order: ReviewOrder;
+  /** The Match header: switch between the two orders. */
+  onToggleOrder: () => void;
+}
+
+/** A Key or Genre cell: the value alone when the match agrees, otherwise "old → new" with the new in the changed tone. */
+function ChangeCell({ change }: { change: CellChange }) {
+  if (change.before === null && change.after === null) return <MissingValue />;
+  if (!change.changed) return <>{change.before ?? change.after}</>;
+  return (
+    <>
+      {change.before ?? "—"} → <span className="review-change__new">{change.after}</span>
+    </>
+  );
+}
+
+/**
+ * A Key cell: the chip of the key the track had, "old → new" with the new one in the changed tone
+ * when the match brings another (both as chips, so the Keys written as setting and the colours
+ * apply). A key that is the person's own is shown alone: a correction beats Beatport, so
+ * confirming the match does not change it.
+ */
+function KeyChange({ change, source }: { change: CellChange; source: "yours" | "file" | null | undefined }) {
+  if (change.before === null && change.after === null) return <MissingValue />;
+  if (source === "yours" && change.before !== null) {
+    return <KeyChip value={change.before} source="yours" hint="Your key: the match does not change it" />;
+  }
+  const before = <KeyChip value={change.before} source={change.before !== null ? source : null} />;
+  if (!change.changed) return before;
+  return (
+    <>
+      {before} → <span className="review-change__new"><KeyChip value={change.after} /></span>
+    </>
+  );
 }
 
 function RowPreview({ row }: { row: ReviewTrack }) {
@@ -198,6 +236,21 @@ const ReviewRow = memo(function ReviewRow({
           ))
         )}
       </td>
+      <td className="review-col--match">
+        {row.candidate ? (
+          <span className={isLowMatch(row.candidate.score) ? "review-match--low" : undefined}>
+            {matchPercent(row.candidate)}
+          </span>
+        ) : (
+          <MissingValue />
+        )}
+      </td>
+      <td className="review-col--key">
+        <KeyChange change={changeOf(row.key, row.candidate?.key_camelot)} source={row.key_source} />
+      </td>
+      <td className="review-col--genre" data-cut-hint>
+        <ChangeCell change={changeOf(row.genre, row.candidate?.genre)} />
+      </td>
       <td className="review-col--preview review-row__preview">
         <RowPreview row={row} />
       </td>
@@ -223,6 +276,8 @@ export function ReviewTable({
   allTicked,
   someTicked,
   tickable,
+  order,
+  onToggleOrder,
 }: ReviewTableProps) {
   const tableRef = useRef<HTMLDivElement>(null);
   const headerTick = useRef<HTMLInputElement>(null);
@@ -283,7 +338,7 @@ export function ReviewTable({
   // drawn, the first drawn, so the table can always be tabbed into.
   const wanted = current ?? rows[0]?.track_id ?? null;
   const tabStop = windowRows.some((row) => row.track_id === wanted) ? wanted : (windowRows[0]?.track_id ?? null);
-  const columns = 5;
+  const columns = 8;
 
   // The callers' handlers change as the selection does; the rows are handed one object that
   // always calls the latest, so a new handler never draws every row again.
@@ -328,6 +383,19 @@ export function ReviewTable({
                 <Hint text="Beatport match" portal>
                   <span>Beatport</span>
                 </Hint>
+              </th>
+              <th scope="col" className="review-col--match" aria-sort={order === "score" ? "ascending" : "none"}>
+                <Hint text={order === "score" ? "Lowest match first. Click for the list order" : "List order. Click for the lowest match first"} portal>
+                  <button type="button" className="review-sort" onClick={onToggleOrder}>
+                    Match{order === "score" && <PixelIcon name="arrow-up" className="cp-pixel-icon--text cp-pixel-icon--after" />}
+                  </button>
+                </Hint>
+              </th>
+              <th scope="col" className="review-col--key">
+                Key
+              </th>
+              <th scope="col" className="review-col--genre">
+                Genre
               </th>
               <th scope="col" className="review-col--preview">
                 <span className="cp-visually-hidden">Preview</span>

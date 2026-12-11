@@ -264,14 +264,14 @@ describe("Review on a row", () => {
     // The search belongs to the lists; a review has its own selection.
     expect(screen.queryByLabelText("Filter playlists")).toBeNull();
     await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
-    expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 7, limit: 2000 });
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 7, limit: 2000, order: "score" });
   });
 
   it("reads the whole library's matched tracks for its row", async () => {
     renderArea();
     fireEvent.click(screen.getByRole("button", { name: /^Review All tracks/ }));
     await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
-    expect(bridge.getMatchReview).toHaveBeenCalledWith({ limit: 2000 });
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ limit: 2000, order: "score" });
   });
 
   it("shows one review at a time: opening another replaces it", async () => {
@@ -466,7 +466,7 @@ describe("Past matches", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Open/ }, LOADED));
     expect(await screen.findByRole("region", { name: "Review Peak time" }, LOADED)).toBeInTheDocument();
     await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
-    expect(bridge.getMatchReview).toHaveBeenCalledWith({ jobId: "job-9", limit: 2000 });
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ jobId: "job-9", limit: 2000, order: "score" });
   });
 });
 
@@ -475,7 +475,7 @@ describe("the Inspector's link", () => {
     renderArea({ focus: { token: "t", trackId: 3 } });
     expect(await screen.findByRole("region", { name: "Review All tracks" }, LOADED)).toBeInTheDocument();
     const panel = await screen.findByRole("complementary", { name: /^Candidates for / }, LOADED);
-    expect(within(panel).getByText("3 of 3")).toBeInTheDocument();
+    expect(within(panel).getByText("2 of 3")).toBeInTheDocument(); // lowest match first: the track with no match is last
   });
 });
 
@@ -540,7 +540,7 @@ describe("review follow-ups (batch 2 review)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Pick playlists" }));
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     expect(await screen.findByRole("region", { name: "Review All tracks" }, LOADED)).toBeInTheDocument();
-    expect(bridge.getMatchReview).not.toHaveBeenLastCalledWith({ jobId: "job-9", limit: 2000 });
+    expect(bridge.getMatchReview).not.toHaveBeenLastCalledWith({ jobId: "job-9", limit: 2000, order: "score" });
   });
 
   it("does not go back to a playlist that is gone after a reimport: Check opens the whole library", async () => {
