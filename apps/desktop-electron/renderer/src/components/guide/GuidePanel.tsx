@@ -65,7 +65,7 @@ function MenuPath({ items }: { items: string[] }) {
         <span key={item}>
           {index > 0 ? (
             <>
-              <PixelIcon name="chevron-right" size="sm" className="cp-guide__then" />
+              <PixelIcon name="chevron-right" size="sm" className="cp-pixel-icon--text cp-guide__then" />
               <span className="cp-visually-hidden"> then </span>
             </>
           ) : null}
