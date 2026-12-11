@@ -1,0 +1,22 @@
+/* Five stars and a heart on one row under the artist and label (E4). */
+.cp-track-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin-block-start: var(--space-xs);
+}
+
+.cp-track-rate__stars {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.cp-track-rate__star {
+  color: var(--fg-muted);
+}
+
+.cp-track-rate__star--on {
+  color: var(--warning-text);
+}

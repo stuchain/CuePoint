@@ -22,8 +22,53 @@ import {
 } from "./libraryClean";
 import { organizationMenuItems, type OrganizationMenuHandlers } from "./trackMenu";
 import { formatCount } from "../../format/counts";
+import { starLabel } from "./trackEdits";
 
 export type TrackActionGroupId = "play" | "organize" | "beatport" | "more";
+
+/** The bar's two quick buttons before Play (E4): Rate, a menu, and Favorite, a heart toggle. */
+export type QuickBarId = "rate" | "favorite";
+
+/** What the bar's More can hold for want of room: a group, or one of the quick buttons. */
+export type FoldedId = TrackActionGroupId | QuickBarId;
+
+/**
+ * The order the bar folds its buttons into More as it narrows: the quick buttons first, the heart
+ * before Rate, then the groups from the end (E4, M72).
+ */
+export function barFoldOrder(
+  quick: readonly QuickBarId[],
+  groupIds: readonly TrackActionGroupId[],
+): FoldedId[] {
+  return [...[...quick].reverse(), ...groupIds.filter((id) => id !== "more").reverse()];
+}
+
+/** Rate's menu: one to five stars, then Clear rating, which falls back to Rekordbox's (DEC-057). */
+export function rateBarItems(
+  onRate: (stars: number | null) => void,
+  /** The rating every selected track shares, marked in the menu; null when they differ or it is not known. */
+  current: number | null = null,
+): TrackContextMenuItem[] {
+  return [
+    ...[1, 2, 3, 4, 5].map((stars) => ({
+      id: `rate-${stars}`,
+      label: starLabel(stars),
+      ...(current !== null ? { checked: current === stars } : {}),
+      onSelect: () => onRate(stars),
+    })),
+    { id: "rate-clear", label: "Clear rating", separatorBefore: true, onSelect: () => onRate(null) },
+  ];
+}
+
+/** Favorite as one entry that names what it will do: remove only when every track is a favorite. */
+export function favoriteBarItem(
+  favorite: boolean | null,
+  onFavorite: (favorite: boolean) => void,
+): TrackContextMenuItem {
+  return favorite === true
+    ? { id: "unfavorite", label: "Remove from favorites", onSelect: () => onFavorite(false) }
+    : { id: "favorite", label: "Add to favorites", onSelect: () => onFavorite(true) };
+}
 
 /** The groups and their names, in the order the bar and the menu show them. */
 export const ACTION_GROUPS: readonly { id: TrackActionGroupId; label: string }[] = [

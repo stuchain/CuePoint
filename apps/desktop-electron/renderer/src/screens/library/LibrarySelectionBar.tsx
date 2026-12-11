@@ -17,9 +17,26 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button";
 import { Hint } from "../../components/Hint";
 import { SelectionBar } from "../../components/SelectionBar";
-import type { TrackActionGroup, TrackActionGroupId } from "./trackActions";
+import { TrackContextMenu } from "../../components/TrackContextMenu";
+import {
+  barFoldOrder,
+  rateBarItems,
+  type FoldedId,
+  type QuickBarId,
+  type TrackActionGroup,
+  type TrackActionGroupId,
+} from "./trackActions";
 import { useToolbarKeys } from "./useToolbarKeys";
 import "./LibrarySelectionBar.css";
+
+/** Rate and Favorite before Play (E4): what the selection shares, and what pressing them does. */
+export interface BarQuickActions {
+  rating: number | null;
+  /** True when every selected track is a favorite, false or null when not (or not known). */
+  favorite: boolean | null;
+  onRate: (stars: number | null) => void;
+  onFavorite: (favorite: boolean) => void;
+}
 
 interface LibrarySelectionBarProps {
   groups: readonly TrackActionGroup[];
@@ -36,8 +53,10 @@ interface LibrarySelectionBarProps {
   onOpenGroup: (
     id: TrackActionGroupId,
     anchor: { x: number; y: number; above?: number },
-    fold?: TrackActionGroupId[],
+    fold?: FoldedId[],
   ) => void;
+  /** Rate and Favorite before Play; absent on a page that cannot write them. */
+  quick?: BarQuickActions;
   onClear: () => void;
   /** Every track the view holds, and the way to take them all: "Select all 300" in the bar (M116). */
   selectAll?: { total: number; onSelectAll: () => void };
@@ -54,21 +73,28 @@ export function LibrarySelectionBar({
   onOpenGroup,
   onClear,
   selectAll,
+  quick,
 }: LibrarySelectionBarProps) {
   // How many of the groups before More are folded into it, counted from the end (M72).
   const [folded, setFolded] = useState(0);
   // B14: with every group folded and More still past the bar's end, More shows as "•••" alone.
   const [compact, setCompact] = useState(false);
-  const foldable = groups.filter((group) => group.id !== "more").length;
+  const quickIds: QuickBarId[] = quick ? ["rate", "favorite"] : [];
+  const groupIds = groups.map((group) => group.id);
+  // The quick buttons fold first, then the groups from the end (E4, M72).
+  const foldOrder = barFoldOrder(quickIds, groupIds);
+  const foldable = foldOrder.length;
   const hasMore = groups.some((group) => group.id === "more");
   const fold = hasMore ? Math.min(folded, foldable) : 0;
-  const foldedIds: TrackActionGroupId[] = groups
-    .filter((group) => group.id !== "more")
-    .slice(foldable - fold)
-    .map((group) => group.id);
-  const shownGroups = groups.filter((group) => !foldedIds.includes(group.id));
+  const cut = new Set<FoldedId>(foldOrder.slice(0, fold));
+  // In the order drawn, which is not the order they fold in.
+  const foldedIds: FoldedId[] = [...quickIds, ...groupIds].filter((id) => cut.has(id));
+  const shownGroups = groups.filter((group) => !cut.has(group.id));
+  const shownQuick = quickIds.filter((id) => !cut.has(id));
+  // The Rate menu is this bar's own: it opens above the bar's top edge, as a group's does (M290).
+  const [rateMenu, setRateMenu] = useState<{ x: number; y: number; above?: number } | null>(null);
 
-  const keys = useToolbarKeys(shownGroups.length);
+  const keys = useToolbarKeys(shownQuick.length + shownGroups.length);
   const none = selected === 0;
   const { reset: resetKeys } = keys;
 
@@ -107,10 +133,10 @@ export function LibrarySelectionBar({
         .filter((el): el is HTMLElement => el instanceof HTMLElement && el !== row)
         .reduce((most, el) => Math.max(most, -(Number.parseFloat(getComputedStyle(el).marginRight) || 0)), 0);
       const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
-      const order: TrackActionGroupId[] = groups.map((group) => group.id);
+      const order: FoldedId[] = [...quickIds, ...groupIds];
       const need = (k: number) => {
-        const cut: TrackActionGroupId[] = order.filter((id) => id !== "more").slice(foldable - k);
-        const ids = order.filter((id) => !cut.includes(id));
+        const out = foldOrder.slice(0, k);
+        const ids = order.filter((id) => !out.includes(id));
         const sum = ids.reduce((total, id) => total + (widths.current.get(id) ?? 0), 0);
         return sum + gap * Math.max(0, ids.length - 1);
       };
@@ -123,7 +149,9 @@ export function LibrarySelectionBar({
     const observer = new ResizeObserver(measure);
     observer.observe(bar);
     return () => observer.disconnect();
-  }, [foldable, groups, hasMore, keys.ref]);
+    // quickIds and groupIds are rebuilt each render from `quick` and `groups`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foldable, groups, hasMore, keys.ref, quick === undefined]);
 
   // The bar comes back with Tab landing on its first button, not wherever the arrows left it.
   useEffect(() => {
@@ -134,10 +162,23 @@ export function LibrarySelectionBar({
     if (keys.onKeyDown(event)) return;
     if (event.key !== "ArrowDown") return;
     // A menu button opens its list on the Down arrow, as a menu bar does.
-    const group = shownGroups[keys.current];
+    const at = keys.current;
+    if (at < shownQuick.length) {
+      if (shownQuick[at] !== "rate") return;
+      event.preventDefault();
+      openRate(event.target as HTMLElement);
+      return;
+    }
+    const group = shownGroups[at - shownQuick.length];
     if (!group || group.disabledReason) return;
     event.preventDefault();
     open(group.id, event.target as HTMLElement);
+  };
+
+  const openRate = (button: HTMLElement) => {
+    const rect = button.getBoundingClientRect();
+    const barTop = button.closest(".cp-selection-bar")?.getBoundingClientRect().top;
+    setRateMenu({ x: rect.left, y: rect.bottom, ...(barTop !== undefined ? { above: barTop } : {}) });
   };
 
   /** Under the button, above the bar's top edge (M290), with what More holds for want of room. */
@@ -151,10 +192,38 @@ export function LibrarySelectionBar({
     );
   };
 
+
   return (
     <SelectionBar count={selected} onClear={onClear} overlay selectAll={selectAll}>
       <div ref={keys.ref} className="library-selection-bar__groups" onKeyDown={onKeyDown}>
-        {shownGroups.map((group, index) => {
+        {quick && shownQuick.includes("rate") && (
+          <Button
+            variant="secondary"
+            data-group="rate"
+            icon="star"
+            menu
+            aria-expanded={rateMenu !== null}
+            {...keys.buttonProps(shownQuick.indexOf("rate"))}
+            onClick={(event) => openRate(event.currentTarget)}
+          >
+            Rate
+          </Button>
+        )}
+        {quick && shownQuick.includes("favorite") && (
+          <Hint text={quick.favorite === true ? "Remove from favorites" : "Add to favorites"}>
+            <Button
+              variant="secondary"
+              data-group="favorite"
+              iconOnly
+              icon={quick.favorite === true ? "heart" : "heart-outline"}
+              aria-label={quick.favorite === true ? "Remove from favorites" : "Favorite"}
+              {...keys.buttonProps(shownQuick.indexOf("favorite"))}
+              onClick={() => quick.onFavorite(quick.favorite !== true)}
+            />
+          </Hint>
+        )}
+        {shownGroups.map((group, position) => {
+          const index = shownQuick.length + position;
           const shared = {
             "data-group": group.id,
             "aria-expanded": openGroup === group.id,
@@ -184,6 +253,16 @@ export function LibrarySelectionBar({
           </span>
         )}
       </div>
+      {quick && rateMenu && (
+        <TrackContextMenu
+          x={rateMenu.x}
+          y={rateMenu.y}
+          above={rateMenu.above}
+          items={rateBarItems(quick.onRate, quick.rating)}
+          onClose={() => setRateMenu(null)}
+          label="Rate"
+        />
+      )}
     </SelectionBar>
   );
 }
