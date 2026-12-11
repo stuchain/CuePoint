@@ -52,7 +52,8 @@ export const SHOW_ME: Partial<Record<GuideStepId, ShowMeTarget>> = {
       text: "This says whether you are signed in. Signed out, matching and Discover do not work.",
     },
     missing: "Beatport's sign-in shows in the status strip at the bottom",
-    find: () => shown(".cp-status__beatport"),
+    // The strip's own button when it has one (a Sign in), else the words that say where you stand.
+    find: () => shown(".cp-status__beatport button, .cp-status__beatport a") ?? shown(".cp-status__beatport"),
   },
   match: {
     path: "/clean",
@@ -60,13 +61,13 @@ export const SHOW_ME: Partial<Record<GuideStepId, ShowMeTarget>> = {
       title: "Press Match",
       text: "Tick a playlist, then press this. Matching runs in the background, so you can keep working.",
     },
-    missing: "Open Clean first",
+    missing: "Open Clean's Playlists first",
     find: () => buttonCalled(MATCH_TICKED_LABEL),
   },
   check: {
     path: "/clean",
     tip: { title: "Next to check", text: "Jumps to the next track waiting for your decision." },
-    missing: "Open Clean first",
+    missing: "Open a playlist's review in Clean first",
     find: () => buttonCalled("Next to check"),
   },
   sync: {
@@ -75,12 +76,19 @@ export const SHOW_ME: Partial<Record<GuideStepId, ShowMeTarget>> = {
       title: "Sync to files",
       text: "Puts the confirmed values into your music files. You see every change first, and you can undo it.",
     },
-    missing: "Open Clean first",
+    missing: "Open a playlist's review in Clean first",
     find: () => buttonCalled("Sync to files…"),
   },
 };
 
-let asked: GuideStepId | null = null;
+/** What Show me was asked for: the step, and where to open the page (Clean's review of a playlist, say). */
+export interface ShowMeRequest {
+  step: GuideStepId;
+  /** Router state to open the page with, or undefined to open it plain. */
+  state?: Record<string, unknown>;
+}
+
+let asked: ShowMeRequest | null = null;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -94,10 +102,10 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** Ask for the spotlight on a step's control. */
-export function showMe(id: GuideStepId): void {
-  if (!SHOW_ME[id]) return;
-  asked = id;
+/** Ask for the spotlight on a step's control, opening its page with `state` when given. */
+export function showMe(step: GuideStepId, state?: Record<string, unknown>): void {
+  if (!SHOW_ME[step]) return;
+  asked = { step, state };
   emit();
 }
 
@@ -107,6 +115,6 @@ export function endShowMe(): void {
   emit();
 }
 
-export function useShowMe(): GuideStepId | null {
+export function useShowMe(): ShowMeRequest | null {
   return useSyncExternalStore(subscribe, () => asked, () => null);
 }

@@ -8,6 +8,7 @@
  */
 import { useSyncExternalStore } from "react";
 
+import { closeQueue } from "../player/queuePanelState";
 import {
   markOnboardingDone,
   markPhase14NoteSeen,
@@ -42,6 +43,14 @@ function change(patch: Partial<GuideData>): void {
   emit();
 }
 
+/** The sidebar entry's class: what Hide hands focus to. */
+export const GUIDE_ENTRY_CLASS = "cp-guide-entry";
+
+/** Moves focus to the sidebar entry, if there is one; the panel's Hide button is gone by then. */
+export function focusGuideEntry(): void {
+  document.querySelector<HTMLElement>(`.${GUIDE_ENTRY_CLASS}`)?.focus();
+}
+
 export function useGuideOpen(): boolean {
   return useSyncExternalStore(subscribe, () => open, () => false);
 }
@@ -59,7 +68,12 @@ export function useGuideEntryShown(): boolean {
   );
 }
 
+/**
+ * Asked for by hand (the sidebar entry, Help › Getting started): the queue, which would win the
+ * column, is closed so that what was asked for shows. The guide's own first opening does not call this.
+ */
 export function openGuide(): void {
+  closeQueue();
   if (open) return;
   open = true;
   change({ hidden: false });

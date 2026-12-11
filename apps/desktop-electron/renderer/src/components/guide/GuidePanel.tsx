@@ -14,6 +14,7 @@ import { PixelIcon } from "../PixelIcon";
 import { Select } from "../Select";
 import type { GuideStep, GuideStepId } from "./guideSteps";
 import type { PlaylistCandidate } from "./suggestPlaylist";
+import { useGuideWidth } from "./useGuideWidth";
 import { wordsForStep } from "./words";
 import "./GuidePanel.css";
 
@@ -38,7 +39,10 @@ export interface GuidePanelProps {
   onSignIn: () => void;
   onChoosePlaylist: (id: number) => void;
   onMatch: () => void;
+  /** Clean's Match › Playlists. */
   onOpenClean: () => void;
+  /** The chosen playlist's review in Clean: where Next to check and Sync to files are. */
+  onOpenReview: () => void;
   onOpenExport: () => void;
   onSeen: () => void;
   onShowMe: (id: GuideStepId) => void;
@@ -76,10 +80,10 @@ function WordCards({ step }: { step: number }) {
   return (
     <>
       {wordsForStep(step).map((word) => (
-        <aside key={word.term} className="cp-guide__word" aria-label={`Word: ${word.term}`}>
+        <div key={word.term} className="cp-guide__word" role="note" aria-label={`Word: ${word.term}`}>
           <p className="cp-guide__word-term">{word.term}</p>
           <p className="cp-guide__word-def">{word.def}</p>
-        </aside>
+        </div>
       ))}
     </>
   );
@@ -220,7 +224,7 @@ function MatchBody({ chosen, playlists, matching, onChoosePlaylist, onMatch, onO
 }
 
 function StepBody(props: BodyProps) {
-  const { step, chosen, toCheck, onSignIn, onOpenClean, onSeen, onShowMe } = props;
+  const { step, chosen, toCheck, onSignIn, onOpenReview, onSeen, onShowMe } = props;
   switch (step.id) {
     case "import":
       return <ImportBody onImport={props.onImport} onShowMe={onShowMe} />;
@@ -248,8 +252,8 @@ function StepBody(props: BodyProps) {
             {chosen ? ` in ${chosen.name}` : ""}. Use the match Beatport found, or leave it out. Sure ones are confirmed for you.
           </p>
           <div className="cp-guide__buttons">
-            <Button variant="primary" onClick={onOpenClean}>
-              Open Clean
+            <Button variant="primary" onClick={onOpenReview}>
+              Open the review
             </Button>
             <Button variant="secondary" onClick={() => onShowMe("check")}>Show me</Button>
           </div>
@@ -262,8 +266,8 @@ function StepBody(props: BodyProps) {
             Put the confirmed values into your music files: key, genre, label and year. You choose which, and you can undo it.
           </p>
           <div className="cp-guide__buttons">
-            <Button variant="primary" onClick={onOpenClean}>
-              Open Clean
+            <Button variant="primary" onClick={onOpenReview}>
+              Open the review
             </Button>
             <Button variant="secondary" onClick={() => onShowMe("sync")}>Show me</Button>
           </div>
@@ -308,8 +312,9 @@ function stateWord(status: GuideStep["status"]): string {
 export function GuidePanel(props: GuidePanelProps) {
   const { steps, doneCount, onHide, onSkip, onSkipAll, onTry, onOpenExport } = props;
   const headingId = useId();
+  const width = useGuideWidth();
   return (
-    <aside className="cp-guide" aria-labelledby={headingId}>
+    <aside className="cp-guide" aria-labelledby={headingId} style={{ width }}>
       <header className="cp-panel-header cp-side-head cp-guide__head">
         <h2 className="cp-panel-header__title" id={headingId}>
           Get started
@@ -341,7 +346,7 @@ export function GuidePanel(props: GuidePanelProps) {
                   {step.title}
                   <span className="cp-visually-hidden">, {stateWord(step.status)}</span>
                 </span>
-                {step.status === "now" && step.note ? (
+                {step.note ? (
                   <span className="cp-guide__step-note">
                     <span aria-hidden="true">· </span>
                     <span>{step.note}</span>
@@ -357,7 +362,6 @@ export function GuidePanel(props: GuidePanelProps) {
               {step.status === "now" ? (
                 <div className="cp-guide__step-body">
                   <StepBody {...props} step={step} />
-                  <WordCards step={step.number} />
                   {step.skipLabel ? (
                     <div className="cp-guide__skip">
                       <Button variant="quiet" onClick={() => onSkip(step.id)}>
@@ -366,6 +370,7 @@ export function GuidePanel(props: GuidePanelProps) {
                       {step.skipNote ? <p className="cp-guide__quiet">{step.skipNote}</p> : null}
                     </div>
                   ) : null}
+                  <WordCards step={step.number} />
                   {step.id === "rekordbox" ? (
                     <p className="cp-guide__text cp-guide__quiet">
                       Prefer a new file instead?{" "}
@@ -396,4 +401,3 @@ export function GuidePanel(props: GuidePanelProps) {
     </aside>
   );
 }
-

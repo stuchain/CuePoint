@@ -25,6 +25,8 @@ export interface GuideState {
   toCheckInChosen: number | null;
   /** Files the latest finished Sync to files wrote; null before any. */
   syncedFiles: number | null;
+  /** Some playlist's tracks are written to the files, as Clean's rows say: a sync made before the guide looked. */
+  syncedAny: boolean;
   seenInRekordbox: boolean;
   skipped: ReadonlySet<GuideStepId>;
 }
@@ -80,7 +82,7 @@ const RULES: Record<GuideStepId, StepRule> = {
   sync: {
     title: "Sync into your files",
     skipLabel: "Not now, keep everything in CuePoint",
-    done: ({ syncedFiles }) => (syncedFiles ?? 0) > 0,
+    done: ({ syncedFiles, syncedAny }) => (syncedFiles ?? 0) > 0 || syncedAny,
     result: ({ syncedFiles }) => (syncedFiles ? countNoun(syncedFiles, "file") : null),
   },
   rekordbox: {
@@ -108,7 +110,8 @@ export function buildGuideSteps(state: GuideState): GuideStep[] {
       id,
       number: index + 1,
       title: rule.title,
-      note: !done && rule.note ? rule.note : null,
+      // Said while the step is still to do, whether it is the one now or comes later; not once done or skipped.
+      note: (status === "now" || status === "todo") && rule.note ? rule.note : null,
       status,
       result: done ? (rule.result?.(state) ?? null) : null,
       skippable,

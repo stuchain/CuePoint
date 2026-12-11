@@ -6,7 +6,7 @@
 import { Hint } from "../Hint";
 import { PixelIcon } from "../PixelIcon";
 import { GUIDE_STEP_IDS } from "./guideSteps";
-import { openGuide, useGuideEntryShown, useGuideOpen } from "./guideState";
+import { GUIDE_ENTRY_CLASS, openGuide, useGuideEntryShown } from "./guideState";
 import { useGuideProgress } from "./useGuideProgress";
 import "./GuideSidebarEntry.css";
 
@@ -17,15 +17,13 @@ export function GuideSidebarEntry({ collapsed }: { collapsed: boolean }) {
 
 function Entry({ collapsed }: { collapsed: boolean }) {
   const { doneCount } = useGuideProgress();
-  const open = useGuideOpen();
   const total = GUIDE_STEP_IDS.length;
   return (
     <Hint text={collapsed ? `Get started: ${doneCount}/${total}` : undefined} portal placement="right">
       <button
         type="button"
-        className="cp-sidebar__link cp-guide-entry"
+        className={`cp-sidebar__link ${GUIDE_ENTRY_CLASS}`}
         aria-label={`Get started, ${doneCount} of ${total} done`}
-        aria-pressed={open}
         onClick={openGuide}
       >
         <span className="cp-sidebar__icon" aria-hidden>

@@ -17,13 +17,15 @@ export default defineConfig({
       // has to. Named explicitly rather than allowing the parent directory
       // wholesale. `expected.test.ts` reads the engine's list of expected job
       // errors the same way. `activityFormat.test.ts` reads the Python files that
-      // record Activity events, so every event type has a word (STR-6).
+      // record Activity events, so every event type has a word (STR-6). `words.test.ts`
+      // reads the glossary, which the Get started guide's word cards must match word for word.
       allow: [
         ".",
         "../electron",
         "../../../src/cuepoint/reporting",
         "../../../src/cuepoint/services",
         "../../../src/cuepoint/engine",
+        "../../../docs/user-guide",
       ],
     },
   },

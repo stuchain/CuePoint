@@ -3,7 +3,8 @@
  *
  * Its words are Inter (--font-meta); the title, the word cards' terms and every button keep the
  * pixel font the shared controls draw. A fixed 320 at 1x, times the text size, like the queue's
- * and Track details' own default; the column is `auto`, so the panel sets the width itself.
+ * and Track details' own default, held to what the window can spare at large text sizes
+ * (`useGuideWidth` sets it inline); the column is `auto`, so the panel sets the width itself.
  */
 
 .cp-guide {

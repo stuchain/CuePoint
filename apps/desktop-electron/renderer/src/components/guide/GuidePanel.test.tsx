@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ScaleProvider } from "../../tokens/ScaleContext";
 import { GuidePanel, type GuidePanelProps } from "./GuidePanel";
 import { buildGuideSteps, guideDoneCount, type GuideState } from "./guideSteps";
 
@@ -12,6 +13,7 @@ const FRESH: GuideState = {
   matchedInChosen: null,
   toCheckInChosen: null,
   syncedFiles: null,
+  syncedAny: false,
   seenInRekordbox: false,
   skipped: new Set(),
 };
@@ -30,6 +32,7 @@ function renderPanel(patch: Partial<GuideState> = {}, extra: Partial<GuidePanelP
     onChoosePlaylist: vi.fn(),
     onMatch: vi.fn(),
     onOpenClean: vi.fn(),
+    onOpenReview: vi.fn(),
     onOpenExport: vi.fn(),
     onSeen: vi.fn(),
     onShowMe: vi.fn(),
@@ -45,7 +48,11 @@ function renderPanel(patch: Partial<GuideState> = {}, extra: Partial<GuidePanelP
     ...handlers,
     ...extra,
   };
-  render(<GuidePanel {...props} />);
+  render(
+    <ScaleProvider>
+      <GuidePanel {...props} />
+    </ScaleProvider>,
+  );
   return handlers;
 }
 
@@ -229,6 +236,17 @@ describe("the later steps", () => {
     expect(screen.getByText("Confirmed")).toBeInTheDocument();
   });
 
+  it("steps 4 and 5 open the chosen playlist's review, not Clean's list: that is where their buttons are", async () => {
+    const four = renderPanel({ ...matched, toCheckInChosen: 2 }, { toCheck: 2 });
+    await userEvent.click(screen.getByRole("button", { name: "Open the review" }));
+    expect(four.onOpenReview).toHaveBeenCalledTimes(1);
+    expect(four.onOpenClean).not.toHaveBeenCalled();
+    cleanup();
+    const five = renderPanel({ ...matched, toCheckInChosen: 0 });
+    await userEvent.click(screen.getByRole("button", { name: "Open the review" }));
+    expect(five.onOpenReview).toHaveBeenCalledTimes(1);
+  });
+
   it("step 5 offers to keep everything in CuePoint", async () => {
     const handlers = renderPanel({ ...matched, toCheckInChosen: 0 });
     await userEvent.click(screen.getByRole("button", { name: "Not now, keep everything in CuePoint" }));
@@ -254,5 +272,58 @@ describe("the later steps", () => {
     expect(handlers.onTry).toHaveBeenCalledWith("prepare");
     expect(screen.getByRole("button", { name: "Play a track and open the key wheel" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Dig for new music on Discover" })).toBeInTheDocument();
+  });
+});
+
+describe("how the panel is laid out (mockups n-guide-1, n-guide-3, n-guide-6)", () => {
+  it("says 'needed to match' beside Sign in to Beatport while it is still to do later", () => {
+    renderPanel();
+    const item = screen.getByText("Sign in to Beatport").closest("li")!;
+    expect(item).toHaveAttribute("data-status", "todo");
+    expect(within(item).getByText("needed to match")).toBeInTheDocument();
+  });
+
+  it("puts step 6 in the order: button, Not now, word card, Export line", () => {
+    renderPanel({ trackCount: 300, signedIn: true, chosenPlaylist: 3, matchedInChosen: 20, toCheckInChosen: 0, syncedFiles: 22 });
+    const body = document.querySelector(".cp-guide__step-body")!;
+    const at = (node: Element | null) => [...body.children].findIndex((child) => child === node || child.contains(node));
+    const button = at(screen.getByRole("button", { name: "I see them in Rekordbox" }));
+    const notNow = at(screen.getByRole("button", { name: "Not now" }));
+    const card = at(screen.getByRole("note", { name: "Word: Reload Tag" }));
+    const exportLine = at(screen.getByRole("button", { name: "Export to Rekordbox" }));
+    expect([button, notNow, card, exportLine]).toEqual([...[button, notNow, card, exportLine]].sort((a, b) => a - b));
+    expect(new Set([button, notNow, card, exportLine]).size).toBe(4);
+  });
+
+  it("draws each word card as a note, not an aside inside the panel's aside", () => {
+    renderPanel();
+    const card = screen.getByRole("note", { name: "Word: Rekordbox file" });
+    expect(card.tagName).toBe("DIV");
+    expect(screen.getAllByRole("complementary")).toHaveLength(1);
+  });
+
+  it("is 320 wide at the smallest text size, and 320 times the size above it", () => {
+    localStorage.setItem("cuepoint-ui-lab-scale", "1");
+    renderPanel();
+    expect(screen.getByRole("complementary", { name: "Get started" })).toHaveStyle({ width: "320px" });
+    cleanup();
+    localStorage.setItem("cuepoint-ui-lab-scale", "1.5");
+    renderPanel();
+    expect(screen.getByRole("complementary", { name: "Get started" })).toHaveStyle({ width: "480px" });
+    localStorage.removeItem("cuepoint-ui-lab-scale");
+  });
+
+  it("is held to the room the window has at a large text size, as Track details is", () => {
+    localStorage.setItem("cuepoint-ui-lab-scale", "3");
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1200 });
+    try {
+      renderPanel();
+      const width = parseInt((screen.getByRole("complementary", { name: "Get started" }) as HTMLElement).style.width, 10);
+      expect(width).toBeLessThan(960);
+      expect(width).toBeLessThanOrEqual(Math.floor(1200 * 0.5));
+    } finally {
+      localStorage.removeItem("cuepoint-ui-lab-scale");
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+    }
   });
 });

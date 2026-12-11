@@ -100,7 +100,8 @@ import { useNavigationBreadcrumbs, usePageTiming } from "./reporting";
 import { Phase14Note } from "./components/Phase14Note";
 import { GuideDock } from "./components/guide/GuideDock";
 import { GuideSpotlight } from "./components/guide/GuideSpotlight";
-import { initGuide, openGuide, useGuideOpen } from "./components/guide/guideState";
+import { initGuide, openGuide } from "./components/guide/guideState";
+import { GuideSyncWatcher } from "./components/guide/useGuideSyncWatcher";
 import { WordsDialog } from "./components/guide/WordsDialog";
 import { WhatsNew } from "./components/updates/WhatsNew";
 import { phase14NoteDue, shouldShowOnboarding } from "./components/firstRunMemory";
@@ -140,7 +141,6 @@ function AppShell() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   // A new user sees the Get started guide in the right column; someone who finished the old tour
   // sees the note once (DEC-207). Never both: the guide marks the note seen when it is finished.
-  const guideOpen = useGuideOpen();
   const [wordsOpen, setWordsOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(() => !shouldShowOnboarding() && phase14NoteDue());
   const [rekordboxOpen, setRekordboxOpen] = useState(false);
@@ -486,8 +486,10 @@ function AppShell() {
         onChangeSize={() => navigate("/settings", { state: settingsFocusState("size") })}
         onMatch={() => openMatching()}
       />
-      {/* After the Get started panel and the Phase 14 note: one dialog at a time (DIST-07). */}
-      <WhatsNew hold={guideOpen || noteOpen} />
+      {/* After the Phase 14 note: one dialog at a time (DIST-07). The guide is a panel, not a dialog, so it does not hold it. */}
+      <WhatsNew hold={noteOpen} />
+      {/* A Sync to files that finishes ticks the guide's step 5, from wherever it was started. */}
+      <GuideSyncWatcher />
       <WordsDialog open={wordsOpen} onClose={() => setWordsOpen(false)} />
       {/* Show me: the spotlight on a real control, for the guide's steps. */}
       <GuideSpotlight />

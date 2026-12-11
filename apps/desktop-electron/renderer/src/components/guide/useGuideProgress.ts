@@ -4,18 +4,16 @@
  * Existing reads only: the library's track count and the Beatport sign-in (`useFirstRunProgress`),
  * and Clean's per-playlist counts (`getCleanPlaylists`), which say for each playlist how many
  * tracks it holds and how many are not looked up yet, matched, or waiting to be checked. A
- * finished Sync to files is seen as the job ends and remembered in the guide's own storage,
- * because the renderer cannot ask later.
+ * finished Sync to files is remembered in the guide's own storage by `useGuideSyncWatcher`.
  */
 import { useEffect, useMemo } from "react";
 
 import type { CleanPlaylistCounts, CleanPlaylistStatus } from "../../api/cuepointBridge.types";
 import { CLEAN_PLAYLISTS, useSharedRead } from "../../api/sharedReads";
-import { onJobFinished } from "../../api/jobsStore";
-import { reportUnexpected } from "../../reporting/reporting";
 import { useFirstRunProgress } from "../useFirstRunProgress";
 import { EMPTY_GUIDE, type GuideData } from "./guideData";
-import { finishGuide, recordGuideSync, useGuideData } from "./guideState";
+import { anyPlaylistSynced, matchedIn, pickChosenRow } from "./guideRows";
+import { finishGuide, useGuideData } from "./guideState";
 import {
   buildGuideSteps,
   guideDoneCount,
@@ -40,36 +38,10 @@ export interface GuideProgress {
   whole: CleanPlaylistCounts | null;
 }
 
-/** The job type a Sync to files runs as (the file write, like Save to files). */
-const FILE_WRITE_JOB = "tag_write";
-
-/**
- * Watches for a Sync to files that wrote files, and remembers it. A job that ends before the poll
- * saw it running reports no type, so its result is looked at for the shape of a file write too.
- */
-function useSyncWatcher(enabled: boolean): void {
-  useEffect(() => {
-    if (!enabled) return;
-    return onJobFinished(({ id, type }) => {
-      if (type !== FILE_WRITE_JOB && type !== "") return;
-      const results = window.cuepoint?.getJobResults;
-      if (!results) return;
-      void results(id)
-        .then((payload) => {
-          const result = payload.result as { written?: unknown; preview_id?: unknown } | null | undefined;
-          if (!result || typeof result.preview_id !== "string" || typeof result.written !== "number") return;
-          recordGuideSync(result.written);
-        })
-        .catch((cause: unknown) => reportUnexpected(cause));
-    });
-  }, [enabled]);
-}
-
 export function useGuideProgress(): GuideProgress {
   const data = useGuideData();
   const progress = useFirstRunProgress();
   const read = useSharedRead(CLEAN_PLAYLISTS);
-  useSyncWatcher(!data.done);
 
   const rows = read.value?.playlists;
   const model = useMemo(() => {
@@ -79,20 +51,18 @@ export function useGuideProgress(): GuideProgress {
       trackCount: row.track_count,
       withoutKey: row.not_matched,
     }));
-    const found = (row: NonNullable<typeof rows>[number]) => row.accepted + row.waiting + row.rejected;
-    // The chosen one, else the playlist the person matched first, else the suggestion.
-    const stored = (rows ?? []).find((row) => row.id === data.playlist);
-    const first = stored ?? (rows ?? []).find((row) => found(row) > 0);
-    const suggested = suggestPlaylist(playlists);
-    const chosenId = first?.id ?? suggested?.id ?? null;
+    // The one chosen in the guide, or the playlist matched elsewhere when that has nothing matched, else the suggestion.
+    const picked = pickChosenRow(rows ?? [], data.playlist);
+    const chosenId = picked?.id ?? suggestPlaylist(playlists)?.id ?? null;
     const chosenRow = (rows ?? []).find((row) => row.id === chosenId) ?? null;
     return {
       playlists,
       chosen: playlists.find((playlist) => playlist.id === chosenId) ?? null,
       chosenRow,
-      matched: chosenRow ? found(chosenRow) : null,
+      matched: chosenRow ? matchedIn(chosenRow) : null,
       toCheck: chosenRow ? chosenRow.waiting : null,
       chosenId,
+      anySynced: anyPlaylistSynced(rows ?? []),
     };
   }, [rows, data.playlist]);
 
@@ -103,6 +73,7 @@ export function useGuideProgress(): GuideProgress {
     matchedInChosen: model.matched,
     toCheckInChosen: model.toCheck,
     syncedFiles: data.synced,
+    syncedAny: model.anySynced,
     seenInRekordbox: data.seen,
     skipped: new Set(data.skipped),
   };

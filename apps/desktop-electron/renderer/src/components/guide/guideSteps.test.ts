@@ -18,6 +18,7 @@ const FRESH: GuideState = {
   matchedInChosen: null,
   toCheckInChosen: null,
   syncedFiles: null,
+  syncedAny: false,
   seenInRekordbox: false,
   skipped: new Set(),
 };
@@ -60,6 +61,13 @@ describe("the six steps", () => {
     expect(buildGuideSteps(FRESH)[1]!.note).toBe("needed to match");
     expect(buildGuideSteps(state({ signedIn: true }))[1]!.note).toBeNull();
   });
+
+  it("says it on step 2 while it is still to do later, as the mockup does, and not once skipped", () => {
+    expect(buildGuideSteps(FRESH)[0]!.status).toBe("now");
+    expect(buildGuideSteps(FRESH)[1]!.status).toBe("todo");
+    expect(buildGuideSteps(FRESH)[1]!.note).toBe("needed to match");
+    expect(buildGuideSteps(state({ trackCount: 3, skipped: new Set<GuideStepId>(["sign-in"]) }))[1]!.note).toBeNull();
+  });
 });
 
 describe("when each step is done", () => {
@@ -97,6 +105,12 @@ describe("when each step is done", () => {
     expect(statuses({ ...base, syncedFiles: 22 }).sync).toBe("done");
     expect(buildGuideSteps(state({ ...base, syncedFiles: 22 }))[4]!.result).toBe("22 files");
     expect(buildGuideSteps(state({ ...base, syncedFiles: 1 }))[4]!.result).toBe("1 file");
+  });
+
+  it("sync: also when a playlist's row already says it is synced", () => {
+    const base = { trackCount: 5, signedIn: true, chosenPlaylist: 7, matchedInChosen: 4, toCheckInChosen: 0 };
+    expect(statuses({ ...base, syncedAny: true }).sync).toBe("done");
+    expect(buildGuideSteps(state({ ...base, syncedAny: true }))[4]!.result).toBeNull();
   });
 
   it("see it in Rekordbox: when 'I see them in Rekordbox' was pressed", () => {

@@ -35,11 +35,16 @@ function boxOf(element: HTMLElement): Box {
 }
 
 export function GuideSpotlight() {
-  const step = useShowMe();
-  return step ? <Spotlight key={step} step={step} /> : null;
+  const asked = useShowMe();
+  return asked ? <Spotlight key={asked.step} step={asked.step} state={asked.state} /> : null;
 }
 
-function Spotlight({ step }: { step: (typeof GUIDE_STEP_IDS)[number] }) {
+/** Whether a press of the keyboard can reach the element as it is. */
+function focusable(element: HTMLElement): boolean {
+  return element.tabIndex >= 0;
+}
+
+function Spotlight({ step, state }: { step: (typeof GUIDE_STEP_IDS)[number]; state?: Record<string, unknown> }) {
   const target = SHOW_ME[step]!;
   const navigate = useNavigate();
   const location = useLocation();
@@ -51,10 +56,18 @@ function Spotlight({ step }: { step: (typeof GUIDE_STEP_IDS)[number] }) {
   const start = useRef(location.pathname);
 
   // The page first.
-  const opening = Boolean(target.path) && start.current !== target.path;
+  // With a state to carry (a playlist's review) the page is opened even when it is the one shown.
+  const opening = Boolean(target.path) && (start.current !== target.path || state !== undefined);
   useEffect(() => {
-    if (opening && target.path) navigate(target.path);
-  }, [navigate, opening, target.path]);
+    if (opening && target.path) navigate(target.path, state ? { state } : undefined);
+    // The request is one thing: it is made once, when the spotlight opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Leaving the page it opened ends it: the control it points at is no longer there to point at.
+  useEffect(() => {
+    if (location.pathname !== start.current && location.pathname !== target.path) endShowMe();
+  }, [location.pathname, target.path]);
 
   // Then the control, looked for until the page has drawn it.
   useEffect(() => {
@@ -68,8 +81,16 @@ function Spotlight({ step }: { step: (typeof GUIDE_STEP_IDS)[number] }) {
         found.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         setBox(boxOf(found));
         setSearching(false);
-        // Focus goes to the control, where a keyboard user can press it; nothing is trapped.
+        // Focus goes to the control, where a keyboard user can press it; nothing is trapped. Words
+        // that are not a control (the status strip's) are made reachable while the tip is up.
+        if (!focusable(found)) {
+          found.tabIndex = -1;
+          loaned = found;
+        }
         if (typeof found.focus === "function") found.focus({ preventScroll: true });
+        // Pressing the control is doing what the tip showed: the tip has done its work.
+        found.addEventListener("click", endShowMe, { once: true });
+        pressed = found;
         return;
       }
       if (Date.now() - began >= (opening ? SEARCH_MS : SEARCH_HERE_MS)) {
@@ -78,10 +99,14 @@ function Spotlight({ step }: { step: (typeof GUIDE_STEP_IDS)[number] }) {
       }
       timer = window.setTimeout(look, SEARCH_EVERY_MS);
     };
+    let loaned: HTMLElement | null = null;
+    let pressed: HTMLElement | null = null;
     let timer = window.setTimeout(look, 0);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
+      loaned?.removeAttribute("tabindex");
+      pressed?.removeEventListener("click", endShowMe);
     };
   }, [target, opening]);
 

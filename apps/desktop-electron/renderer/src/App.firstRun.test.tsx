@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 
 import App from "./App";
 import { expectNoAxeViolations } from "./test/axe";
+import { installUpdates, updateState } from "./test/updatesBridge";
 
 type Send = (id: string) => void;
 let send: Send;
@@ -94,7 +95,8 @@ describe("a fresh install", () => {
   it("the empty Library keeps its Import button", async () => {
     bridge.getLibraryHealth = vi.fn().mockResolvedValue({ track_count: 0, counts: [], detections: [], unavailable_roots: [] });
     render(<App />);
-    expect((await screen.findAllByRole("button", { name: "Import a Rekordbox file…" })).length).toBeGreaterThan(0);
+    // One, in the header: the empty state does not draw a second.
+    expect(await screen.findAllByRole("button", { name: "Import a Rekordbox file…" })).toHaveLength(1);
   });
 
   it("Sign in to Beatport starts the sign-in and leaves the guide open", async () => {
@@ -125,6 +127,10 @@ describe("a fresh install", () => {
     await userEvent.click(within(guide()!).getByRole("button", { name: "Hide" }));
     expect(guide()).toBeNull();
     expect(entry()).toHaveTextContent(/Get started\s*\d\/6/);
+    // Focus does not fall to the page: it is on the entry that brings the panel back.
+    expect(entry()).toHaveFocus();
+    // The entry opens the panel; it is a button, not a toggle, so it carries no pressed state.
+    expect(entry()).not.toHaveAttribute("aria-pressed");
 
     // Hidden stays hidden at the next start, and the entry is still there.
     first.unmount();
@@ -142,13 +148,21 @@ describe("a fresh install", () => {
     expect(entry()).toHaveTextContent(/0\/6/);
   });
 
-  it("Skip all with a library skips everything but Import, and finishes the guide for good", async () => {
+  it("Skip all with a library skips everything but Import, finishes the guide for good, and puts the panel away", async () => {
     render(<App />);
     await within(guide()!).findByText("1 of 6");
     await userEvent.click(within(guide()!).getByRole("button", { name: "Skip all, I know CuePoint" }));
-    await waitFor(() => expect(within(guide()!).getByText("6 of 6")).toBeInTheDocument());
+    await waitFor(() => expect(guide()).toBeNull());
     await waitFor(() => expect(entry()).toBeNull());
     expect(localStorage.getItem("cuepoint-onboarding-complete")).toBe("1");
+    expect(JSON.parse(localStorage.getItem("cuepoint-guide")!).skipped).toEqual(["sign-in", "match", "check", "sync", "rekordbox"]);
+  });
+
+  it("does not hold What's new back: the guide is a panel, not a dialog", async () => {
+    installUpdates(updateState(), { whatsNew: { version: "1.0.0-test.2", notes: "- A new thing", releaseUrl: null } });
+    render(<App />);
+    expect(guide()).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /What's new in CuePoint/ })).toBeInTheDocument();
   });
 });
 
