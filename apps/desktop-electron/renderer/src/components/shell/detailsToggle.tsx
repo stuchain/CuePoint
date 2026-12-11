@@ -26,6 +26,18 @@ export function publishDetails(next: DetailsControl | null): void {
   for (const listener of listeners) listener();
 }
 
+/**
+ * Opens Track details once it has the column back, if it is not showing: for a panel that gave the
+ * column up (the guide) and was closed by asking for Track details, which must then show it, not
+ * only stop hiding it. Waits a beat for Track details to mount and say where it stands; a page with
+ * no track list publishes nothing, and nothing opens.
+ */
+export function showDetailsSoon(): void {
+  setTimeout(() => {
+    if (control && !control.open) control.toggle();
+  }, 0);
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);

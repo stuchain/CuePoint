@@ -1,5 +1,6 @@
 import { ToastProvider } from "../Toast";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PlayerSnapshot, QueueWindow } from "../../api/cuepointBridge.types";
@@ -7,6 +8,7 @@ import { EMPTY_AUDIO_STATE } from "../player/playerFormat";
 import { resetPlayerStore } from "../player/playerStore";
 import { resetQueuePanelStateForTests, setQueueOpen, useQueueOpen } from "../player/queuePanelState";
 import { closeGuide, openGuide, resetGuideForTests, useGuideOpen } from "../guide/guideState";
+import { DetailsToggle, publishDetails } from "./detailsToggle";
 import { RightColumn } from "./RightColumn";
 import { emitShellCommand } from "./shellCommands";
 
@@ -194,6 +196,14 @@ describe("asking for Track details while the queue is open", () => {
 describe("the Get started guide in the column", () => {
   const guide = () => screen.queryByText("Guide stub");
 
+  // Closing the guide by asking for Track details leaves a beat's wait for it to mount; let it end
+  // inside its own test, with nothing published, so it cannot reach into the next one.
+  afterEach(async () => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+  });
+
   it("takes Track details' place while it is open, and gives it back when hidden", () => {
     renderColumn();
     expect(stub()).toBeInTheDocument();
@@ -271,5 +281,92 @@ describe("the Get started guide in the column", () => {
   it("leaves Ctrl+I alone while it is hidden, so Track details still hears it", () => {
     renderColumn();
     expect(fireEvent.keyDown(window, { key: "i", ctrlKey: true })).toBe(true);
+  });
+
+  it("opens Track details when it is closed by asking for it, not only uncovers it", async () => {
+    // Track details says where it stands as it mounts: here, not showing (nothing selected yet).
+    const toggle = vi.fn();
+    function Inspector() {
+      useEffect(() => {
+        publishDetails({ open: false, toggle });
+        return () => publishDetails(null);
+      }, []);
+      return <div>Track details stub</div>;
+    }
+    render(
+      <ToastProvider>
+        <RightColumn guide={<div>Guide stub</div>}>
+          <Inspector />
+        </RightColumn>
+      </ToastProvider>,
+    );
+    act(() => openGuide());
+    fireEvent.keyDown(window, { key: "i", ctrlKey: true });
+    await waitFor(() => expect(toggle).toHaveBeenCalledTimes(1));
+
+    // The same for the menu's View > Track details.
+    toggle.mockClear();
+    act(() => openGuide());
+    act(() => emitShellCommand("toggle-inspector"));
+    await waitFor(() => expect(toggle).toHaveBeenCalledTimes(1));
+  });
+
+  it("opens Track details from the header's own Details toggle, which the guide publishes", async () => {
+    const toggle = vi.fn();
+    function Inspector() {
+      useEffect(() => {
+        publishDetails({ open: false, toggle });
+        return () => publishDetails(null);
+      }, []);
+      return <div>Track details stub</div>;
+    }
+    render(
+      <ToastProvider>
+        <DetailsToggle />
+        <RightColumn guide={<div>Guide stub</div>}>
+          <Inspector />
+        </RightColumn>
+      </ToastProvider>,
+    );
+    act(() => openGuide());
+    // The header's toggle is the one the guide published; pressing it asks for Track details.
+    fireEvent.click(await screen.findByRole("button", { name: "Track details" }));
+    await waitFor(() => expect(toggle).toHaveBeenCalledTimes(1));
+  });
+
+  it("leaves Track details alone when it is already showing", async () => {
+    const toggle = vi.fn();
+    function Inspector() {
+      useEffect(() => {
+        publishDetails({ open: true, toggle });
+        return () => publishDetails(null);
+      }, []);
+      return <div>Track details stub</div>;
+    }
+    render(
+      <ToastProvider>
+        <RightColumn guide={<div>Guide stub</div>}>
+          <Inspector />
+        </RightColumn>
+      </ToastProvider>,
+    );
+    act(() => openGuide());
+    fireEvent.keyDown(window, { key: "i", ctrlKey: true });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(toggle).not.toHaveBeenCalled();
+  });
+
+  it("asking for the guide while the queue is open closes the queue, so the guide shows", async () => {
+    renderColumn();
+    act(() => setQueueOpen(true));
+    expect(await screen.findByRole("complementary", { name: "Playback queue" })).toBeInTheDocument();
+
+    act(() => openGuide());
+
+    await waitFor(() => expect(queue()).toBeNull());
+    expect(screen.getByTestId("open")).toHaveTextContent("false");
+    expect(guide()).toBeInTheDocument();
   });
 });

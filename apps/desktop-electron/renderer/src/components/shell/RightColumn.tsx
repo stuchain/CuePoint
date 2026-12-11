@@ -2,7 +2,7 @@ import { useCallback, useEffect, type ReactNode } from "react";
 import { closeGuide, useGuideOpen } from "../guide/guideState";
 import { QueuePanel } from "../player/QueuePanel";
 import { closeQueue, useQueueOpen } from "../player/queuePanelState";
-import { publishDetails } from "./detailsToggle";
+import { publishDetails, showDetailsSoon } from "./detailsToggle";
 import { useShellCommand } from "./shellCommands";
 import { isDialogOpen } from "./shellKeyboard";
 
@@ -37,7 +37,8 @@ export function RightColumn({ children, guide }: RightColumnProps) {
 
 /** The guide in the column, with the same two ways back to Track details as the queue's. */
 function GuideDock({ children }: { children: ReactNode }) {
-  useWayBack(closeGuide);
+  // Asking for Track details is asking to see it, so it is opened, not only uncovered.
+  useWayBack(closeGuide, showDetailsSoon);
   return <>{children}</>;
 }
 
@@ -48,8 +49,11 @@ function QueueDock() {
 }
 
 /** What asking for Track details means while another panel has the column: close that panel. */
-function useWayBack(back: () => void) {
-  const close = useCallback(() => back(), [back]);
+function useWayBack(back: () => void, then?: () => void) {
+  const close = useCallback(() => {
+    back();
+    then?.();
+  }, [back, then]);
   useShellCommand("toggle-inspector", close);
   // The header's Details toggle asks for Track details, which is what closing the queue gives.
   useEffect(() => {
@@ -62,10 +66,10 @@ function useWayBack(back: () => void) {
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "i") {
         if (isDialogOpen()) return;
         event.preventDefault();
-        back();
+        close();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [back]);
+  }, [close]);
 }
