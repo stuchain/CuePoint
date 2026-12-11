@@ -28,7 +28,7 @@ export type ActionCommandId = Exclude<MenuCommandId, `size-${string}` | `go-${st
  * the caller's to run; a size command (Bigger, Smaller, Default size, or a size picked
  * in View → Size) steps the Size setting, so the menu and Settings → Appearance are one
  * setting. Go → page opens the page (not behind a dialog); Match ticked playlists says so to Clean,
- * or opens Clean first from another page; Sync to files says so to whichever page has the button.
+ * and Sync to files does the same.
  * An id nothing here knows is ignored: the page never runs what it was not given.
  */
 export function useMenuCommands(actions: Record<ActionCommandId, () => void>): void {
@@ -49,15 +49,11 @@ export function useMenuCommands(actions: Record<ActionCommandId, () => void>): v
         if (page?.enabled && !isDialogOpen()) go(page.path);
         return;
       }
-      if (id === "match-ticked") {
+      if (id === "match-ticked" || id === "sync-to-files") {
         if (isDialogOpen()) return;
-        // Matching is Clean's button: from another page the key opens Clean, where it can be pressed.
-        if (findOwningDestination(here)?.id === "clean") emitShellCommand("match-ticked");
+        // Both are Clean's buttons: from another page the key opens Clean, where it can be pressed.
+        if (findOwningDestination(here)?.id === "clean") emitShellCommand(id);
         else go("/clean");
-        return;
-      }
-      if (id === "sync-to-files") {
-        if (!isDialogOpen()) emitShellCommand("sync-to-files");
         return;
       }
       if (Object.prototype.hasOwnProperty.call(run, id)) {

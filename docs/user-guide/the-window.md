@@ -126,7 +126,12 @@ the small Help menu CuePoint used to draw inside the window.
 - **File**: **Import a Rekordbox file...** (**Ctrl+O**) opens the Library and asks for a
   Rekordbox XML file (the same as **Change file…** in Settings →
   Rekordbox); **Check for
-  changes** (**Ctrl+R** or **F5**) starts the same check; **Export to
+  changes** (**Ctrl+R** or **F5**) starts the same check; **Match ticked
+  playlists** (**Ctrl+M**; **⌘⇧M** on a Mac, because **⌘M** minimizes the window) presses
+  Clean's **Match ticked playlists** while the playlists list is shown; **Sync to
+  files…** (**Ctrl+Shift+S**) does what the step bar's **Sync and Reload Tag** step does
+  while a playlist's review is shown with ticked tracks. From another page each key opens
+  Clean; elsewhere in Clean they do nothing; **Export to
   Rekordbox…** (**Ctrl+E**) opens the Library's export from any page.
 - **Edit**: **Undo**, **Redo**, **Cut**, **Copy**, **Paste** and **Select all**, so
   copying and pasting work in every text field, including the pasted Beatport token.
@@ -260,6 +265,8 @@ To see the shortcuts, press **Ctrl+/** (or **F1**), or choose **Help > Keyboard 
 | **Ctrl+O** | Import a Rekordbox file |
 | **Ctrl+,** | Open Settings |
 | **Ctrl+R** / **F5** | Check for changes |
+| **Ctrl+M** | Presses Clean's **Match ticked playlists** while the playlists list is shown; from another page it opens Clean; elsewhere in Clean it does nothing. On a Mac it is **⌘⇧M**, because **⌘M** minimizes the window |
+| **Ctrl+Shift+S** | Sync to files…: does what the step bar's **Sync and Reload Tag** step does while a playlist's review is shown with ticked tracks; from another page it opens Clean; elsewhere in Clean it does nothing |
 | **Ctrl+E** | Export to Rekordbox… |
 | **Ctrl+=** / **Ctrl+-** / **Ctrl+0** | Larger text, smaller text, the default text size |
 | **Ctrl+K** | Search your library (**View → Search library…**) |

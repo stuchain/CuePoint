@@ -119,14 +119,17 @@ describe("the menus on each platform", () => {
 });
 
 describe("File", () => {
-  it("imports another file (Ctrl+O), checks for changes (Ctrl+R) and exports to Rekordbox (M497, E3)", () => {
+  it("imports another file (Ctrl+O), checks for changes (Ctrl+R), matches and syncs, and exports to Rekordbox (M497, E3)", () => {
     const { items } = template("linux");
     const file = submenu(top(items, "File")).filter((item) => item.type !== "separator" && item.visible !== false);
     const labels = file.map(labelOf);
-    expect(labels.slice(0, 3)).toEqual(["Import a Rekordbox file…", "Check for changes", "Export to Rekordbox…"]);
-    // Match ticked playlists and Sync to files… come with their listeners, not before.
-    expect(labels).not.toContain("Match ticked playlists");
-    expect(labels).not.toContain("Sync to files…");
+    expect(labels.slice(0, 5)).toEqual([
+      "Import a Rekordbox file…",
+      "Check for changes",
+      "Match ticked playlists",
+      "Sync to files…",
+      "Export to Rekordbox…",
+    ]);
     expect(file[0]!.accelerator).toBe("CmdOrCtrl+O");
     expect(file[1]!.accelerator).toBe("CmdOrCtrl+R");
   });
@@ -137,12 +140,33 @@ describe("File", () => {
     }
   });
 
-  it("keeps the Mac's Match ticked key as one named constant, and no item takes Cmd+M yet (Minimize's)", () => {
+  it("gives Match ticked playlists Ctrl+M and Sync to files… Ctrl+Shift+S, and sends each id", () => {
+    for (const platform of ["win32", "linux"] as const) {
+      const { items, sent } = template(platform);
+      const match = byId(items, "match-ticked")!;
+      const sync = byId(items, "sync-to-files")!;
+      expect(match.label).toBe("Match ticked playlists");
+      expect(match.accelerator).toBe("CmdOrCtrl+M");
+      expect(sync.label).toBe("Sync to files…");
+      expect(sync.accelerator).toBe("CmdOrCtrl+Shift+S");
+      expect(match.registerAccelerator).not.toBe(false);
+      expect(sync.registerAccelerator).not.toBe(false);
+      click(match);
+      click(sync);
+      expect(sent).toEqual(["match-ticked", "sync-to-files"]);
+    }
+  });
+
+  it("gives Match ticked playlists the Mac's own constant, so Cmd+M stays Minimize's", () => {
     expect(MAC_MATCH_TICKED_ACCELERATOR).toBe("Cmd+Shift+M");
-    const { items } = template("darwin");
-    expect(byId(items, "match-ticked")).toBeUndefined();
-    expect(byId(items, "sync-to-files")).toBeUndefined();
-    // Minimize is the Window menu's role, whose own key is Cmd+M.
+    const { items, sent } = template("darwin");
+    const match = byId(items, "match-ticked")!;
+    expect(match.accelerator).toBe(MAC_MATCH_TICKED_ACCELERATOR);
+    expect(byId(items, "sync-to-files")!.accelerator).toBe("CmdOrCtrl+Shift+S");
+    click(match);
+    click(byId(items, "sync-to-files")!);
+    expect(sent).toEqual(["match-ticked", "sync-to-files"]);
+    // Minimize is the Window menu's role, whose own key is Cmd+M, and nothing else takes it.
     expect(submenu(top(items, "Window")).map((item) => item.role)).toContain("minimize");
     expect(walk(items).filter((item) => item.accelerator === "CmdOrCtrl+M" || item.accelerator === "Cmd+M")).toEqual([]);
   });
@@ -588,10 +612,7 @@ describe("the command ids", () => {
       }
     }
     // Every id has an item; the two the old items sent are gone with them (M497).
-    // Match ticked playlists and Sync to files… have no item until their listeners exist.
-    const pending = ["match-ticked", "sync-to-files"];
-    for (const id of MENU_COMMAND_IDS.filter((id) => !pending.includes(id))) expect(sent.has(id), id).toBe(true);
-    for (const id of pending) expect(sent.has(id), id).toBe(false);
+    for (const id of MENU_COMMAND_IDS) expect(sent.has(id), id).toBe(true);
     expect(sent.has("report-problem")).toBe(false);
     expect(sent.has("support-bundle")).toBe(false);
   });

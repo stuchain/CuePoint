@@ -7,12 +7,13 @@
  * Inspector's link), that there is no Review tab, and the way back.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import type { ComponentProps } from "react";
 
 import type { CleanPlaylists } from "../../../api/cuepointBridge.types";
 import { ToastProvider } from "../../../components";
+import { emitShellCommand } from "../../../components/shell/shellCommands";
 import { ScaleProvider } from "../../../tokens/ScaleContext";
 import { installMatchBridge, newWorld, removeMatchBridge, type MatchWorld } from "../../../test/matchHarness";
 import { reviewTrack, run } from "../../../test/matchFixtures";
@@ -191,6 +192,18 @@ describe("the step bar (F2 B)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sync and Reload Tag" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     await waitFor(() => expect(current()).toMatch(/Sync and Reload Tag/));
+  });
+
+  it("opens the same Sync window on the menu's Sync to files…, and does nothing outside a review", async () => {
+    world.review = [reviewTrack(1, "matched"), reviewTrack(2, "not_found")];
+    renderArea();
+    act(() => emitShellCommand("sync-to-files"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync and Reload Tag" })).toBeEnabled());
+    act(() => emitShellCommand("sync-to-files"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 });
 
@@ -406,6 +419,15 @@ describe("Match", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Match Closing" }));
     fireEvent.click(screen.getByRole("button", { name: "Match ticked playlists" }));
     expect(props.onMatch).toHaveBeenCalledWith({ whole: false, playlists: [PLAYLISTS.playlists[0], PLAYLISTS.playlists[1]] });
+  });
+
+  it("does not match on the menu's Match ticked playlists while a review is open", async () => {
+    const { props } = renderArea();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Match Peak time" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Review Peak time/ }));
+    await screen.findByRole("table", { name: /Every track of this playlist/ }, LOADED);
+    act(() => emitShellCommand("match-ticked"));
+    expect(props.onMatch).not.toHaveBeenCalled();
   });
 });
 

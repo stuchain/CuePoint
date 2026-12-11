@@ -41,6 +41,8 @@ Some things to know:
 | --- | --- |
 | **Ctrl+O** | Import a Rekordbox file |
 | **Ctrl+R** / **F5** | Check for changes |
+| **Ctrl+M** | Presses Clean's **Match ticked playlists** while the playlists list is shown; from another page it opens Clean; elsewhere in Clean it does nothing. On a Mac it is **⌘⇧M**, because **⌘M** minimizes the window |
+| **Ctrl+Shift+S** | Sync to files…: does what the step bar's **Sync and Reload Tag** step does while a playlist's review is shown with ticked tracks; from another page it opens Clean; elsewhere in Clean it does nothing |
 | **Ctrl+E** | Export to Rekordbox… |
 | **Ctrl+=** / **Ctrl+-** / **Ctrl+0** | Larger text, smaller text, default text size |
 | **Ctrl+K** | Search library |

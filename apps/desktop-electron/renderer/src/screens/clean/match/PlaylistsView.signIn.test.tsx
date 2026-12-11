@@ -3,10 +3,11 @@
  * the review's "not looked up yet" (S5 A).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 
 import type { CleanPlaylistCounts, CleanPlaylists } from "../../../api/cuepointBridge.types";
+import { emitShellCommand } from "../../../components/shell/shellCommands";
 import { PlaylistsView } from "./PlaylistsView";
 
 type Props = ComponentProps<typeof PlaylistsView>;
@@ -43,6 +44,17 @@ function renderView(overrides: Partial<Props> = {}) {
 }
 
 describe("Match while signed out", () => {
+  it("signs in on the menu's Match ticked playlists, unless the sign-in window is already open", () => {
+    const onSignIn = vi.fn();
+    const { props, rerender } = renderView({ signedIn: false, onSignIn });
+    act(() => emitShellCommand("match-ticked"));
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    expect(props.onMatch).not.toHaveBeenCalled();
+    rerender(<PlaylistsView {...props} signedIn={false} onSignIn={onSignIn} signInBusy />);
+    act(() => emitShellCommand("match-ticked"));
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+  });
+
   it("reads Sign in to match, enabled with nothing ticked, and signs in instead of matching", () => {
     const onSignIn = vi.fn();
     const { props } = renderView({ signedIn: false, onSignIn });

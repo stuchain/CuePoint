@@ -133,4 +133,23 @@ describe("ShortcutsDialog accessibility (HARDEN-08)", () => {
     render(<ShortcutsDialog open onClose={vi.fn()} />);
     await expectNoAxeViolations();
   });
+
+  it("shows Match ticked playlists as Ctrl+M, and a Mac as Command Shift M (Cmd+M is Minimize)", () => {
+    const caps = () => {
+      const row = within(screen.getByRole("dialog")).getByText("Match ticked playlists").closest("tr")!;
+      return [...row.querySelectorAll("kbd")].map((cap) => cap.textContent);
+    };
+    const first = render(<ShortcutsDialog open onClose={vi.fn()} />);
+    expect(caps()).toEqual(["Ctrl", "M"]);
+    first.unmount();
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    try {
+      render(<ShortcutsDialog open onClose={vi.fn()} />);
+      expect(caps()).toEqual(["\u2318", "\u21E7", "M"]);
+      const sync = within(screen.getByRole("dialog")).getByText("Sync to files…").closest("tr")!;
+      expect([...sync.querySelectorAll("kbd")].map((cap) => cap.textContent)).toEqual(["\u2318", "\u21E7", "S"]);
+    } finally {
+      platform.mockRestore();
+    }
+  });
 });

@@ -146,17 +146,33 @@ describe("Match ticked playlists", () => {
 });
 
 describe("Sync to files", () => {
-  it("tells the page that owns the button to sync", () => {
-    const { onSync } = setup("/library");
+  it("tells Clean to sync when Clean is open", () => {
+    const { onSync } = setup("/clean");
     press("sync-to-files");
     expect(onSync).toHaveBeenCalledOnce();
-    expect(seen).toBe("/library");
+    expect(seen).toBe("/clean");
+  });
+
+  it("opens Clean instead from any other page, and does not sync yet", () => {
+    const { onSync } = setup("/library");
+    press("sync-to-files");
+    expect(seen).toBe("/clean");
+    expect(onSync).not.toHaveBeenCalled();
   });
 
   it("does nothing behind an open dialog", () => {
+    const { onSync } = setup("/clean");
+    openDialog();
+    press("sync-to-files");
+    expect(onSync).not.toHaveBeenCalled();
+    expect(seen).toBe("/clean");
+  });
+
+  it("does not leave the page behind an open dialog", () => {
     const { onSync } = setup("/library");
     openDialog();
     press("sync-to-files");
     expect(onSync).not.toHaveBeenCalled();
+    expect(seen).toBe("/library");
   });
 });

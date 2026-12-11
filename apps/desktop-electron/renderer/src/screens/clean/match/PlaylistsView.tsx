@@ -32,6 +32,7 @@ import { Notice } from "../../../components/Notice";
 import { PixelIcon } from "../../../components/PixelIcon";
 import { formatCount, plural } from "../../../format/counts";
 import { formatDay } from "../../../format/dates";
+import { useShellCommand } from "../../../components/shell/shellCommands";
 import { aboutDuration } from "../../../components/shell/useActiveJob";
 import { RETRY, nothingMatches } from "../../../format/words";
 import { displayFolderPath, MATCH_TICKED_LABEL, SIGN_IN_TO_MATCH_LABEL, type MatchChoice } from "./matchPlaylists";
@@ -186,6 +187,20 @@ export function PlaylistsView({
     setSyncAll(true);
   };
 
+  // Before the early return below, so the hooks run in the same order with or without data.
+  const start = () => {
+    if (!choice) return;
+    onMatch(choice);
+    setTicked(new Set());
+  };
+
+  // File → Match ticked playlists: the main button. Inside a hidden Activity this listener is off.
+  useShellCommand("match-ticked", () => {
+    if (signedIn === false) {
+      if (!signInBusy) onSignIn?.();
+    } else start();
+  });
+
   if (!data) {
     return (
       <div className="playlists">
@@ -237,12 +252,6 @@ export function PlaylistsView({
   const choiceLine = wholeTicked
     ? `${WHOLE_LIBRARY_NAME} · ${plural(tickedTracks, "track")}`
     : `${plural(chosen.length, "playlist")} · ${plural(tickedTracks, "track")}`;
-
-  const start = () => {
-    if (!choice) return;
-    onMatch(choice);
-    setTicked(new Set());
-  };
 
   const row = (
     key: string,

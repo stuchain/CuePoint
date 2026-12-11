@@ -18,6 +18,7 @@ import { Activity, useCallback, useEffect, useRef, useState } from "react";
 import type { CleanPlaylistStatus, MatchRun } from "../../../api/cuepointBridge.types";
 import { SearchField } from "../../../components/SearchField";
 import { usePageSearch } from "../../../components/usePageSearch";
+import { useShellCommand } from "../../../components/shell/shellCommands";
 import { formatAgo } from "../../../format/relativeTime";
 import type { CleanOpening } from "../cleanLink";
 import type { CleanMatch } from "../useCleanMatch";
@@ -241,6 +242,15 @@ export function MatchArea({
     requests.current += 1;
     return String(requests.current);
   };
+
+  // File → Sync to files…: the step bar's Sync step (hidden Activity turns this listener off).
+  const syncToFiles = useCallback(() => {
+    if (review && reviewState.ticked > 0) {
+      requests.current += 1;
+      setSyncRequest(String(requests.current));
+    }
+  }, [review, reviewState.ticked]);
+  useShellCommand("sync-to-files", syncToFiles);
 
   // Check: back to the last review, else the whole library (on the tracks that wait, if any do).
   const checkAgain = () => {

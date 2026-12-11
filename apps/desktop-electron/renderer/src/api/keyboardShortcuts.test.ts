@@ -330,11 +330,22 @@ describe("only shortcuts that work (PAGES-03B)", () => {
     }
   });
 
-  it("lists no key for Match ticked playlists or Sync to files… until their menu items exist", () => {
-    for (const label of ["Match ticked playlists", "Sync to files…"]) {
-      expect(KEYBOARD_SHORTCUTS.some((row) => row.action === label), label).toBe(false);
-      expect(appMenuSource, label).not.toContain(`command("${label === "Sync to files…" ? "sync-to-files" : "match-ticked"}"`);
-    }
+  it("lists Match ticked playlists and Sync to files… with the menu item's words and keys", () => {
+    const match = KEYBOARD_SHORTCUTS.find((row) => row.action === "Match ticked playlists");
+    const sync = KEYBOARD_SHORTCUTS.find((row) => row.action === "Sync to files…");
+    expect(match).toMatchObject({ context: "Everywhere", shortcut: "Ctrl+M" });
+    expect(sync).toMatchObject({ context: "Everywhere", shortcut: "Ctrl+Shift+S" });
+    expect(sync?.macShortcut).toBeUndefined();
+    expect(appMenuSource).toMatch(/command\("match-ticked", "Match ticked playlists", \{[^}]*"CmdOrCtrl\+M"/);
+    expect(appMenuSource).toMatch(/command\("sync-to-files", "Sync to files…", \{ accelerator: "CmdOrCtrl\+Shift\+S" \}/);
+  });
+
+  it("shows a Mac the Match key the menu gives it (Cmd+Shift+M, as Cmd+M is Minimize)", () => {
+    const constant = /MAC_MATCH_TICKED_ACCELERATOR = "([^"]+)"/.exec(appMenuSource)?.[1];
+    expect(constant).toBeDefined();
+    const mac = KEYBOARD_SHORTCUTS.find((row) => row.action === "Match ticked playlists")?.macShortcut;
+    expect(mac).toBe(constant!.replace("Cmd", "Ctrl"));
+    expect(appMenuSource).toMatch(/accelerator: mac \? MAC_MATCH_TICKED_ACCELERATOR : "CmdOrCtrl\+M"/);
   });
 
   it("calls the always-on context Everywhere, not Global (W2)", () => {

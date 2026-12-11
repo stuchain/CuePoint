@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Modal } from "./index";
 import { SearchField } from "./SearchField";
 import { Kbd } from "./Kbd";
+import { onMac } from "./shell/platformKeys";
 import { filterShortcuts, KEYBOARD_SHORTCUTS, type KeyboardShortcutEntry } from "../api/keyboardShortcuts";
 import { countNoun } from "../format/counts";
 import "./table/DataTable.css";
@@ -39,6 +40,7 @@ function Shortcut({ shortcut }: { shortcut: string }) {
 
 export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
   const [query, setQuery] = useState("");
+  const mac = onMac();
 
   // Grouped by context in list order; a context with no row left after filtering is not shown.
   const groups = useMemo(() => {
@@ -80,7 +82,7 @@ export function ShortcutsDialog({ open, onClose }: ShortcutsDialogProps) {
                   <tr key={`${row.context}-${row.action}`}>
                     <td>{row.action}</td>
                     <td className="shortcuts-dialog__keys">
-                      <Shortcut shortcut={row.shortcut} />
+                      <Shortcut shortcut={(mac && row.macShortcut) || row.shortcut} />
                     </td>
                   </tr>
                 ))}

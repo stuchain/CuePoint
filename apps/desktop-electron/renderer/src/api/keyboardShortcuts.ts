@@ -2,6 +2,8 @@ export interface KeyboardShortcutEntry {
   context: string;
   action: string;
   shortcut: string;
+  /** What a Mac shows instead of `shortcut`, where its key differs (Cmd+M is Minimize there). */
+  macShortcut?: string;
 }
 
 /**
@@ -35,7 +37,10 @@ export const KEYBOARD_SHORTCUTS: KeyboardShortcutEntry[] = [
   { context: "Pages", action: "Discover", shortcut: "Ctrl+6" },
   { context: "Pages", action: "Settings", shortcut: "Ctrl+," },
   // The File menu's actions (E3).
-  // Match ticked playlists and Sync to files… get their rows with their menu items and listeners.
+  // Match ticked playlists and Sync to files… press Clean's buttons, or open Clean first. A Mac takes
+  // Shift for Match, as Cmd+M is Minimize (`MAC_MATCH_TICKED_ACCELERATOR` in `electron/appMenu.ts`).
+  { context: "Everywhere", action: "Match ticked playlists", shortcut: "Ctrl+M", macShortcut: "Ctrl+Shift+M" },
+  { context: "Everywhere", action: "Sync to files…", shortcut: "Ctrl+Shift+S" },
   { context: "Everywhere", action: "Export to Rekordbox…", shortcut: "Ctrl+E" },
   // F5 is a hidden second key for the same item.
   { context: "Everywhere", action: "Check for changes", shortcut: "Ctrl+R / F5" },
@@ -137,6 +142,7 @@ export function filterShortcuts(
     (row) =>
       row.context.toLowerCase().includes(q) ||
       row.action.toLowerCase().includes(q) ||
-      row.shortcut.toLowerCase().includes(q),
+      row.shortcut.toLowerCase().includes(q) ||
+      (row.macShortcut?.toLowerCase().includes(q) ?? false),
   );
 }

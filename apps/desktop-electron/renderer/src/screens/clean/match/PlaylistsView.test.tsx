@@ -3,10 +3,11 @@
  * Match N playlists button, and a Review button on what has been matched.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 
 import type { CleanPlaylistCounts, CleanPlaylists } from "../../../api/cuepointBridge.types";
+import { emitShellCommand } from "../../../components/shell/shellCommands";
 import { PlaylistsView, rowTimeLeft } from "./PlaylistsView";
 import css from "./playlists.css?raw";
 
@@ -246,6 +247,26 @@ describe("matching what is ticked", () => {
     expect(props.onMatch).toHaveBeenCalledWith({ whole: false, playlists: [DATA.playlists[0], DATA.playlists[1]] });
     expect(screen.getByRole("checkbox", { name: "Match Peak time" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Match ticked playlists" })).toBeDisabled();
+  });
+
+  it("matches what is ticked on the menu's Match ticked playlists, and does nothing with nothing ticked", () => {
+    const { props } = renderView();
+    act(() => emitShellCommand("match-ticked"));
+    expect(props.onMatch).not.toHaveBeenCalled();
+    tick("Peak time");
+    act(() => emitShellCommand("match-ticked"));
+    expect(props.onMatch).toHaveBeenCalledWith({ whole: false, playlists: [DATA.playlists[0]] });
+  });
+
+  it("takes the menu's Match ticked playlists once the playlists arrive after a first render without them", () => {
+    const props: Props = { data: null, onMatch: vi.fn(), onReview: vi.fn(), actionHost: makeHost() };
+    const view = render(<PlaylistsView {...props} loading />);
+    act(() => emitShellCommand("match-ticked"));
+    view.rerender(<PlaylistsView {...props} data={DATA} />);
+    tick("Peak time");
+    act(() => emitShellCommand("match-ticked"));
+    expect(props.onMatch).toHaveBeenCalledTimes(1);
+    expect(props.onMatch).toHaveBeenCalledWith({ whole: false, playlists: [DATA.playlists[0]] });
   });
 
   it("makes the whole library exclusive: ticking it unticks and disables the playlists", () => {

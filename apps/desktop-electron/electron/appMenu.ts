@@ -55,8 +55,8 @@ export const MENU_COMMAND_IDS = [
 /**
  * The key for Match ticked playlists on a Mac. Cmd+M is Minimize there, so the Mac takes Shift as
  * well; Windows and Linux use Ctrl+M. One constant so the owner's pick can flip it in one line (E3).
- * Not used yet: the File menu items for Match ticked playlists and Sync to files… are added with
- * their listeners.
+ * The File menu's Match ticked playlists item takes it on a Mac, and the Keyboard shortcuts list
+ * (`KEYBOARD_SHORTCUTS`' `macShortcut`) shows it as written here.
  */
 export const MAC_MATCH_TICKED_ACCELERATOR = "Cmd+Shift+M";
 
@@ -200,8 +200,12 @@ export function buildMenuTemplate({
         acceleratorWorksWhenHidden: true,
         click: () => send("check-rekordbox"),
       }),
-      // Match ticked playlists and Sync to files… are added here with their listeners (their ids
-      // are in MENU_COMMAND_IDS already); Sync asks which files and fields first, so it ends in "…".
+      // Match ticked playlists and Sync to files… press Clean's buttons (or open Clean); Sync asks
+      // which files and fields first, so it ends in "…". Cmd+M is Minimize on a Mac, hence the constant.
+      command("match-ticked", "Match ticked playlists", {
+        accelerator: mac ? MAC_MATCH_TICKED_ACCELERATOR : "CmdOrCtrl+M",
+      }),
+      command("sync-to-files", "Sync to files…", { accelerator: "CmdOrCtrl+Shift+S" }),
       // The export asks where to save first, so it ends in "…" (M497; amends DEC-087).
       command("export-rekordbox", "Export to Rekordbox…", { accelerator: "CmdOrCtrl+E" }),
       // Settings is in the File menu on Windows and Linux, where it is a menu of its own on macOS.
