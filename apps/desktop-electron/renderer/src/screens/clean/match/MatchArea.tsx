@@ -20,7 +20,8 @@ import { SearchField } from "../../../components/SearchField";
 import { usePageSearch } from "../../../components/usePageSearch";
 import { useShellCommand } from "../../../components/shell/shellCommands";
 import { formatAgo } from "../../../format/relativeTime";
-import type { CleanOpening } from "../cleanLink";
+import { useLocation } from "react-router-dom";
+import { cleanReviewOpening, type CleanOpening } from "../cleanLink";
 import type { CleanMatch } from "../useCleanMatch";
 import { PastSearches } from "./PastSearches";
 import { MatchSteps } from "./MatchStepBar";
@@ -176,6 +177,21 @@ export function MatchArea({
     setPanelOpen(false);
     setReviewState({ ticked: 0, syncOpen: false });
   }, []);
+
+  // A link that names a review or the list (the Get started guide): the page's own location, once
+  // per navigation. It comes before the effect below so that it, not "what waits", decides.
+  const location = useLocation();
+  const linkToken = useRef<string | null>(null);
+  useEffect(() => {
+    const asked = cleanReviewOpening(location);
+    if (!asked || linkToken.current === asked.token) return;
+    linkToken.current = asked.token;
+    if (asked.target) {
+      showReview({ source: { playlistId: asked.target.playlistId }, name: asked.target.name });
+    } else {
+      chooseTab("playlists");
+    }
+  }, [chooseTab, location, showReview]);
 
   useEffect(() => {
     if (decided.current || toCheck === null) return;

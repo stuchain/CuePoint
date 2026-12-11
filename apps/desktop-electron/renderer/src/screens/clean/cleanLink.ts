@@ -70,6 +70,42 @@ export function cleanSectionOpening(location: {
 }
 
 /**
+ * Opening Match on a playlist's review, or on its Playlists list (the Get started guide).
+ *
+ * Next to check and Sync to files exist only inside a review, so a guide step that points at them
+ * has to land there. Carried like a section, and read by the Match area: `playlistId` and its name
+ * (the review is titled with it), or `null` for the Playlists list. Both also name the Match part,
+ * so Clean switches to it.
+ */
+const REVIEW_KEY = "cuepointCleanReview";
+
+export function cleanReviewState(playlistId: number, name: string): Record<string, unknown> {
+  return { ...cleanSectionState("review"), [REVIEW_KEY]: { playlistId, name } };
+}
+
+export function cleanPlaylistsState(): Record<string, unknown> {
+  return { ...cleanSectionState("review"), [REVIEW_KEY]: "playlists" };
+}
+
+/** What Match is asked to open, and the navigation that asked, so asking twice opens twice. */
+export interface CleanReviewOpening {
+  /** The playlist whose review to open, or null for the Playlists list. */
+  target: { playlistId: number; name: string } | null;
+  token: string;
+}
+
+export function cleanReviewOpening(location: { state: unknown; key: string }): CleanReviewOpening | null {
+  const state = location.state;
+  if (!state || typeof state !== "object") return null;
+  const carried = (state as Record<string, unknown>)[REVIEW_KEY];
+  if (carried === "playlists") return { target: null, token: location.key };
+  if (!carried || typeof carried !== "object") return null;
+  const { playlistId, name } = carried as Record<string, unknown>;
+  if (!isId(playlistId) || typeof name !== "string") return null;
+  return { target: { playlistId, name }, token: location.key };
+}
+
+/**
  * Where an old Clean link goes now (K3).
  *
  * Fix values and Health left the Clean page: Health lives on Statistics and Fix

@@ -8,7 +8,16 @@
 import { describe, expect, it } from "vitest";
 
 import * as links from "./cleanLink";
-import { cleanMatchOpening, cleanMatchState, cleanRedirect, openClean } from "./cleanLink";
+import {
+  cleanMatchOpening,
+  cleanMatchState,
+  cleanPlaylistsState,
+  cleanRedirect,
+  cleanReviewOpening,
+  cleanReviewState,
+  cleanSectionOpening,
+  openClean,
+} from "./cleanLink";
 import { statisticsFocus } from "../statistics/statisticsLink";
 
 const at = (state: unknown) => ({ state, key: "k1" });
@@ -94,5 +103,30 @@ describe("openClean (M505)", () => {
     const calls: unknown[][] = [];
     openClean((...args) => calls.push(args));
     expect(cleanMatchOpening({ state: (calls[0]![1] as { state: unknown }).state, key: "k" })?.tracks).toBeNull();
+  });
+});
+
+describe("the review link (Get started guide)", () => {
+  it("carries a playlist's review, and the Match part it lives on", () => {
+    const state = cleanReviewState(7, "Peak time");
+    expect(cleanReviewOpening({ state, key: "k1" })).toEqual({
+      target: { playlistId: 7, name: "Peak time" },
+      token: "k1",
+    });
+    expect(cleanSectionOpening({ state, key: "k1" })?.section).toBe("review");
+  });
+
+  it("carries Match > Playlists with no playlist", () => {
+    const state = cleanPlaylistsState();
+    expect(cleanReviewOpening({ state, key: "k2" })).toEqual({ target: null, token: "k2" });
+    expect(cleanSectionOpening({ state, key: "k2" })?.section).toBe("review");
+  });
+
+  it("ignores a location that carries nothing, or something that is not a playlist", () => {
+    expect(cleanReviewOpening({ state: null, key: "k" })).toBeNull();
+    expect(cleanReviewOpening({ state: { other: 1 }, key: "k" })).toBeNull();
+    expect(cleanReviewOpening({ state: { cuepointCleanReview: { playlistId: "7", name: "x" } }, key: "k" })).toBeNull();
+    expect(cleanReviewOpening({ state: { cuepointCleanReview: { playlistId: 0, name: "x" } }, key: "k" })).toBeNull();
+    expect(cleanReviewOpening({ state: { cuepointCleanReview: { playlistId: 3 } }, key: "k" })).toBeNull();
   });
 });

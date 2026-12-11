@@ -20,6 +20,7 @@ import { reviewTrack, run } from "../../../test/matchFixtures";
 import type { CleanMatch } from "../useCleanMatch";
 import { MatchArea } from "./MatchArea";
 import { MATCH_TAB_STORAGE_KEY } from "./matchTab";
+import { cleanPlaylistsState, cleanReviewState } from "../cleanLink";
 
 type Fn = ReturnType<typeof vi.fn>;
 type Props = ComponentProps<typeof MatchArea>;
@@ -46,11 +47,11 @@ function stubMatch(overrides: Partial<CleanMatch> = {}): CleanMatch {
   };
 }
 
-function element(props: Props) {
+function element(props: Props, entry?: { pathname: string; state: unknown }) {
   return (
     <ScaleProvider>
       <ToastProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={entry ? [entry] : undefined}>
           <MatchArea {...props} />
         </MemoryRouter>
       </ToastProvider>
@@ -78,7 +79,7 @@ const PLAYLISTS: CleanPlaylists = {
   ],
 };
 
-function renderArea(overrides: Partial<Props> = {}) {
+function renderArea(overrides: Partial<Props> = {}, entry?: { pathname: string; state: unknown }) {
   const props: Props = {
     onHealthChanged: vi.fn(),
     match: stubMatch(),
@@ -86,8 +87,8 @@ function renderArea(overrides: Partial<Props> = {}) {
     onMatch: vi.fn(),
     ...overrides,
   };
-  const view = render(element(props));
-  return { props, ...view, update: (next: Partial<Props>) => view.rerender(element({ ...props, ...next })) };
+  const view = render(element(props, entry));
+  return { props, ...view, update: (next: Partial<Props>) => view.rerender(element({ ...props, ...next }, entry)) };
 }
 
 beforeEach(() => {
@@ -584,5 +585,23 @@ describe("review follow-ups (batch 2 review)", () => {
     renderArea();
     expect(screen.getByRole("button", { name: "Sync and Reload Tag" })).toBeDisabled();
     expect(screen.getByTitle("Tick tracks in a review to sync")).toBeInTheDocument();
+  });
+});
+
+describe("a review or the list asked for by a link (Get started guide)", () => {
+  it("opens that playlist's review, even when tracks wait somewhere else", async () => {
+    renderArea({ toCheck: 5 }, { pathname: "/clean", state: cleanReviewState(8, "Closing") });
+    expect(await screen.findByRole("region", { name: "Review Closing" }, LOADED)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Review All tracks" })).toBeNull();
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 8, limit: 2000 });
+    // Once only: the way back to the list stays on the list.
+    fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
+    expect(screen.queryByRole("region", { name: /^Review / })).toBeNull();
+  });
+
+  it("opens Playlists, and not the review of what waits, when asked for the list", async () => {
+    renderArea({ toCheck: 5 }, { pathname: "/clean", state: cleanPlaylistsState() });
+    await screen.findByText("Peak time");
+    expect(screen.queryByRole("region", { name: /^Review / })).toBeNull();
   });
 });
