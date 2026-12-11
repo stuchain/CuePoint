@@ -1,11 +1,25 @@
 import { useEffect, useRef } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { MENU_COMMAND_IDS, sizeAfterCommand } from "../../api/menuCommands";
 import { useScale } from "../../tokens/ScaleContext";
+import { findDestinationById, findOwningDestination } from "./navRegistry";
+import { isDialogOpen } from "./shellKeyboard";
+import { emitShellCommand } from "./shellCommands";
 
 type MenuCommandId = (typeof MENU_COMMAND_IDS)[number];
 
-/** The commands that do something other than set the size; the size ones are answered here. */
-export type ActionCommandId = Exclude<MenuCommandId, `size-${string}`>;
+/**
+ * The actions that must not run behind an open dialog: the shortcuts list would open on top of it,
+ * and the others navigate or start work under it. The keys App answers itself are guarded the same
+ * way (C201).
+ */
+const NOT_BEHIND_A_DIALOG: ReadonlySet<string> = new Set(["shortcuts", "export-rekordbox", "check-rekordbox", "import"]);
+
+/**
+ * The commands App answers. The size ones, the Go pages and the two actions that belong to a page
+ * (Match ticked playlists, Sync to files) are answered here, so App's record needs none of them.
+ */
+export type ActionCommandId = Exclude<MenuCommandId, `size-${string}` | `go-${string}` | "match-ticked" | "sync-to-files">;
 
 /**
  * Answer the native menu's commands (FLW-20, DEC-204).
@@ -13,19 +27,41 @@ export type ActionCommandId = Exclude<MenuCommandId, `size-${string}`>;
  * Main builds the menu and sends the id of the item picked. A page or dialog command is
  * the caller's to run; a size command (Bigger, Smaller, Default size, or a size picked
  * in View → Size) steps the Size setting, so the menu and Settings → Appearance are one
- * setting. An id nothing here knows is ignored: the page never runs what it was not given.
+ * setting. Go → page opens the page (not behind a dialog); Match ticked playlists says so to Clean,
+ * or opens Clean first from another page; Sync to files says so to whichever page has the button.
+ * An id nothing here knows is ignored: the page never runs what it was not given.
  */
 export function useMenuCommands(actions: Record<ActionCommandId, () => void>): void {
   const { scale, setScale } = useScale();
-  const latest = useRef({ actions, scale, setScale });
-  latest.current = { actions, scale, setScale };
+  const navigate = useNavigate();
+  const pathname = useLocation().pathname;
+  const latest = useRef({ actions, scale, setScale, navigate, pathname });
+  latest.current = { actions, scale, setScale, navigate, pathname };
 
   useEffect(() => {
     const menu = window.cuepoint?.menu;
     if (!menu) return undefined;
     return menu.onCommand((id) => {
-      const { actions: run, scale: current, setScale: set } = latest.current;
+      const { actions: run, scale: current, setScale: set, navigate: go, pathname: here } = latest.current;
+      if (id.startsWith("go-")) {
+        const page = findDestinationById(id.slice("go-".length));
+        // Not behind an open dialog, as the keys the page answers itself are not (C201).
+        if (page?.enabled && !isDialogOpen()) go(page.path);
+        return;
+      }
+      if (id === "match-ticked") {
+        if (isDialogOpen()) return;
+        // Matching is Clean's button: from another page the key opens Clean, where it can be pressed.
+        if (findOwningDestination(here)?.id === "clean") emitShellCommand("match-ticked");
+        else go("/clean");
+        return;
+      }
+      if (id === "sync-to-files") {
+        if (!isDialogOpen()) emitShellCommand("sync-to-files");
+        return;
+      }
       if (Object.prototype.hasOwnProperty.call(run, id)) {
+        if (NOT_BEHIND_A_DIALOG.has(id) && isDialogOpen()) return;
         run[id as ActionCommandId]();
         return;
       }

@@ -7,7 +7,13 @@ import { useEffect } from "react";
  * `App.tsx` answering "toggle-sidebar" must not reach into either. It says the command
  * here and whichever part listens does the toggling, the way its own shortcut does.
  */
-type ShellCommand = "toggle-sidebar" | "toggle-inspector" | "open-search";
+type ShellCommand =
+  | "toggle-sidebar"
+  | "toggle-inspector"
+  | "open-search"
+  // File → Match ticked playlists and Sync to files… (E3): the page that owns the button listens.
+  | "match-ticked"
+  | "sync-to-files";
 
 const EVENT = "cuepoint:shell-command";
 

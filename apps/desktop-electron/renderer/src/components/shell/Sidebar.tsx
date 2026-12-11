@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useLayoutEffect } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, useLayoutEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import appIcon from "../../assets/cuepoint-icon.png";
 import { LIBRARY_HEALTH, useSharedRead } from "../../api/sharedReads";
@@ -13,6 +13,7 @@ import {
   type NavDestination,
 } from "./navRegistry";
 import { Kbd } from "../Kbd";
+import { onMac, shortcutLabel } from "./platformKeys";
 import { isDialogOpen } from "./shellKeyboard";
 import { emitShellCommand, useShellCommand } from "./shellCommands";
 import { reportViewState } from "../../api/menuViewState";
@@ -27,7 +28,10 @@ import "./Sidebar.css";
  * own row under it, in the same icon column (C228). Activity is not a page: its button is in the
  * status strip (M273, D25). The top and bottom rows stay fixed (R2-9).
  * There is no "Pages" label: it labelled nothing the rail does not show, and it moved every
- * entry when the rail was toggled (C228).
+ * entry when the rail was toggled (C228). The pages fall in two groups, "Your library" and "Sets
+ * and new music" (F1 B): a small muted label over each in the open rail, a thin rule between them
+ * in the closed one. Each entry shows its key muted at the right in the open rail (E3), and the
+ * closed rail's tip says it.
  *
  * Every entry comes from the registry, so a destination that has not been
  * built is not rendered — and enabling one later is a flag, not a change here.
@@ -43,6 +47,20 @@ import "./Sidebar.css";
  * link's description only, so no tip covers the page beside the rail (N3). An empty library dims
  * nothing: each page explains itself (C144).
  */
+/** A page's key as the open rail shows it, quietly: "Ctrl 1", or the Command sign and the key on a Mac (E3). */
+function railKeyLabel(shortcut: string): string {
+  const label = shortcutLabel(shortcut);
+  return onMac() ? label : label.replace(/\+/g, " ");
+}
+
+/** The same key for `aria-keyshortcuts`: "Control+1", or "Meta+1" on a Mac. */
+function ariaKeyShortcuts(shortcut: string): string {
+  return shortcut
+    .split("+")
+    .map((part) => (part === "Mod" ? (onMac() ? "Meta" : "Control") : part))
+    .join("+");
+}
+
 function DestinationLink({ destination, collapsed, lit, waiting = 0 }: {
   destination: NavDestination;
   collapsed: boolean;
@@ -51,13 +69,15 @@ function DestinationLink({ destination, collapsed, lit, waiting = 0 }: {
   /** Tracks waiting here for a decision: the Clean entry says how many (M507). */
   waiting?: number;
 }) {
-  const { hint } = destination;
+  const { hint, shortcut } = destination;
   const said = waiting > 0 ? `${formatCount(waiting)} to check` : "";
   return (
     <Hint
       // The tip shows only in the collapsed rail, as the brand's does: in the open rail the label
       // is on screen, and a tip to the right would cover the page's first pane row (N3).
       text={collapsed ? `${destination.label}: ${hint}${said ? `. ${said}` : ""}` : undefined}
+      // The collapsed rail shows no key beside the entry, so the tip carries it (E3).
+      shortcut={collapsed ? shortcut : undefined}
       portal
       placement="right"
     >
@@ -70,11 +90,18 @@ function DestinationLink({ destination, collapsed, lit, waiting = 0 }: {
         aria-label={said ? `${destination.label}, ${said}` : destination.label}
         // What the page is for still reaches a screen reader when no tip is shown (N3).
         aria-description={collapsed ? undefined : hint}
+        aria-keyshortcuts={shortcut ? ariaKeyShortcuts(shortcut) : undefined}
       >
         <span className="cp-sidebar__icon" aria-hidden>
           {destination.icon ? <PixelIcon name={destination.icon} /> : <span className="cp-sidebar__glyph">{destination.glyph}</span>}
         </span>
         {!collapsed && <span className="cp-sidebar__label">{destination.label}</span>}
+        {/* The page's key, muted at the right and before the Clean count; the link names it already (E3). */}
+        {!collapsed && shortcut && (
+          <span className="cp-sidebar__key" aria-hidden>
+            {railKeyLabel(shortcut)}
+          </span>
+        )}
         {!collapsed && waiting > 0 && (
           <span className="cp-sidebar__count" aria-hidden>
             {formatCount(waiting)}
@@ -239,13 +266,28 @@ export function Sidebar() {
 
   const renderGroup = (entry: (typeof groups)[number]) => {
     const label =
-      entry.label && !collapsed ? <p className="cp-sidebar__group-label">{entry.label}</p> : null;
+      entry.label && !collapsed ? (
+        <p className="cp-sidebar__group-label" id={`cp-sidebar-group-${entry.group}`}>
+          {entry.label}
+        </p>
+      ) : null;
     if (entry !== pinned) {
       return (
-        <div className="cp-sidebar__group" key={entry.group}>
-          {label}
-          {entry.destinations.map(renderLink)}
-        </div>
+        <Fragment key={entry.group}>
+          {/* The closed rail has no label, so a thin rule shows where the next group starts (F1 B). */}
+          {collapsed && entry !== scrolling[0] ? <div className="cp-sidebar__group-rule" aria-hidden="true" /> : null}
+          <div
+            className="cp-sidebar__group"
+            role={entry.label ? "group" : undefined}
+            // The open rail names the group by its visible label; only the closed rail, which draws
+            // none, needs an aria-label of its own.
+            aria-labelledby={entry.label && !collapsed ? `cp-sidebar-group-${entry.group}` : undefined}
+            aria-label={entry.label && collapsed ? entry.label : undefined}
+          >
+            {label}
+            {entry.destinations.map(renderLink)}
+          </div>
+        </Fragment>
       );
     }
     // Only the last entry (Settings) shares the foot with the toggle; any other stacks above it.

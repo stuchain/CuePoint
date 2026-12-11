@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { MenuItemConstructorOptions } from "electron";
 
 import {
+  MAC_MATCH_TICKED_ACCELERATOR,
   MENU_COMMAND_IDS,
   buildMenuTemplate,
   installAppMenu,
@@ -67,20 +68,21 @@ function click(item: MenuItemConstructorOptions | undefined) {
 }
 
 describe("the menus on each platform", () => {
-  it("is CuePoint, File, Edit, View, Window, Help on macOS", () => {
+  it("is CuePoint, File, Edit, View, Go, Window, Help on macOS", () => {
     // Window is minimize and close: a Mac app has one, and Cmd+W and Cmd+M are its keys.
     expect(template("darwin").items.map(labelOf)).toEqual([
       "CuePoint",
       "File",
       "Edit",
       "View",
+      "Go",
       "Window",
       "Help",
     ]);
   });
 
-  it.each(["win32", "linux"] as const)("is File, Edit, View, Help on %s", (platform) => {
-    expect(template(platform).items.map(labelOf)).toEqual(["File", "Edit", "View", "Help"]);
+  it.each(["win32", "linux"] as const)("is File, Edit, View, Go, Help on %s", (platform) => {
+    expect(template(platform).items.map(labelOf)).toEqual(["File", "Edit", "View", "Go", "Help"]);
   });
 
   it("gives macOS its CuePoint menu: About, Settings (Cmd+,), Quit", () => {
@@ -117,22 +119,53 @@ describe("the menus on each platform", () => {
 });
 
 describe("File", () => {
-  it("imports another file (Ctrl+O), checks for changes (F5) and exports to Rekordbox (M497)", () => {
+  it("imports another file (Ctrl+O), checks for changes (Ctrl+R) and exports to Rekordbox (M497, E3)", () => {
     const { items } = template("linux");
-    const file = submenu(top(items, "File")).filter((item) => item.type !== "separator");
+    const file = submenu(top(items, "File")).filter((item) => item.type !== "separator" && item.visible !== false);
     const labels = file.map(labelOf);
-    expect(labels.slice(0, 3)).toEqual([
-      "Import a Rekordbox file…",
-      "Check for changes",
-      "Export to Rekordbox…",
-    ]);
+    expect(labels.slice(0, 3)).toEqual(["Import a Rekordbox file…", "Check for changes", "Export to Rekordbox…"]);
+    // Match ticked playlists and Sync to files… come with their listeners, not before.
+    expect(labels).not.toContain("Match ticked playlists");
+    expect(labels).not.toContain("Sync to files…");
     expect(file[0]!.accelerator).toBe("CmdOrCtrl+O");
-    expect(file[1]!.accelerator).toBe("F5");
+    expect(file[1]!.accelerator).toBe("CmdOrCtrl+R");
   });
 
-  it("lets the menu answer F5: the page has no handler for it, so the accelerator is registered", () => {
+  it("gives Export to Rekordbox… Ctrl+E (E3)", () => {
+    for (const platform of ["win32", "linux"] as const) {
+      expect(byId(template(platform).items, "export-rekordbox")!.accelerator).toBe("CmdOrCtrl+E");
+    }
+  });
+
+  it("keeps the Mac's Match ticked key as one named constant, and no item takes Cmd+M yet (Minimize's)", () => {
+    expect(MAC_MATCH_TICKED_ACCELERATOR).toBe("Cmd+Shift+M");
+    const { items } = template("darwin");
+    expect(byId(items, "match-ticked")).toBeUndefined();
+    expect(byId(items, "sync-to-files")).toBeUndefined();
+    // Minimize is the Window menu's role, whose own key is Cmd+M.
+    expect(submenu(top(items, "Window")).map((item) => item.role)).toContain("minimize");
+    expect(walk(items).filter((item) => item.accelerator === "CmdOrCtrl+M" || item.accelerator === "Cmd+M")).toEqual([]);
+  });
+
+  it("shows Ctrl+R for Check for changes and keeps F5 through a hidden second item", () => {
     for (const platform of ["darwin", "win32", "linux"] as const) {
-      expect(byId(template(platform).items, "check-rekordbox")!.registerAccelerator).not.toBe(false);
+      const { items, sent } = template(platform);
+      const check = byId(items, "check-rekordbox")!;
+      expect(check.accelerator).toBe("CmdOrCtrl+R");
+      const f5 = walk(items).filter((item) => item.accelerator === "F5");
+      expect(f5).toHaveLength(1);
+      expect(f5[0]).toMatchObject({ visible: false });
+      expect(f5[0]!.acceleratorWorksWhenHidden).not.toBe(false);
+      click(f5[0]);
+      expect(sent).toEqual(["check-rekordbox"]);
+    }
+  });
+
+  it("lets the menu answer its own keys: the page has no handler for them, so each accelerator is registered", () => {
+    for (const platform of ["darwin", "win32", "linux"] as const) {
+      for (const id of ["check-rekordbox", "export-rekordbox"]) {
+        expect(byId(template(platform).items, id)!.registerAccelerator, `${id} on ${platform}`).not.toBe(false);
+      }
     }
   });
 
@@ -198,35 +231,27 @@ describe("View: size, panels, Settings", () => {
     expect(radios.filter((item) => item.checked).map((item) => item.id)).toEqual(["size:2"]);
   });
 
-  it("greys a size that is too big for the screen, and leaves the others enabled", () => {
-    const size: SizeState = {
-      options: [
-        { value: 1, label: "Small (1×)" },
-        { value: 2, label: "Large (2×)", disabled: true },
-      ],
-      current: 1,
-    };
-    const { items } = template("linux", { size });
+  it("offers every size enabled: none is greyed (R3)", () => {
+    const { items } = template("linux");
     const radios = submenu(submenu(top(items, "View")).find((item) => item.label === "Size")!);
-    expect(radios.map((item) => item.enabled)).toEqual([true, false]);
+    expect(radios).toHaveLength(SIZES.options.length);
+    expect(radios.every((item) => item.enabled !== false)).toBe(true);
   });
 
-  it("parses a disabled flag, and drops anything but true", () => {
+  it("ignores a field it does not know on a size, a stale disabled flag included", () => {
     expect(
       parseSizeState({
         current: 1,
         options: [
-          { value: 1, label: "a", disabled: false },
-          { value: 2, label: "b", disabled: true },
-          { value: 3, label: "c", disabled: "yes" },
+          { value: 1, label: "a", disabled: true, extra: 7 },
+          { value: 2, label: "b" },
         ],
       }),
     ).toEqual({
       current: 1,
       options: [
         { value: 1, label: "a" },
-        { value: 2, label: "b", disabled: true },
-        { value: 3, label: "c" },
+        { value: 2, label: "b" },
       ],
     });
   });
@@ -324,6 +349,99 @@ describe("View: size, panels, Settings", () => {
   });
 });
 
+describe("Go (E3)", () => {
+  const PAGES = [
+    ["go-library", "Library", "CmdOrCtrl+1"],
+    ["go-clean", "Clean", "CmdOrCtrl+2"],
+    ["go-keys", "Keys", "CmdOrCtrl+3"],
+    ["go-statistics", "Statistics", "CmdOrCtrl+4"],
+    ["go-prepare", "Prepare", "CmdOrCtrl+5"],
+    ["go-discover", "Discover", "CmdOrCtrl+6"],
+  ] as const;
+
+  it.each(["darwin", "win32", "linux"] as const)("sits after View on %s and lists the six pages in the sidebar's order", (platform) => {
+    const { items } = template(platform);
+    const labels = items.map(labelOf);
+    expect(labels.indexOf("Go")).toBe(labels.indexOf("View") + 1);
+    expect(submenu(top(items, "Go")).map(labelOf)).toEqual(PAGES.map(([, label]) => label));
+  });
+
+  it.each(PAGES)("sends %s for %s on %s", (id, label, accelerator) => {
+    const { items, sent } = template("linux");
+    const item = byId(items, id)!;
+    expect(item.label).toBe(label);
+    expect(item.accelerator).toBe(accelerator);
+    // The menu answers the key: the page has no handler for it.
+    expect(item.registerAccelerator).not.toBe(false);
+    click(item);
+    expect(sent).toEqual([id]);
+  });
+
+  it("has no Settings item of its own: Settings keeps Ctrl+, in File or the CuePoint menu", () => {
+    expect(submenu(top(template("linux").items, "Go")).map(labelOf)).not.toContain("Settings");
+  });
+});
+
+/**
+ * What Electron gives a menu role as its key when the item names none. A role carries the key
+ * itself, so the items' own accelerators are not the whole list. "Mod" is Cmd on a Mac, Ctrl elsewhere.
+ */
+function roleDefaultAccelerator(role: string, mac: boolean, windows: boolean): string | undefined {
+  switch (role) {
+    case "undo": return "Mod+Z";
+    case "redo": return mac ? "Cmd+Shift+Z" : "Ctrl+Y";
+    case "cut": return "Mod+X";
+    case "copy": return "Mod+C";
+    case "paste": return "Mod+V";
+    case "selectAll": return "Mod+A";
+    case "minimize": return "Mod+M";
+    case "close": return "Mod+W";
+    case "quit": return windows ? undefined : "Mod+Q";
+    case "hide": return "Cmd+H";
+    case "hideOthers": return "Cmd+Alt+H";
+    case "reload": return "Mod+R";
+    case "forceReload": return "Mod+Shift+R";
+    case "toggleDevTools": return mac ? "Cmd+Alt+I" : "Ctrl+Shift+I";
+    default: return undefined;
+  }
+}
+
+/** "CmdOrCtrl+Shift+S" and "Ctrl+Shift+s" are one key: compare the parts, sorted, in lower case. */
+function keyOf(accelerator: string, mac: boolean): string {
+  return accelerator
+    .split("+")
+    .map((part) => part.toLowerCase())
+    .map((part) => (part === "cmdorctrl" || part === "commandorcontrol" || part === "mod" ? (mac ? "cmd" : "ctrl") : part))
+    .map((part) => (part === "command" ? "cmd" : part === "control" ? "ctrl" : part))
+    .sort()
+    .join("+");
+}
+
+describe("no key is taken twice (E3)", () => {
+  it.each(["darwin", "win32", "linux"] as const)(
+    "gives each accelerator to one item on %s, counting what the roles bring",
+    (platform) => {
+      const mac = platform === "darwin";
+      const keys = walk(template(platform, { packaged: false }).items)
+        .map((item) => item.accelerator ?? (item.role ? roleDefaultAccelerator(item.role, mac, platform === "win32") : undefined))
+        .filter((accelerator): accelerator is string => typeof accelerator === "string")
+        .map((accelerator) => keyOf(accelerator, mac));
+      expect(keys.length).toBeGreaterThan(10);
+      expect(keys.filter((key, at) => keys.indexOf(key) !== at)).toEqual([]);
+    },
+  );
+
+  it("keeps Ctrl+R for Check for changes: the development reload takes Ctrl+Alt+R", () => {
+    const developer = submenu(top(template("linux", { packaged: false }).items, "Developer"));
+    const reload = developer.find((item) => item.role === "reload")!;
+    const forceReload = developer.find((item) => item.role === "forceReload")!;
+    expect(reload.accelerator).toBe("CmdOrCtrl+Alt+R");
+    // Force reload keeps the role's own Ctrl+Shift+R, which nothing else takes.
+    expect(forceReload.accelerator).toBeUndefined();
+    expect(byId(template("linux", { packaged: false }).items, "check-rekordbox")!.accelerator).toBe("CmdOrCtrl+R");
+  });
+});
+
 describe("Help", () => {
   it("lists Getting started, Keyboard shortcuts, Get help, the Rekordbox file and Privacy, with no Troubleshooting", () => {
     const { items } = template("linux");
@@ -339,11 +457,15 @@ describe("Help", () => {
     expect(walk(items).some((item) => /troubleshooting/i.test(item.label ?? ""))).toBe(false);
   });
 
-  it("shows F1 beside Keyboard shortcuts, and leaves the key to the page (it opens the list itself)", () => {
-    const { items } = template("linux");
-    const shortcuts = byId(items, "shortcuts")!;
-    expect(shortcuts.accelerator).toBe("F1");
-    expect(shortcuts.registerAccelerator).toBe(false);
+  it("shows Ctrl+/ beside Keyboard shortcuts and registers it; F1 stays the page's own key (E3)", () => {
+    for (const platform of ["darwin", "win32", "linux"] as const) {
+      const { items, sent } = template(platform);
+      const shortcuts = byId(items, "shortcuts")!;
+      expect(shortcuts.accelerator).toBe("CmdOrCtrl+/");
+      expect(shortcuts.registerAccelerator).not.toBe(false);
+      click(shortcuts);
+      expect(sent).toEqual(["shortcuts"]);
+    }
   });
 
   it("asks for \"…\" only where input comes first (M404): no dots on an item whose dialog only shows something", () => {
@@ -401,6 +523,8 @@ describe("builds: packaged, and development", () => {
     const { items } = template("linux", { packaged: false });
     const developer = submenu(top(items, "Developer"));
     expect(developer.slice(0, 3).map((item) => item.role)).toEqual(["reload", "forceReload", "toggleDevTools"]);
+    // Ctrl+R is Check for changes (E3), so the reload moves to Ctrl+Alt+R.
+    expect(developer.find((item) => item.role === "reload")!.accelerator).toBe("CmdOrCtrl+Alt+R");
   });
 
   it("adds Diagnostics and Log viewer to Developer after a separator, and only when unpackaged", () => {
@@ -444,6 +568,14 @@ describe("the command ids", () => {
       "size-bigger",
       "size-smaller",
       "size-default",
+      "go-library",
+      "go-clean",
+      "go-keys",
+      "go-statistics",
+      "go-prepare",
+      "go-discover",
+      "match-ticked",
+      "sync-to-files",
     ]);
   });
 
@@ -456,7 +588,10 @@ describe("the command ids", () => {
       }
     }
     // Every id has an item; the two the old items sent are gone with them (M497).
-    for (const id of MENU_COMMAND_IDS) expect(sent.has(id), id).toBe(true);
+    // Match ticked playlists and Sync to files… have no item until their listeners exist.
+    const pending = ["match-ticked", "sync-to-files"];
+    for (const id of MENU_COMMAND_IDS.filter((id) => !pending.includes(id))) expect(sent.has(id), id).toBe(true);
+    for (const id of pending) expect(sent.has(id), id).toBe(false);
     expect(sent.has("report-problem")).toBe(false);
     expect(sent.has("support-bundle")).toBe(false);
   });

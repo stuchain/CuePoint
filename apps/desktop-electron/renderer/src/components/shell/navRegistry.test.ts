@@ -79,7 +79,7 @@ describe("navRegistry", () => {
   it("throws when the home destination is missing", () => {
     // A shell that cannot resolve home renders nothing; better to fail loudly.
     const withoutHome: NavDestination[] = [
-      { id: "x", label: "X", hint: "x", path: "/x", group: "workspace", glyph: "x", enabled: true },
+      { id: "x", label: "X", hint: "x", path: "/x", group: "library", glyph: "x", enabled: true },
     ];
     expect(() => homeDestination(withoutHome)).toThrow(/Home destination/);
   });
@@ -99,30 +99,30 @@ describe("navRegistry", () => {
     expect(NAV_DESTINATIONS.filter((d) => !d.enabled)).toEqual([]);
   });
 
-  it("has Prepare enabled, in the workspace, with its Sets as its pages (PREP-10)", () => {
+  it("has Prepare enabled, in the Sets group, with its Sets as its pages (PREP-10)", () => {
     const prepare = findDestinationById("prepare")!;
     expect(prepare.enabled).toBe(true);
-    expect(prepare.group).toBe("workspace");
+    expect(prepare.group).toBe("sets");
     expect(prepare.path).toBe("/prepare");
     expect(prepare.icon).toBe("prepare");
     // `/prepare/:setId` keeps Prepare lit and is remembered as Prepare.
     expect(prepare.nested).toBe(true);
   });
 
-  it("has Statistics enabled after Prepare, in the workspace, as its own page (STATS-04)", () => {
+  it("has Statistics enabled after Keys, in Your library, as its own page (STATS-04, F1 B)", () => {
     const statistics = findDestinationById("statistics")!;
     expect(statistics.enabled).toBe(true);
-    expect(statistics.group).toBe("workspace");
+    expect(statistics.group).toBe("library");
     expect(statistics.path).toBe("/statistics");
     expect(statistics.icon).toBe("statistics");
     const ids = NAV_DESTINATIONS.map((d) => d.id);
-    expect(ids.indexOf("statistics")).toBe(ids.indexOf("prepare") + 1);
+    expect(ids.indexOf("statistics")).toBe(ids.indexOf("keys") + 1);
   });
 
-  it("has Discover enabled, in the workspace, as its own page (DISCOVER-10)", () => {
+  it("has Discover enabled, in the Sets group, as its own page (DISCOVER-10)", () => {
     const discover = findDestinationById("discover")!;
     expect(discover.enabled).toBe(true);
-    expect(discover.group).toBe("workspace");
+    expect(discover.group).toBe("sets");
     expect(discover.path).toBe("/discover");
     expect(discover.icon).toBe("discover");
   });
@@ -130,7 +130,53 @@ describe("navRegistry", () => {
   it("renders exactly what has been built", () => {
     // Tools and inCrate retired in DISCOVER-12 (DEC-100).
     const enabled = enabledDestinations().map((d) => d.id);
-    expect(enabled).toEqual(["library", "clean", "keys", "discover", "prepare", "statistics", "settings"]);
+    expect(enabled).toEqual(["library", "clean", "keys", "statistics", "prepare", "discover", "settings"]);
+  });
+
+  describe("two sidebar groups (F1 B)", () => {
+    it("declares the groups in the order the sidebar draws them", () => {
+      expect([...NAV_GROUPS]).toEqual(["library", "sets", "system"]);
+    });
+
+    it("labels the two page groups, and leaves Settings' group unlabelled", () => {
+      expect(groupedDestinations().map((entry) => [entry.group, entry.label])).toEqual([
+        ["library", "Your library"],
+        ["sets", "Sets and new music"],
+        ["system", null],
+      ]);
+    });
+
+    it("puts Library, Clean, Keys and Statistics under Your library, Prepare and Discover under the other", () => {
+      const ids = (group: string) => groupedDestinations().find((e) => e.group === group)?.destinations.map((d) => d.id);
+      expect(ids("library")).toEqual(["library", "clean", "keys", "statistics"]);
+      expect(ids("sets")).toEqual(["prepare", "discover"]);
+      expect(ids("system")).toEqual(["settings"]);
+    });
+
+    it("lists NAV_DESTINATIONS in the sidebar's own order", () => {
+      expect(NAV_DESTINATIONS.map((d) => d.id)).toEqual(
+        groupedDestinations().flatMap((entry) => entry.destinations.map((d) => d.id)),
+      );
+    });
+  });
+
+  describe("page keys (E3)", () => {
+    it("numbers the pages in the sidebar's order, and gives Settings Ctrl+,", () => {
+      expect(Object.fromEntries(NAV_DESTINATIONS.map((d) => [d.id, d.shortcut]))).toEqual({
+        library: "Mod+1",
+        clean: "Mod+2",
+        keys: "Mod+3",
+        statistics: "Mod+4",
+        prepare: "Mod+5",
+        discover: "Mod+6",
+        settings: "Mod+,",
+      });
+    });
+
+    it("never gives two pages one key", () => {
+      const keys = NAV_DESTINATIONS.map((d) => d.shortcut);
+      expect(new Set(keys).size).toBe(keys.length);
+    });
   });
 
   describe("Collections left the sidebar (DEC-244)", () => {
@@ -147,7 +193,7 @@ describe("navRegistry", () => {
   });
 
   it("has no Tools group and no inCrate (DEC-100)", () => {
-    expect(NAV_GROUPS).toEqual(["workspace", "system"]);
+    expect(NAV_GROUPS).toEqual(["library", "sets", "system"]);
     const declared = NAV_DESTINATIONS.map((d) => d.id);
     expect(declared).not.toContain("tools");
     expect(declared).not.toContain("incrate");
@@ -234,8 +280,8 @@ describe("retired destinations (DEC-071, DEC-100)", () => {
     // a page nothing renders.
     const retired: RetiredDestination[] = [{ id: "old", path: "/old", replacedBy: "new" }];
     const destinations: NavDestination[] = [
-      { id: "library", label: "Library", hint: "x", path: "/library", group: "workspace", icon: "library", enabled: true },
-      { id: "new", label: "New", hint: "x", path: "/new", group: "workspace", icon: "clean", enabled: false },
+      { id: "library", label: "Library", hint: "x", path: "/library", group: "library", icon: "library", enabled: true },
+      { id: "new", label: "New", hint: "x", path: "/new", group: "library", icon: "clean", enabled: false },
     ];
     expect(replacementFor("old", destinations, retired)).toBeNull();
     expect(retiredRedirects(destinations, retired)).toEqual([]);
@@ -254,7 +300,7 @@ describe("groupedDestinations", () => {
     // rather than against the live registry, which has had an enabled
     // workspace destination since LIBRARY-11.
     const noWorkspace = NAV_DESTINATIONS.map((d) =>
-      d.group === "workspace" ? { ...d, enabled: false } : d,
+      d.group !== "system" ? { ...d, enabled: false } : d,
     );
     expect(groupedDestinations(noWorkspace).map((entry) => entry.group)).toEqual(["system"]);
   });
@@ -278,16 +324,16 @@ describe("groupedDestinations", () => {
     // group. Driven from an all-disabled list so the test still shows the
     // transition rather than restating today's registry.
     const noWorkspace = NAV_DESTINATIONS.map((d) =>
-      d.group === "workspace" ? { ...d, enabled: false } : d,
+      d.group !== "system" ? { ...d, enabled: false } : d,
     );
-    expect(groupedDestinations(noWorkspace).map((e) => e.group)).not.toContain("workspace");
+    expect(groupedDestinations(noWorkspace).map((e) => e.group)).not.toContain("library");
 
     const withLibrary = noWorkspace.map((d) =>
       d.id === "library" ? { ...d, enabled: true } : d,
     );
     const entries = groupedDestinations(withLibrary);
 
-    expect(entries.map((entry) => entry.group)).toEqual(["workspace", "system"]);
+    expect(entries.map((entry) => entry.group)).toEqual(["library", "system"]);
     expect(entries[0]?.destinations.map((d) => d.id)).toEqual(["library"]);
   });
 
@@ -330,7 +376,7 @@ describe("groupedDestinations", () => {
       expect(keys).toMatchObject({
         label: "Keys",
         path: "/keys",
-        group: "workspace",
+        group: "library",
         icon: "keys",
         enabled: true,
       });

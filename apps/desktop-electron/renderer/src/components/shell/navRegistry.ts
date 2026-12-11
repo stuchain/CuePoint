@@ -23,15 +23,16 @@
 import type { PixelIconName } from "../pixelIcons";
 
 /**
- * Groups are rendered in this order, and the sidebar draws a divider between
- * them. `workspace` is unlabelled — it is the app itself, not a category.
- * `tools` left with the Tools group (DEC-100).
+ * Groups are rendered in this order (F1 B). The two page groups carry a small label in the open
+ * rail and a thin rule between them in the closed one; `system` (Settings) is unlabelled and
+ * pinned at the foot. The order of `NAV_DESTINATIONS` follows it.
  */
-export const NAV_GROUPS = ["workspace", "system"] as const;
+export const NAV_GROUPS = ["library", "sets", "system"] as const;
 type NavGroup = (typeof NAV_GROUPS)[number];
 
 const NAV_GROUP_LABELS: Record<NavGroup, string | null> = {
-  workspace: null,
+  library: "Your library",
+  sets: "Sets and new music",
   system: null,
 };
 
@@ -56,6 +57,11 @@ interface NavDestinationBase {
    * reached from a track, not reopened on a week later.
    */
   nested?: boolean;
+  /**
+   * The key that opens this page, written once with the platform-neutral names (`Mod+1`): the
+   * menu's Go items (`CmdOrCtrl+1`), the sidebar's faint hint and the shortcuts list read it (E3).
+   */
+  shortcut?: string;
 }
 
 /**
@@ -72,21 +78,20 @@ export type NavDestination = NavDestinationBase &
 export const HOME_DESTINATION_ID = "library";
 
 export const NAV_DESTINATIONS: readonly NavDestination[] = [
-  // Not built yet (DEC-020). Each is enabled by the phase that builds it.
-  // Clean is enabled by CLEAN-12 (DEC-072), Discover by DISCOVER-10 (DEC-021),
-  // Prepare by PREP-10 (DEC-104), its Sets pages under it (`/prepare/:setId`).
-  // The Library is home (DEC-100).
-  { id: "library", label: "Library", hint: "Your Rekordbox tracks", path: "/library", group: "workspace", icon: "library", enabled: true },
-  { id: "clean", label: "Clean", hint: "Match on Beatport, find missing files and duplicates", path: "/clean", group: "workspace", icon: "clean", enabled: true },
+  // The sidebar's order (F1 B): Your library, then Sets and new music, then Settings at the foot.
+  // The numbers follow it (E3): Mod+1 is the first page. The Library is home (DEC-100).
+  { id: "library", label: "Library", hint: "Your Rekordbox tracks", path: "/library", group: "library", icon: "library", enabled: true, shortcut: "Mod+1" },
+  { id: "clean", label: "Clean", hint: "Match on Beatport, find missing files and duplicates", path: "/clean", group: "library", icon: "clean", enabled: true, shortcut: "Mod+2" },
   // A page of its own, not a part of the Library's tree (DEC-200): it follows Clean, at the top
   // level (C26, DEC-271).
-  { id: "keys", label: "Keys", hint: "The keys in your playlists, Collections and Sets", path: "/keys", group: "workspace", icon: "keys", enabled: true },
-  { id: "discover", label: "Discover", hint: "Find new music", path: "/discover", group: "workspace", icon: "discover", enabled: true, nested: true },
-  { id: "prepare", label: "Prepare", hint: "Plan a Set", path: "/prepare", group: "workspace", icon: "prepare", enabled: true, nested: true },
-  // Statistics follows Prepare (DEC-138, STATS-04): its own page, no nested routes.
-  { id: "statistics", label: "Statistics", hint: "See what you play most and how your library is made up", path: "/statistics", group: "workspace", icon: "statistics", enabled: true },
+  { id: "keys", label: "Keys", hint: "The keys in your playlists, Collections and Sets", path: "/keys", group: "library", icon: "keys", enabled: true, shortcut: "Mod+3" },
+  // Statistics follows Keys (F1 B; DEC-138, STATS-04): its own page, no nested routes.
+  { id: "statistics", label: "Statistics", hint: "See what you play most and how your library is made up", path: "/statistics", group: "library", icon: "statistics", enabled: true, shortcut: "Mod+4" },
+  // Its Sets are its pages (`/prepare/:setId`), PREP-10, DEC-104.
+  { id: "prepare", label: "Prepare", hint: "Plan a Set", path: "/prepare", group: "sets", icon: "prepare", enabled: true, nested: true, shortcut: "Mod+5" },
+  { id: "discover", label: "Discover", hint: "Find new music", path: "/discover", group: "sets", icon: "discover", enabled: true, nested: true, shortcut: "Mod+6" },
 
-  { id: "settings", label: "Settings", hint: "Look, sound, accounts", path: "/settings", group: "system", icon: "settings", enabled: true },
+  { id: "settings", label: "Settings", hint: "Look, sound, accounts", path: "/settings", group: "system", icon: "settings", enabled: true, shortcut: "Mod+," },
 ];
 
 /**
@@ -205,7 +210,7 @@ interface NavGroupEntry {
  * Enabled destinations, in group order, with empty groups dropped.
  *
  * Dropping empty groups is what keeps the sidebar honest while the target IA
- * is mostly disabled: the `workspace` group renders nothing at all today
+ * is mostly disabled: a group with nothing enabled renders nothing at all
  * rather than an empty heading with a divider under it.
  */
 export function groupedDestinations(

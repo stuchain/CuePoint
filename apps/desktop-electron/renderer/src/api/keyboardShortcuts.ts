@@ -25,8 +25,21 @@ export const KEYS = {
  * uses the menu item's own words (`keyboardShortcuts.test.ts` compares them). On a Mac, Cmd takes the place of Ctrl.
  */
 export const KEYBOARD_SHORTCUTS: KeyboardShortcutEntry[] = [
+  // The pages, numbered in the sidebar's order (E3). The native menu's Go items answer them
+  // (`electron/appMenu.ts`), and the sidebar shows each key beside its entry.
+  { context: "Pages", action: "Library", shortcut: "Ctrl+1" },
+  { context: "Pages", action: "Clean", shortcut: "Ctrl+2" },
+  { context: "Pages", action: "Keys", shortcut: "Ctrl+3" },
+  { context: "Pages", action: "Statistics", shortcut: "Ctrl+4" },
+  { context: "Pages", action: "Prepare", shortcut: "Ctrl+5" },
+  { context: "Pages", action: "Discover", shortcut: "Ctrl+6" },
+  { context: "Pages", action: "Settings", shortcut: "Ctrl+," },
+  // The File menu's actions (E3).
+  // Match ticked playlists and Sync to files… get their rows with their menu items and listeners.
+  { context: "Everywhere", action: "Export to Rekordbox…", shortcut: "Ctrl+E" },
+  // F5 is a hidden second key for the same item.
+  { context: "Everywhere", action: "Check for changes", shortcut: "Ctrl+R / F5" },
   { context: "Everywhere", action: "Import a Rekordbox file…", shortcut: "Ctrl+O" },
-  { context: "Everywhere", action: "Settings", shortcut: "Ctrl+," },
   { context: "Everywhere", action: "Larger text", shortcut: "Ctrl+=" },
   { context: "Everywhere", action: "Smaller text", shortcut: "Ctrl+-" },
   { context: "Everywhere", action: "Default text size", shortcut: "Ctrl+0" },
@@ -39,7 +52,7 @@ export const KEYBOARD_SHORTCUTS: KeyboardShortcutEntry[] = [
   { context: "Everywhere", action: "Go to the next pane", shortcut: "F6" },
   { context: "Everywhere", action: "Go to the previous pane", shortcut: "Shift+F6" },
   // Two keys for one action, so one row (M444).
-  { context: "Everywhere", action: "Keyboard shortcuts", shortcut: "Ctrl+? / F1" },
+  { context: "Everywhere", action: "Keyboard shortcuts", shortcut: "Ctrl+/ / F1" },
   { context: "Everywhere", action: "Close a dialog, panel or search", shortcut: "Esc" },
   // The newest message's buttons (Undo, Show) are a key away (M456).
   { context: "Everywhere", action: "Go to the newest message", shortcut: "Alt+T" },

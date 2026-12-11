@@ -72,13 +72,13 @@ describe("Sidebar", () => {
     }
   });
 
-  it("offers Discover in the workspace, after Clean (DISCOVER-10)", () => {
+  it("offers Discover under Sets and new music, after Prepare (DISCOVER-10, F1 B)", () => {
     renderSidebar("/discover");
     const discover = within(nav()).getByRole("link", { name: "Discover" });
     expect(discover).toHaveAttribute("href", "/discover");
     expect(discover).toHaveAttribute("aria-current", "page");
     const links = destinationNames();
-    expect(links.indexOf("Clean")).toBeLessThan(links.indexOf("Discover"));
+    expect(links.indexOf("Prepare")).toBeLessThan(links.indexOf("Discover"));
   });
 
   it("keeps Discover lit on its Artist, Label and Similar pages (DISCOVER-11)", () => {
@@ -101,7 +101,7 @@ describe("Sidebar", () => {
     expect(within(nav()).queryByText("Tools")).not.toBeInTheDocument();
     expect(within(nav()).queryByRole("link", { name: "inCrate" })).not.toBeInTheDocument();
     const links = destinationNames();
-    expect(links).toEqual(["Library", "Clean", "Keys", "Discover", "Prepare", "Statistics", "Settings"]);
+    expect(links).toEqual(["Library", "Clean", "Keys", "Statistics", "Prepare", "Discover", "Settings"]);
   });
 
   it("marks the active destination with aria-current", () => {
@@ -493,7 +493,7 @@ describe("Sidebar", () => {
       renderSidebar();
       const list = nav().querySelector<HTMLElement>(".cp-sidebar__list")!;
       expect(list).not.toBeNull();
-      for (const name of ["Library", "Clean", "Keys", "Discover", "Prepare", "Statistics"]) {
+      for (const name of ["Library", "Clean", "Keys", "Statistics", "Prepare", "Discover"]) {
         expect(within(list).getByRole("link", { name })).toBeInTheDocument();
       }
       expect(within(list).queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
@@ -589,6 +589,208 @@ describe("Sidebar", () => {
       renderSidebar();
       await waitFor(() => expect(read).toHaveBeenCalled());
     });
+  });
+});
+
+describe("two groups in the rail (F1 B)", () => {
+  const labels = () => [...nav().querySelectorAll(".cp-sidebar__group-label")].map((el) => el.textContent);
+
+  it("draws the pages in the sidebar's order: Your library, then Sets and new music, then Settings", () => {
+    renderSidebar();
+    expect(destinationNames()).toEqual(["Library", "Clean", "Keys", "Statistics", "Prepare", "Discover", "Settings"]);
+  });
+
+  it("labels the two groups in the open rail with the small group label, and Settings has none", () => {
+    renderSidebar();
+    expect(labels()).toEqual(["Your library", "Sets and new music"]);
+    const foot = nav().querySelector<HTMLElement>(".cp-sidebar__group--pinned")!;
+    expect(foot.querySelector(".cp-sidebar__group-label")).toBeNull();
+  });
+
+  it("names each group for a screen reader, inside the Pages group", () => {
+    renderSidebar();
+    const pages = within(nav()).getByRole("group", { name: "Pages" });
+    const library = within(pages).getByRole("group", { name: "Your library" });
+    const sets = within(pages).getByRole("group", { name: "Sets and new music" });
+    expect(within(library).getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual([
+      "Library",
+      "Clean",
+      "Keys",
+      "Statistics",
+    ]);
+    expect(within(sets).getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Prepare", "Discover"]);
+  });
+
+  it("shows no label in the collapsed rail, and a thin rule between the two groups instead", async () => {
+    const user = userEvent.setup();
+    renderSidebar();
+    expect(nav().querySelector(".cp-sidebar__group-rule")).toBeNull();
+    await user.click(toggle());
+    expect(labels()).toEqual([]);
+    const rules = nav().querySelectorAll(".cp-sidebar__group-rule");
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toHaveAttribute("aria-hidden", "true");
+    // Between Statistics (last of Your library) and Prepare (first of the other group).
+    const statistics = within(nav()).getByRole("link", { name: "Statistics" });
+    const prepare = within(nav()).getByRole("link", { name: "Prepare" });
+    expect(statistics.compareDocumentPosition(rules[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rules[0]!.compareDocumentPosition(prepare) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("names an open group by its visible label (aria-labelledby), not a second copy of the words", () => {
+    renderSidebar();
+    // The open rail names a group by its visible label, not a second copy of the words.
+    const group = within(nav()).getByRole("group", { name: "Your library" });
+    expect(group).not.toHaveAttribute("aria-label");
+    expect(document.getElementById(group.getAttribute("aria-labelledby")!)).toHaveTextContent("Your library");
+  });
+
+  it("still names the collapsed groups for a screen reader", async () => {
+    localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, "1");
+    renderSidebar();
+    expect(within(nav()).getByRole("group", { name: "Your library" })).toBeInTheDocument();
+    expect(within(nav()).getByRole("group", { name: "Your library" })).toHaveAttribute("aria-label", "Your library");
+    expect(within(nav()).getByRole("group", { name: "Sets and new music" })).toBeInTheDocument();
+  });
+
+  it("draws the label small, muted and light, not a heading that shouts", () => {
+    const rules = parseRules(stripComments(sidebarCss));
+    const rule = rules.filter((r) => selectorList(r.selector).includes(".cp-sidebar__group-label") && r.context === "").pop()!;
+    const props = Object.fromEntries(declarations(rule.body));
+    expect(props["color"]).toBe("var(--fg-muted)");
+    expect(props["font-size"]).toBe("var(--font-size-xs)");
+    expect(props["font-weight"]).not.toBe("var(--weight-strong)");
+  });
+
+  it("keeps the Clean count, the lit entry and the tooltips in the groups", async () => {
+    const user = userEvent.setup();
+    renderSidebar("/keys");
+    expect(within(nav()).getByRole("link", { name: "Keys" })).toHaveAttribute("aria-current", "page");
+    await user.click(toggle());
+    expect(within(nav()).getByRole("link", { name: "Keys" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+function rules_(selector: string, property: string): string | undefined {
+  const rule = parseRules(stripComments(sidebarCss))
+    .filter((r) => selectorList(r.selector).includes(selector) && r.context === "" && declarations(r.body).some(([k]) => k === property))
+    .pop();
+  return rule ? Object.fromEntries(declarations(rule.body))[property] : undefined;
+}
+
+describe("the page keys beside the entries (E3)", () => {
+  const link = (name: string) => within(nav()).getByRole("link", { name });
+  const hint = (name: string) => link(name).querySelector<HTMLElement>(".cp-sidebar__key");
+
+  it("shows each page's key muted at the right of its entry, in the open rail", () => {
+    renderSidebar();
+    const expected: Record<string, string> = {
+      Library: "Ctrl 1",
+      Clean: "Ctrl 2",
+      Keys: "Ctrl 3",
+      Statistics: "Ctrl 4",
+      Prepare: "Ctrl 5",
+      Discover: "Ctrl 6",
+      Settings: "Ctrl ,",
+    };
+    for (const [name, text] of Object.entries(expected)) {
+      expect(hint(name), name).toHaveTextContent(text);
+      expect(hint(name)).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
+  it("is plain muted text, not a boxed key cap", () => {
+    renderSidebar();
+    expect(hint("Library")!.tagName).not.toBe("KBD");
+    expect(hint("Library")!.querySelector("kbd")).toBeNull();
+  });
+
+  it("tells assistive technology the key, and keeps the link's name and description", () => {
+    renderSidebar();
+    expect(link("Library")).toHaveAttribute("aria-keyshortcuts", "Control+1");
+    expect(link("Discover")).toHaveAttribute("aria-keyshortcuts", "Control+6");
+    expect(link("Settings")).toHaveAttribute("aria-keyshortcuts", "Control+,");
+    expect(link("Library")).toHaveAttribute("aria-label", "Library");
+    expect(link("Library")).toHaveAttribute("aria-description", "Your Rekordbox tracks");
+  });
+
+  it("puts the key before the Clean count", async () => {
+    (window as unknown as { cuepoint?: unknown }).cuepoint = {
+      getLibraryHealth: vi.fn().mockResolvedValue({ counts: [{ id: "needs_review", count: 40 }], detections: [] }),
+    };
+    renderSidebar("/");
+    const clean = await within(nav()).findByRole("link", { name: "Clean, 40 to check" });
+    const key = clean.querySelector(".cp-sidebar__key")!;
+    const count = clean.querySelector(".cp-sidebar__count")!;
+    expect(key).toHaveTextContent("Ctrl 2");
+    expect(key.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the Command sign on a Mac, and Meta in the key shortcuts", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    renderSidebar();
+    expect(hint("Library")).toHaveTextContent("\u23181");
+    expect(hint("Settings")).toHaveTextContent("\u2318,");
+    expect(hint("Library")).not.toHaveTextContent("Ctrl");
+    expect(link("Library")).toHaveAttribute("aria-keyshortcuts", "Meta+1");
+  });
+
+  it("shows no hint text in the collapsed rail, and puts the key in the tooltip instead", async () => {
+    const user = userEvent.setup();
+    renderSidebar();
+    await user.click(toggle());
+    await user.unhover(toggle());
+    toggle().blur();
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    expect(nav().querySelector(".cp-sidebar__key")).toBeNull();
+    // The key stays announced.
+    expect(link("Keys")).toHaveAttribute("aria-keyshortcuts", "Control+3");
+    link("Keys").focus();
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent("Keys: The keys in your playlists, Collections and Sets");
+    expect(tip).toHaveTextContent("Ctrl+3");
+  });
+
+  it("hides the keys in a tight or snug rail, where there is no room beside the label", () => {
+    const rules = parseRules(stripComments(sidebarCss));
+    const hidden = (attribute: string) =>
+      rules.some(
+        (r) =>
+          selectorList(r.selector).includes(`.cp-sidebar[${attribute}] .cp-sidebar__key`) &&
+          Object.fromEntries(declarations(r.body))["display"] === "none",
+      );
+    expect(hidden("data-tight")).toBe(true);
+    expect(hidden("data-snug")).toBe(true);
+  });
+
+  it("draws the key small and muted, never taking the label's room", () => {
+    const rules = parseRules(stripComments(sidebarCss));
+    const rule = rules.filter((r) => selectorList(r.selector).includes(".cp-sidebar__key") && r.context === "").pop()!;
+    const props = Object.fromEntries(declarations(rule.body));
+    expect(props["flex"]).toBe("none");
+    expect(props["font-size"]).toBe("var(--font-size-xs)");
+    expect(String(props["color"])).toContain("--fg-muted");
+    expect(props["border"]).toBeUndefined();
+    expect(props["background"]).toBeUndefined();
+  });
+
+  it("keeps the Clean count at the right whether or not the key shows: the label takes the free room", () => {
+    const rules = parseRules(stripComments(sidebarCss));
+    const label = rules.filter((r) => selectorList(r.selector).includes(".cp-sidebar__label") && r.context === "").pop()!;
+    const props = Object.fromEntries(declarations(label.body));
+    expect(props["flex"]).toBe("1 1 auto");
+    // No rule zeroes the count's margin beside the key: that is what pulled it off the edge.
+    expect(sidebarCss).not.toMatch(/__key\s*\+\s*\.cp-sidebar__count/);
+  });
+
+  it("keeps the rail 152 px at 1x: the keys give way, the rail does not widen", () => {
+    const rail = rules_(".cp-sidebar", "--cp-sidebar-width");
+    expect(rail).toBe("min(calc(152px * var(--scale)), 34vw)");
+  });
+
+  it("hides the keys by a container query on the entry when they do not fit, never cutting the label", () => {
+    expect(sidebarCss).toMatch(/\.cp-sidebar__link:not\(\.cp-sidebar__search\)\s*\{\s*container:\s*sidebar-link \/ inline-size/);
+    expect(sidebarCss).toMatch(/@container sidebar-link \(max-width: [\d.]+em\)\s*\{\s*\.cp-sidebar__key\s*\{\s*display:\s*none/);
   });
 });
 
@@ -857,7 +1059,9 @@ describe("the Clean count (M507)", () => {
       getLibraryHealth: vi.fn().mockResolvedValue({ counts: [], detections: [] }),
     };
     renderSidebar("/");
-    expect(await within(nav()).findByRole("link", { name: "Clean" })).not.toHaveTextContent(/\d/);
+    const clean = await within(nav()).findByRole("link", { name: "Clean" });
+    // Its key is there; no count follows it.
+    expect(clean.querySelector(".cp-sidebar__count")).toBeNull();
   });
 });
 

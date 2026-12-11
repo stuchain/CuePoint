@@ -26,21 +26,29 @@ Some things to know:
 
 ## Keyboard shortcuts
 
-**F1** or **Ctrl+?** opens the full list (also **Help > Keyboard shortcuts**), which you can search. The list below is the same list. On a Mac, **Cmd** takes the place of **Ctrl**. Nothing can be rebound.
+**Ctrl+/** or **F1** opens the full list (also **Help > Keyboard shortcuts**), which you can search. The list below is the same list. On a Mac, **Cmd** takes the place of **Ctrl**. Nothing can be rebound. On a keyboard layout where **/** needs Shift, **F1** also opens the list.
+
+**Pages**
+
+| Shortcut | Does |
+| --- | --- |
+| **Ctrl+1** to **Ctrl+6** | Library, Clean, Keys, Statistics, Prepare, Discover, the order of the sidebar |
+| **Ctrl+,** | Settings |
 
 **Everywhere**
 
 | Shortcut | Does |
 | --- | --- |
 | **Ctrl+O** | Import a Rekordbox file |
-| **Ctrl+,** | Settings |
+| **Ctrl+R** / **F5** | Check for changes |
+| **Ctrl+E** | Export to Rekordbox… |
 | **Ctrl+=** / **Ctrl+-** / **Ctrl+0** | Larger text, smaller text, default text size |
 | **Ctrl+K** | Search library |
 | **Ctrl+I** | Show or hide Track details |
 | **Ctrl+B** | Show or hide the sidebar |
 | **Ctrl+Shift+A** | Activity |
 | **F6** / **Shift+F6** | Go to the next or previous pane |
-| **Ctrl+?** or **F1** | Keyboard shortcuts |
+| **Ctrl+/** or **F1** | Keyboard shortcuts |
 | **Esc** | Close a dialog, panel or search |
 | **Alt+T** | Go to the newest message |
 

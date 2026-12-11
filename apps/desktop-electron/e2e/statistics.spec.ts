@@ -3,7 +3,7 @@
  *
  * The component tests drive the page against a faked bridge. This drives it against a real
  * engine, through a real preload, for what only that can show: the destination is in the
- * sidebar after Prepare, the three routes answer through the bridge, the three sections draw,
+ * sidebar after Keys, the three routes answer through the bridge, the three sections draw,
  * and a library imported by this build already has its baseline read, so no "starts at your
  * next refresh" note.
  *
@@ -117,7 +117,7 @@ test.describe("The Statistics page (STATS-04)", () => {
     }
   });
 
-  test("follows Prepare in the sidebar and shows its three sections over a real library", async () => {
+  test("follows Keys in the sidebar and shows its three sections over a real library", async () => {
     const app = await launch(userDataDir, cuepointHome);
     try {
       const window = await ready(app);
@@ -128,7 +128,7 @@ test.describe("The Statistics page (STATS-04)", () => {
         .getByRole("link")
         .allInnerTexts();
       const names = links.map((text) => text.split("\n")[0]!.trim());
-      expect(names.indexOf("Statistics")).toBe(names.indexOf("Prepare") + 1);
+      expect(names.indexOf("Statistics")).toBe(names.indexOf("Keys") + 1);
 
       await window.getByRole("link", { name: "Statistics" }).click();
       await expect(window.getByRole("heading", { name: "Statistics", level: 1 })).toBeVisible();

@@ -7,8 +7,8 @@ page you are on changes; everything around it does not.
 
 | Region | Where | What it does |
 | --- | --- | --- |
-| Menu bar | Top | CuePoint's one menu bar: File, Edit, View and Help (see [The menu bar](#the-menu-bar)) |
-| Sidebar | Left | The CuePoint logo, a **Search** button (see [Searching](#searching)), then the pages, with **Activity** and **Settings** pinned at its foot; collapses to an icon rail |
+| Menu bar | Top | CuePoint's one menu bar: File, Edit, View, Go and Help (see [The menu bar](#the-menu-bar)) |
+| Sidebar | Left | The CuePoint logo, a **Search** button (see [Searching](#searching)), then the pages in two groups, **Your library** and **Sets and new music**, with **Settings** pinned at its foot; collapses to an icon rail |
 | Page | Middle | Whatever you are working on |
 | Track details | Right | Details for a selected track, with the Camelot wheel's button beside its key (see [The Camelot wheel](#the-camelot-wheel)); opens with a selection, can be resized or closed |
 | Status strip | Bottom | Whether CuePoint is ready and what is running in the background |
@@ -21,7 +21,10 @@ also reopens on the page you were last using.
 
 The sidebar lists the pages available to you, with the CuePoint logo and name and the
 collapse button in a row that stays at its top (click the logo or name to go home, to
-the Library). Each page is one line, its name. When the sidebar is collapsed, rest the
+the Library). The pages sit in two groups under small labels: **Your library** (**Library**, **Clean**,
+**Keys** and **Statistics**) and **Sets and new music** (**Prepare** and **Discover**), with
+**Settings** apart at the foot. Each page is one line, its name, with its key muted at the right
+(**Ctrl 1** to **Ctrl 6**, and **Ctrl ,** for Settings; **⌘** on a Mac). When the sidebar is collapsed, the labels give way to a thin line between the two groups and the keys move into the tooltip: rest the
 pointer on an icon, or Tab to it, for a tooltip with its name and what it is for; open, the
 name is on screen and a screen reader reads what it is for:
 **Library** "Your Rekordbox tracks", **Clean** "Match on Beatport, find missing files and duplicates",
@@ -123,17 +126,20 @@ the small Help menu CuePoint used to draw inside the window.
 - **File**: **Import a Rekordbox file...** (**Ctrl+O**) opens the Library and asks for a
   Rekordbox XML file (the same as **Change file…** in Settings →
   Rekordbox); **Check for
-  changes** starts the same check. Exporting is not here: it stays on the Library
-  and on a Collection's or Set's own bar, because a menu item has no scope.
+  changes** (**Ctrl+R** or **F5**) starts the same check; **Export to
+  Rekordbox…** (**Ctrl+E**) opens the Library's export from any page.
 - **Edit**: **Undo**, **Redo**, **Cut**, **Copy**, **Paste** and **Select all**, so
   copying and pasting work in every text field, including the pasted Beatport token.
 - **View**: **Size** (Extra small, Small, Medium, Large and Extra large, with the one in use
-  ticked; a size too big for your screen is greyed), **Larger text** (**Ctrl+=**), **Smaller text** (**Ctrl+-**), **Default text size**
+  ticked; every size can be chosen), **Larger text** (**Ctrl+=**), **Smaller text** (**Ctrl+-**), **Default text size**
   (**Ctrl+0**), **Track details** (**Ctrl+I**), **Sidebar** (**Ctrl+B**), **Search library…**
   (**Ctrl+K**) and **Activity** (**Ctrl+Shift+A**). These keys change the Size setting, the
   same one as Settings → Appearance; they never zoom the page. **Settings** (**Ctrl+,**) is
   in **File** on Windows and Linux.
-- **Help**: **Getting started**, **Keyboard shortcuts**, **Get help**, **How to get
+- **Go**: **Library** (**Ctrl+1**), **Clean** (**Ctrl+2**), **Keys** (**Ctrl+3**),
+  **Statistics** (**Ctrl+4**), **Prepare** (**Ctrl+5**) and **Discover** (**Ctrl+6**), in the
+  sidebar's order. On a Mac, Cmd takes the place of Ctrl. Settings keeps **Ctrl+,**.
+- **Help**: **Getting started**, **Keyboard shortcuts** (**Ctrl+/**), **Get help**, **How to get
   your Rekordbox file**, **Privacy** (opens Settings → Privacy), and on Windows
   and Linux **About CuePoint**. **Get help** holds the note, the help file and, under
   **Details for support**, **Diagnostics** and **Log viewer**. A menu item ends in "…"
@@ -238,12 +244,15 @@ matches only the tracks it had not reached. See [Clean](clean.md#match).
 
 ## Keyboard shortcuts
 
-To see the shortcuts, press **F1** or **Ctrl+?**, or choose **Help > Keyboard shortcuts**. The dialog lists them by context (Everywhere, Library, Keys, Prepare, Tables, Clean, Check the match, Player). Type in its **Search** field to filter the list by context, action or key. It is a reference: it does not rebind keys, and every key it lists does something. [Accessibility](accessibility.md) has the same list and says how CuePoint works with a screen reader, high contrast and reduced motion. On a Mac the list shows the Mac keys (⌘) itself.
+To see the shortcuts, press **Ctrl+/** (or **F1**), or choose **Help > Keyboard shortcuts**. The dialog lists them by context (Pages, Everywhere, Library, Keys, Prepare, Tables, Clean, Check the match, Player). Type in its **Search** field to filter the list by context, action or key. It is a reference: it does not rebind keys, and every key it lists does something. [Accessibility](accessibility.md) has the same list and says how CuePoint works with a screen reader, high contrast and reduced motion. On a Mac the list shows the Mac keys (⌘) itself.
 
 | Shortcut | Does |
 | --- | --- |
+| **Ctrl+1** to **Ctrl+6** | Go to Library, Clean, Keys, Statistics, Prepare or Discover (**Go** menu) |
 | **Ctrl+O** | Import a Rekordbox file |
 | **Ctrl+,** | Open Settings |
+| **Ctrl+R** / **F5** | Check for changes |
+| **Ctrl+E** | Export to Rekordbox… |
 | **Ctrl+=** / **Ctrl+-** / **Ctrl+0** | Larger text, smaller text, the default text size |
 | **Ctrl+K** | Search your library (**View → Search library…**) |
 | **Ctrl+F** | Search within the table on screen |
@@ -264,7 +273,7 @@ To see the shortcuts, press **F1** or **Ctrl+?**, or choose **Help > Keyboard sh
 | **Ctrl+Up** / **Ctrl+Down** | In a track table: move without selecting |
 | **Space** | Play or pause, on every page |
 | **Alt+T** | Go to the newest message, to reach its **Undo** before it goes |
-| **F1** or **Ctrl+?** | All keyboard shortcuts |
+| **Ctrl+/** or **F1** | All keyboard shortcuts |
 
 Lists follow two patterns. In the playlist tree, **Enter** opens the playlist. In a track
 table, **Enter** plays the track, **Space** plays or pauses as everywhere, and **Ctrl+Space**
@@ -408,7 +417,7 @@ ever stepped. Here is where each kind shows:
 
 ## Size and theme
 
-**Settings → Appearance** has two choices, both remembered. **Theme** is
+**Settings → Appearance** has three choices, all remembered. **Theme** is
 **Neo dark**, **Retro 16-bit**, **Classic**, **Club neon** or **Muted**, or a
 custom theme you made. **Create custom theme…** opens the editor on the page,
 under your custom themes: nine colors, each with a swatch that opens the color
@@ -420,14 +429,19 @@ the others have **Apply**, and each has a **⋯** menu with **Edit…** and
 **Delete…** (which asks first). **Size of text and
 controls** is **Extra small (1×)**, **Small (1.25×)**, **Medium (1.5×)** (the default),
 **Large (2×)** or **Extra large (3×)**. Table rows follow the size, so
-the text in them is never cut. A size that would leave too little room for the
-Library on your screen is greyed: in Settings the reason is written under the
-choice, and in View → Size the size is simply greyed. The size you are using is
-never greyed. The size that suits your screen is marked "suggested for this
+the text in them is never cut. Every size can be chosen on every screen. A size
+that would leave fewer than four rows in the Library on your screen still works, and
+Settings says so under the choice ("Large and Extra large show fewer rows on this
+screen."). The size that suits your screen is marked "suggested for this
 screen". A new install opens at Small on a screen shorter than 860 pixels and
 at Medium otherwise (at Extra small if Small would be too big too). If you chose a size
 before, or you updated from an earlier version, CuePoint keeps it, and opens at
 Medium if you never chose one.
+
+**Plain font** (off by default) changes the face of buttons, tabs, chips, column headers, table
+controls and the sidebar from the pixel face to Inter, the face the tables already use. Page
+titles, dialog titles and the CuePoint name in the sidebar stay pixel. It applies at once, and
+before the window first draws the next time you start CuePoint.
 
 **Tables** holds more choices. **Row density** is **Compact** (the default) or
 **Roomy**: rows are as tall as the text size times the density, so a Compact
@@ -437,7 +451,7 @@ as a chip in its Camelot color; off, keys are plain text. **Keys written as** is
 written everywhere it is shown (tables, the wheel, the player bar, Prepare and Statistics) and
 nothing else, so files and exports keep their own notation and a chip keeps its Camelot color.
 
-**Reset to defaults** sets Neo dark at the default size, Compact rows, colored keys and Camelot keys at once, and the
+**Reset to defaults** sets Neo dark at the default size, the pixel font, Compact rows, colored keys and Camelot keys at once, and the
 message that follows has **Undo**. Your custom themes are kept.
 
 ## Privacy and error reports

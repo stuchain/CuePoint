@@ -21,7 +21,7 @@ describe("ShortcutsDialog", () => {
   it("no longer lists keys that do nothing", () => {
     render(<ShortcutsDialog open onClose={vi.fn()} />);
     const dialog = screen.getByRole("dialog");
-    for (const key of ["Ctrl+E", "F5", "Ctrl+R", "Ctrl+H"]) {
+    for (const key of ["Ctrl+H"]) {
       expect(within(dialog).queryByText(key)).not.toBeInTheDocument();
     }
   });
@@ -40,7 +40,8 @@ describe("ShortcutsDialog", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).queryByRole("columnheader", { name: "Context" })).toBeNull();
     const headings = within(dialog).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(headings.slice(0, 3)).toEqual(["Everywhere", "Library", "Keys"]);
+    // The pages come first (E3).
+    expect(headings.slice(0, 4)).toEqual(["Pages", "Everywhere", "Library", "Keys"]);
     expect(headings).toContain("Player");
   });
 
@@ -69,6 +70,18 @@ describe("ShortcutsDialog", () => {
   it("has no Ctrl-to-Cmd note: each platform's list shows its own keys", () => {
     render(<ShortcutsDialog open onClose={vi.fn()} />);
     expect(screen.queryByText(/use Cmd where a shortcut says Ctrl/i)).toBeNull();
+  });
+
+  it("lists the pages' keys first, one cap per key", () => {
+    render(<ShortcutsDialog open onClose={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    const caps = (action: string) =>
+      [...within(dialog).getAllByText(action).map((cell) => cell.closest("tr")!)]
+        .filter((row) => row.querySelector("kbd"))
+        .map((row) => [...row.querySelectorAll("kbd")].map((cap) => cap.textContent));
+    expect(caps("Library")[0]).toEqual(["Ctrl", "1"]);
+    expect(caps("Discover")[0]).toEqual(["Ctrl", "6"]);
+    expect(caps("Settings")[0]).toEqual(["Ctrl", ","]);
   });
 
   it("shows the Command sign on a Mac and no note about Ctrl", () => {

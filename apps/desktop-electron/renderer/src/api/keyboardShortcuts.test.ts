@@ -26,6 +26,7 @@ import prepareScreenSource from "../screens/prepare/PrepareScreen.tsx?raw";
 import timeCellSource from "../screens/prepare/prepareEditing.tsx?raw";
 import keysScreenSource from "../screens/keys/KeysScreen.tsx?raw";
 import appMenuSource from "../../../electron/appMenu.ts?raw";
+import { NAV_DESTINATIONS } from "../components/shell/navRegistry";
 
 describe("keyboardShortcuts", () => {
   it("filters by action name", () => {
@@ -135,9 +136,9 @@ describe("only shortcuts that work (PAGES-03B)", () => {
   const shortcuts = KEYBOARD_SHORTCUTS.map((row) => row.shortcut);
 
   it("no longer lists keys nothing answers to", () => {
-    // The Qt app's, from before the Electron shell: Match and Results are gone, there is
-    // no History panel, and nothing exports on Ctrl+E.
-    for (const gone of ["Ctrl+E", "F5", "Ctrl+R", "Ctrl+H", "Ctrl+Shift+F"]) {
+    // The Qt app's, from before the Electron shell: Match and Results are gone and there is
+    // no History panel. (Ctrl+E and Ctrl+R came back as the menu's Export and Check for changes, E3.)
+    for (const gone of ["Ctrl+H", "Ctrl+Shift+F"]) {
       expect(shortcuts, gone).not.toContain(gone);
     }
     const contexts = new Set(KEYBOARD_SHORTCUTS.map((row) => row.context));
@@ -203,9 +204,11 @@ describe("only shortcuts that work (PAGES-03B)", () => {
     ["Ctrl+Shift+A", "Everywhere", statusStripSource, /shiftKey && event\.key\.toLowerCase\(\) === "a"/],
     ["F6", "Everywhere", shellKeyboardSource, /key !== "F6"/],
     ["Shift+F6", "Everywhere", shellKeyboardSource, /nextPane\(shownPanes\(\), document\.activeElement, event\.shiftKey\)/],
-    // One row for the two keys (M444).
-    ["Ctrl+? / F1", "Everywhere", appSource, /key === "\?"/],
-    ["Ctrl+? / F1", "Everywhere", appSource, /key === "F1"/],
+    // One row for the two keys (M444): F1 is the page's own, Ctrl+/ is the Help item's registered accelerator (E3).
+    ["Ctrl+/ / F1", "Everywhere", appSource, /key === "F1"/],
+    ["Ctrl+/ / F1", "Everywhere", appMenuSource, /"Keyboard shortcuts", \{ accelerator: "CmdOrCtrl\+\/" \}/],
+    ["Ctrl+E", "Everywhere", appMenuSource, /"Export to Rekordbox…", \{ accelerator: "CmdOrCtrl\+E" \}/],
+    ["Ctrl+R / F5", "Everywhere", appMenuSource, /"Check for changes", \{ accelerator: "CmdOrCtrl\+R" \}[\s\S]*accelerator: "F5"/],
     ["Alt+T", "Everywhere", appSource, /event\.code !== "KeyT"[\s\S]*focusNewest\(\)/],
     ["Esc", "Everywhere", modalSource, /key === "Escape"/],
     ["Ctrl+F", "Library", pageSearchSource, /key\.toLowerCase\(\) !== "f"/],
@@ -317,12 +320,65 @@ describe("only shortcuts that work (PAGES-03B)", () => {
     }
     // Ctrl+? opens what Help calls "Keyboard shortcuts".
     expect(appMenuSource).toContain('"Keyboard shortcuts"');
-    expect(KEYBOARD_SHORTCUTS.find((entry) => entry.shortcut === "Ctrl+? / F1")?.action).toBe("Keyboard shortcuts");
+    expect(KEYBOARD_SHORTCUTS.find((entry) => entry.shortcut === "Ctrl+/ / F1")?.action).toBe("Keyboard shortcuts");
+  });
+
+  it("names the File menu's actions with the menu item's own words (E3)", () => {
+    for (const label of ["Export to Rekordbox…", "Check for changes"]) {
+      expect(appMenuSource, label).toContain(`"${label}"`);
+      expect(KEYBOARD_SHORTCUTS.some((row) => row.action === label && row.context === "Everywhere"), label).toBe(true);
+    }
+  });
+
+  it("lists no key for Match ticked playlists or Sync to files… until their menu items exist", () => {
+    for (const label of ["Match ticked playlists", "Sync to files…"]) {
+      expect(KEYBOARD_SHORTCUTS.some((row) => row.action === label), label).toBe(false);
+      expect(appMenuSource, label).not.toContain(`command("${label === "Sync to files…" ? "sync-to-files" : "match-ticked"}"`);
+    }
   });
 
   it("calls the always-on context Everywhere, not Global (W2)", () => {
     expect(KEYBOARD_SHORTCUTS.some((row) => row.context === "Global")).toBe(false);
-    expect(KEYBOARD_SHORTCUTS[0]!.context).toBe("Everywhere");
+    // The pages lead the list (E3); the keys that work on every page follow them.
+    expect(KEYBOARD_SHORTCUTS[0]!.context).toBe("Pages");
+    expect(KEYBOARD_SHORTCUTS.some((row) => row.context === "Everywhere")).toBe(true);
+  });
+});
+
+describe("the Pages keys (E3)", () => {
+  const pages = KEYBOARD_SHORTCUTS.filter((row) => row.context === "Pages");
+
+  it("comes first in the list, with one row per page in the sidebar's order, then Settings", () => {
+    expect(KEYBOARD_SHORTCUTS[0]!.context).toBe("Pages");
+    expect(pages.map((row) => `${row.action} ${row.shortcut}`)).toEqual([
+      "Library Ctrl+1",
+      "Clean Ctrl+2",
+      "Keys Ctrl+3",
+      "Statistics Ctrl+4",
+      "Prepare Ctrl+5",
+      "Discover Ctrl+6",
+      "Settings Ctrl+,",
+    ]);
+  });
+
+  it("reads each row from the registry: the sidebar's hint, the menu and this list say one key", () => {
+    for (const destination of NAV_DESTINATIONS) {
+      const row = pages.find((entry) => entry.action === destination.label);
+      expect(row?.shortcut, destination.label).toBe(destination.shortcut?.replace("Mod", "Ctrl"));
+    }
+    expect(appMenuSource).toContain("`CmdOrCtrl+${at + 1}`");
+    NAV_DESTINATIONS.filter((d) => d.id !== "settings").forEach((destination, at) => {
+      // The Go menu numbers its items in the same order, from `GO_PAGES`.
+      expect(appMenuSource).toContain(`["go-${destination.id}", "${destination.label}"]`);
+      expect(destination.shortcut).toBe(`Mod+${at + 1}`);
+    });
+  });
+
+  it("gives no key to two rows among the pages and the keys that work everywhere", () => {
+    const keys = KEYBOARD_SHORTCUTS.filter((row) => row.context === "Pages" || row.context === "Everywhere").map(
+      (row) => row.shortcut,
+    );
+    expect(keys.filter((key, at) => keys.indexOf(key) !== at)).toEqual([]);
   });
 });
 

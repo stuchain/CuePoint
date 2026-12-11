@@ -42,13 +42,37 @@ export const MENU_COMMAND_IDS = [
   "size-bigger",
   "size-smaller",
   "size-default",
+  "go-library",
+  "go-clean",
+  "go-keys",
+  "go-statistics",
+  "go-prepare",
+  "go-discover",
+  "match-ticked",
+  "sync-to-files",
+] as const;
+
+/**
+ * The key for Match ticked playlists on a Mac. Cmd+M is Minimize there, so the Mac takes Shift as
+ * well; Windows and Linux use Ctrl+M. One constant so the owner's pick can flip it in one line (E3).
+ * Not used yet: the File menu items for Match ticked playlists and Sync to files… are added with
+ * their listeners.
+ */
+export const MAC_MATCH_TICKED_ACCELERATOR = "Cmd+Shift+M";
+
+/** The pages in the Go menu, in the sidebar's order; the keys are `CmdOrCtrl+1` to `CmdOrCtrl+6`. */
+const GO_PAGES = [
+  ["go-library", "Library"],
+  ["go-clean", "Clean"],
+  ["go-keys", "Keys"],
+  ["go-statistics", "Statistics"],
+  ["go-prepare", "Prepare"],
+  ["go-discover", "Discover"],
 ] as const;
 
 export interface SizeOption {
   value: number;
   label: string;
-  /** Too big for the screen (R2-5): shown greyed, and not clickable. */
-  disabled?: boolean;
 }
 
 export interface SizeState {
@@ -74,17 +98,13 @@ export function parseSizeState(value: unknown): SizeState | null {
   for (const option of options) {
     if (kept.length >= MAX_SIZE_OPTIONS) break;
     if (!option || typeof option !== "object") continue;
-    const {
-      value: size,
-      label,
-      disabled,
-    } = option as { value?: unknown; label?: unknown; disabled?: unknown };
+    // Any other field is ignored: every size is allowed (R3), so none is greyed.
+    const { value: size, label } = option as { value?: unknown; label?: unknown };
     if (typeof size !== "number" || !Number.isFinite(size)) continue;
     if (typeof label !== "string" || label.trim() === "") continue;
     kept.push({
       value: size,
       label: label.slice(0, MAX_LABEL_LENGTH),
-      ...(disabled === true ? { disabled: true } : {}),
     });
   }
   if (kept.length === 0 && options.length > 0) return null;
@@ -147,7 +167,6 @@ export function buildMenuTemplate({
     label: option.label,
     type: "radio" as const,
     checked: option.value === size.current,
-    enabled: !option.disabled,
     click: () => send(`size:${option.value}`),
   }));
 
@@ -173,9 +192,18 @@ export function buildMenuTemplate({
     label: "File",
     submenu: [
       command("import", "Import a Rekordbox file…", { accelerator: "CmdOrCtrl+O" }),
-      command("check-rekordbox", "Check for changes", { accelerator: "F5" }),
+      // Ctrl+R is shown; F5 keeps working through a hidden second item, as Ctrl+Plus does for Larger text.
+      command("check-rekordbox", "Check for changes", { accelerator: "CmdOrCtrl+R" }),
+      command("check-rekordbox-f5", "Check for changes", {
+        accelerator: "F5",
+        visible: false,
+        acceleratorWorksWhenHidden: true,
+        click: () => send("check-rekordbox"),
+      }),
+      // Match ticked playlists and Sync to files… are added here with their listeners (their ids
+      // are in MENU_COMMAND_IDS already); Sync asks which files and fields first, so it ends in "…".
       // The export asks where to save first, so it ends in "…" (M497; amends DEC-087).
-      command("export-rekordbox", "Export to Rekordbox…"),
+      command("export-rekordbox", "Export to Rekordbox…", { accelerator: "CmdOrCtrl+E" }),
       // Settings is in the File menu on Windows and Linux, where it is a menu of its own on macOS.
       ...(mac
         ? []
@@ -230,6 +258,13 @@ export function buildMenuTemplate({
     ],
   });
 
+  // Go: the six pages by number, in the sidebar's order (E3). The menu answers the keys, since the
+  // page has no handler for them. Settings keeps Ctrl+, in File (or the CuePoint menu on a Mac).
+  template.push({
+    label: "Go",
+    submenu: GO_PAGES.map(([id, label], at) => command(id, label, { accelerator: `CmdOrCtrl+${at + 1}` })),
+  });
+
   // Minimize and close only: Electron's window menu role also has "Zoom", the word this
   // menu keeps out so that nothing in it suggests the page can be zoomed.
   if (mac) template.push({ label: "Window", submenu: [{ role: "minimize" }, { role: "close" }] });
@@ -241,8 +276,9 @@ export function buildMenuTemplate({
       // dialog here only shows something, so none has it, and each dialog's title repeats the
       // item's words.
       command("getting-started", "Getting started"),
-      // F1 is the page's own key for the list (it opens it itself), so the menu only shows it.
-      command("shortcuts", "Keyboard shortcuts", { accelerator: "F1", ...shownOnly }),
+      // Ctrl+/ is the menu's. F1 stays the page's own key for the list (it opens it itself, and
+      // sets the state, never toggles it), so it is not shown here.
+      command("shortcuts", "Keyboard shortcuts", { accelerator: "CmdOrCtrl+/" }),
       command("get-help", "Get help"),
       command("rekordbox-help", "How to get your Rekordbox file"),
       command("privacy", "Privacy"),
@@ -255,7 +291,8 @@ export function buildMenuTemplate({
     template.push({
       label: "Developer",
       submenu: [
-        { role: "reload" },
+        // Ctrl+R is Check for changes, so the development reload takes Ctrl+Alt+R (E3).
+        { role: "reload", accelerator: "CmdOrCtrl+Alt+R" },
         { role: "forceReload" },
         { role: "toggleDevTools" },
         { type: "separator" },
@@ -306,10 +343,7 @@ export function installAppMenu({ Menu: menus, getWindow, platform, packaged }: I
         next.current === size.current &&
         next.options.length === size.options.length &&
         next.options.every(
-          (option, at) =>
-            option.value === size.options[at]!.value &&
-            option.label === size.options[at]!.label &&
-            (option.disabled ?? false) === (size.options[at]!.disabled ?? false),
+          (option, at) => option.value === size.options[at]!.value && option.label === size.options[at]!.label,
         );
       if (same) return;
       size = next;

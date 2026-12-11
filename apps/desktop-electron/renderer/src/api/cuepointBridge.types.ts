@@ -368,8 +368,8 @@ export interface AppBuildInfo {
 }
 
 export interface MenuSizeState {
-  /** The sizes View → Size offers, in order, each with its words (`scaleChoices`); `disabled` greys a size too big for the screen (R2-5). */
-  options: ReadonlyArray<{ value: number; label: string; disabled?: boolean }>;
+  /** The sizes View → Size offers, in order, each with its words (`scaleChoices`). Every size is allowed (R3), so none is sent greyed. */
+  options: ReadonlyArray<{ value: number; label: string }>;
   /** The size in use now, one of `options`. */
   current: number;
 }

@@ -20,7 +20,8 @@
   /*
    * Wide enough for the longest label the registry declares ("Statistics") plus its icon, gap and
    * padding, for the top row (logo, "CuePoint" in bold) and for the Search field (icon,
-   * "Search…", "Ctrl+K"). 152 is a whole multiple of 4 (K7). It scales with the interface, but is
+   * "Search…", "Ctrl+K"). 152 is a whole multiple of 4 (K7). The page keys (E3) do not widen it: they
+   * give way when they do not fit. It scales with the interface, but is
    * capped as a share of the window: at 3x an uncapped rail would take too much of it.
    *
    * `vw` is right here, unlike inside the content region: the sidebar is a
@@ -188,12 +189,31 @@
   align-items: center;
 }
 
+/* A group's label (F1 B): thin, small and muted, a quiet line over the group, not a heading. */
 .cp-sidebar__group-label {
   margin: 0;
   padding: var(--space-xs) 0 0 var(--cp-sidebar-edge);
   color: var(--fg-muted);
-  font-size: var(--font-size-label);
-  font-weight: var(--weight-strong);
+  font-family: var(--font-voice);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The second group's label has a little more air over it than the first. */
+.cp-sidebar__group + .cp-sidebar__group > .cp-sidebar__group-label {
+  padding-top: var(--space-sm);
+}
+
+/* The closed rail's stand-in for the label: a thin rule between the two page groups. */
+.cp-sidebar__group-rule {
+  flex: none;
+  align-self: stretch;
+  height: 0;
+  margin: 0 var(--space-xs);
+  border-top: var(--divider);
 }
 
 /* The Hint wrapper takes the entry's full width (K7). */
@@ -364,7 +384,46 @@
   color: var(--fg-primary);
 }
 
+/*
+ * The page's key (E3): a quiet hint at the right of the entry, before the Clean count. No box: small
+ * text, smaller than the label and fainter by colour, not by opacity. The label never gives way for
+ * it: the label takes the free room (`flex: 1 1 auto`, below), which keeps a count at the right
+ * whether or not the key shows, and the key is hidden when the entry is too narrow for both.
+ */
+.cp-sidebar__key {
+  flex: none;
+  color: color-mix(in srgb, var(--fg-muted) 70%, transparent);
+  font-family: var(--font-data);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.cp-sidebar__link--active .cp-sidebar__key {
+  color: var(--fg-muted);
+}
+
+/* The entry measures itself (its own width, in its own text size), so the keys go together when
+   the rail is too narrow for the longest label and its key: at the larger sizes. */
+.cp-sidebar__link:not(.cp-sidebar__search) {
+  container: sidebar-link / inline-size;
+}
+
+@container sidebar-link (max-width: 12em) {
+  .cp-sidebar__key {
+    display: none;
+  }
+}
+
+/* No room beside the label in a tight or snug rail: the keys go too (the closed rail has none). */
+.cp-sidebar[data-tight] .cp-sidebar__key,
+.cp-sidebar[data-snug] .cp-sidebar__key {
+  display: none;
+}
+
 .cp-sidebar__label {
+  /* Takes the free room, so what follows (the key, the Clean count) sits at the right edge. */
+  flex: 1 1 auto;
+  min-width: 0;
   font-family: var(--font-voice);
   white-space: nowrap;
   overflow: hidden;

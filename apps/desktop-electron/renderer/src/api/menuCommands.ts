@@ -1,10 +1,4 @@
-import {
-  DEFAULT_SCALE,
-  SCALE_OPTIONS,
-  scaleChoices,
-  screenAvailHeight,
-  type ScaleFactor,
-} from "../tokens/scale";
+import { DEFAULT_SCALE, SCALE_OPTIONS, type ScaleFactor } from "../tokens/scale";
 
 /**
  * The commands the native menu sends the renderer (FLW-20, DEC-204): a fixed list of ids,
@@ -32,6 +26,14 @@ export const MENU_COMMAND_IDS = [
   "size-bigger",
   "size-smaller",
   "size-default",
+  "go-library",
+  "go-clean",
+  "go-keys",
+  "go-statistics",
+  "go-prepare",
+  "go-discover",
+  "match-ticked",
+  "sync-to-files",
 ] as const;
 
 const NO_TYPED_TEXT = ["button", "checkbox", "radio", "range", "color", "file", "image", "reset", "submit"];
@@ -53,24 +55,16 @@ export function undoTarget(active: Element | null | undefined): "text" | "change
 
 /**
  * The size a size command asks for, or null when the command is not one or names no size.
- * Bigger and Smaller step through `SCALE_OPTIONS`, skipping a size too big for the screen
- * (R2-5), and stop at the ends; Default size is
+ * Bigger and Smaller step through every size in `SCALE_OPTIONS` (R3: none is greyed for a
+ * short screen), and stop at the ends; Default size is
  * `DEFAULT_SCALE`; `size:<value>` must be one of the options. These keys step the Size
  * setting and never zoom the page.
  */
-export function sizeAfterCommand(
-  command: string,
-  current: ScaleFactor,
-  availHeight: number = screenAvailHeight(),
-): ScaleFactor | null {
+export function sizeAfterCommand(command: string, current: ScaleFactor): ScaleFactor | null {
   if (command === "size-default") return DEFAULT_SCALE;
   if (command === "size-bigger" || command === "size-smaller") {
     const step = command === "size-bigger" ? 1 : -1;
-    const choices = scaleChoices(current, availHeight);
-    for (let at = SCALE_OPTIONS.indexOf(current) + step; at >= 0 && at < choices.length; at += step) {
-      if (!choices[at]!.disabled) return choices[at]!.value;
-    }
-    return current;
+    return SCALE_OPTIONS[SCALE_OPTIONS.indexOf(current) + step] ?? current;
   }
   if (command.startsWith("size:")) {
     const value = command.slice("size:".length);
