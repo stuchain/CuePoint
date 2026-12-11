@@ -49,7 +49,7 @@ export const GUIDE_WORDS: readonly GuideWord[] = [
   },
   {
     term: "Key",
-    def: "A track's musical key, written in the notation chosen in Settings (Camelot, \"8A\", by default; or Musical, \"Am\", or Both) with its name (\"A minor\") in Track details. It is the key you typed, or else the key of the track's confirmed Beatport match. Rekordbox's key is never used; a track with neither shows \"—\".",
+    def: "A track's musical key, written in the notation chosen in Settings (Camelot, \"8A\", by default; or Musical, \"Am\", or Both) with its name (\"A minor\") in Track details. It is the key you typed, or else the key of the track's confirmed Beatport match, or else the key in your file (Rekordbox's own). A checked key (Beatport's, or yours) has a small tick after it; a key from your file has a question mark until a Beatport match replaces it. A track with none shows \"—\". Only checked keys are written to files and exports.",
     step: null,
   },
   {

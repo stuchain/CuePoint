@@ -178,8 +178,15 @@ that playlist ticked, ready for **Match ticked playlists**; **to check** turns o
 the tracks Beatport found nothing for (**No match only**; untick it to see them all).
 A review of a past match has no dropdown and no counts.
 
+The table shows **Match** (how sure the match is, in amber below 75%), **Key** and
+**Genre** as *old → new* (just the value when the match agrees, "— → 8A" when
+there was none; a key you typed shows alone, as the match does not change it).
+It lists the lowest match first; click the **Match** heading for the playlist's
+own order and back.
+
 Above the table, **To check only** (with how many) shows only the tracks still
-to check, and **Next to check** (or **N**) goes to the next one. A selection bar
+to check, **Confirm N ticked** confirms the ticked tracks that are still to check
+in one go, and **Next to check** (or **N**) goes to the next one. A selection bar
 appears while tracks are selected, with **Tick to sync** and **Leave out**. Under the table, the bar says how many tracks, how
 many are **ticked to sync** and how many have **no match** or a **search failed**
 ("24 tracks · 22 ticked to sync · 2 no match"), and a green **Sync to files…** sits

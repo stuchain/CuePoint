@@ -163,7 +163,7 @@ function KeyRow({
       <span className="keys-counts__count" data-changed={changed}>
         {formatCount(row.count)}
         {row.file > 0 && (
-          // DEC-323: how many of these only have the file's key, not checked on Beatport yet.
+          // DEC-324: how many of these only have the file's key, not checked on Beatport yet.
           <span className="keys-counts__file" aria-hidden="true">
             {` \u00b7 ${formatCount(row.file)}?`}
           </span>

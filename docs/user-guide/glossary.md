@@ -42,8 +42,10 @@ as they are replaced.
 - **Key**: A track's musical key, written in the notation chosen in Settings
   (Camelot, "8A", by default; or Musical, "Am", or Both) with its name ("A
   minor") in Track details. It is the key you typed, or else the key of the
-  track's confirmed Beatport match. Rekordbox's key is never used; a track with
-  neither shows "—".
+  track's confirmed Beatport match, or else the key in your file (Rekordbox's
+  own). A checked key (Beatport's, or yours) has a small tick after it; a key from
+  your file has a question mark until a Beatport match replaces it. A track with none shows
+  "—". Only checked keys are written to files and exports.
 - **Track details**: The panel on the right that shows the selected track: buttons to
   play it, tabs for its facts and waveform (Overview), its Beatport match, where it is and
   your own values (Yours, with its history), and what Rekordbox sent and its cue points at the foot of Overview. It opens when you select a track; close or open it with Ctrl+I, and it folds to a "Details" tab you can click.

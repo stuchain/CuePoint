@@ -42,7 +42,7 @@ interface CamelotWheelProps {
    * Without it the wheel is the header's, as it was.
    */
   counts?: ReadonlyMap<string, number>;
-  /** In the counts mode, how many of each key's tracks only have the file's key (DEC-323), said in a segment's hint. */
+  /** In the counts mode, how many of each key's tracks only have the file's key (DEC-324), said in a segment's hint. */
   fileCounts?: ReadonlyMap<string, number>;
   /** In the counts mode, the keys chosen on the page: drawn solid and named so. */
   chosen?: ReadonlySet<string>;

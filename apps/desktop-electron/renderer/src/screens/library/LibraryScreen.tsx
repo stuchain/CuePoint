@@ -190,7 +190,7 @@ const SAVED_SHOWN_MS = 2000;
 
 /**
  * The rule the no-key note's Match opens on (M503): the tracks with no key checked on Beatport or
- * set by you. DEC-323: a file's own key does not take a track out of it, as it does the shown Key.
+ * set by you. DEC-324: a file's own key does not take a track out of it, as it does the shown Key.
  */
 const KEY_IS_EMPTY = { match: "all" as const, rules: [{ field: "key_checked", operator: "is_empty" }] };
 
@@ -530,7 +530,7 @@ export function LibraryScreen({
     window_.total > 0 &&
     Boolean(
       barRules?.rules.some(
-        // `key_checked` is Clean's "No Beatport key" count (DEC-323: a file's key does not hide a track there).
+        // `key_checked` is Clean's "No Beatport key" count (DEC-324: a file's key does not hide a track there).
         (rule) => (rule.field === "key" || rule.field === "key_checked") && rule.operator === "is_empty",
       ),
     );

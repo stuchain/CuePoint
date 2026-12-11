@@ -1273,7 +1273,7 @@ class ITrackRepository(ABC):
         ...
 
     def key_file_counts(self, query: Optional["BrowseQuery"] = None) -> Dict[str, int]:
-        """Return per Camelot code how many tracks show only the file's key (DEC-323)."""
+        """Return per Camelot code how many tracks show only the file's key (DEC-324)."""
         return {}
 
     @abstractmethod

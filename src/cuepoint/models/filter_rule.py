@@ -543,7 +543,7 @@ CHOICE_OPERATORS = (OP_IS, OP_IS_NOT, OP_ANY_OF)
 KEY_HISTORY_FIELD = "cuepoint_key"
 KEY_SOURCE_YOURS = "yours"
 KEY_SOURCE_BEATPORT = "beatport"
-#: DEC-323: the key Rekordbox read from the file, shown (marked "?") when nothing
+#: DEC-324: the key Rekordbox read from the file, shown (marked "?") when nothing
 #: verified is known. Never written to a file or an export.
 KEY_SOURCE_FILE = "file"
 KEY_LATEST_SOURCE_SQL = (
@@ -580,7 +580,7 @@ KEY_SQL = f"cp_camelot({KEY_RAW_SQL})"
 KEY_WHEEL_SQL = f"cp_wheel({KEY_RAW_SQL})"
 #: The file's own key (what Rekordbox read), as a Camelot code.
 KEY_FILE_SQL = "cp_camelot(tracks.key)"
-#: DEC-323: the key the app shows, filters, sorts and plans by: the verified key
+#: DEC-324: the key the app shows, filters, sorts and plans by: the verified key
 #: (``KEY_SQL``), else the file's own (``tracks.key``). ``KEY_SQL`` stays the
 #: verified key alone, which is what files, exports, the "unsaved" rule and
 #: Statistics read.
@@ -838,7 +838,7 @@ FIELDS: Tuple[FieldSpec, ...] = (
         column=KEY_SHOWN_SQL,
         joins=KEY_JOINS,
     ),
-    # DEC-323: the verified key alone (a correction, else an accepted match). The
+    # DEC-324: the verified key alone (a correction, else an accepted match). The
     # app's own checks ask this one ("No Beatport key" must still find a track
     # that only has the file's key), and it is offered so Clean's link into the
     # Library shows a rule the filter bar knows.
@@ -925,7 +925,7 @@ FIELDS: Tuple[FieldSpec, ...] = (
         joins=(METADATA_ALIAS,),
     ),
     # --- Each override layer on its own (CLEAN-05) ---------------------
-    # The file's own key (DEC-323): shown when nothing verified is known; the filter
+    # The file's own key (DEC-324): shown when nothing verified is known; the filter
     # can ask for it alone.
     *(
         replace(spec, label="Key from your file")

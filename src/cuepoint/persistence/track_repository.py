@@ -682,7 +682,7 @@ class TrackRepository(ITrackRepository):
     def key_file_counts(self, query: Optional[BrowseQuery] = None) -> Dict[str, int]:
         """Return, per Camelot code, how many tracks show only the file's key.
 
-        DEC-323: a track with no correction and no accepted match still shows
+        DEC-324: a track with no correction and no accepted match still shows
         the key Rekordbox read from its file; the Keys page marks those "?".
         """
         sql, params = build_key_file_counts(self._checked(query))

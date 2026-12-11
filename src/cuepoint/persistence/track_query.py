@@ -1435,7 +1435,7 @@ def _values_facet_count(
 def build_key_file_counts(query: BrowseQuery) -> Tuple[str, Tuple[object, ...]]:
     """How many tracks of the view show a key only because the file has it.
 
-    The Keys page's "N?" (DEC-323): per Camelot code, the tracks whose shown key
+    The Keys page's "N?" (DEC-324): per Camelot code, the tracks whose shown key
     is the file's, meaning neither a correction nor an accepted match supplies
     one. Scoped exactly as the key facet is (every rule but the key's own), so a
     count here is never larger than the facet's count for the same code.

@@ -425,7 +425,7 @@ function install(overrides: Partial<Bridge> = {}) {
         { value: "9A", count: 1 },
       ],
       no_key: 1,
-      // DEC-323: one with no key at all, two more that show only the file's key.
+      // DEC-324: one with no key at all, two more that show only the file's key.
       no_key_checked: 3,
       bpm: { min: 120, max: 128, missing: 0 },
       genres: [{ value: "House", count: 3 }],
@@ -3900,7 +3900,7 @@ describe("opened on a Health count's rules (CLEAN-12)", () => {
     expect(within(note).getByRole("button", { name: "Match 3 tracks…" })).toBeInTheDocument();
   });
 
-  it("says the same for Clean's No Beatport key rule, which asks the verified key (DEC-323)", async () => {
+  it("says the same for Clean's No Beatport key rule, which asks the verified key (DEC-324)", async () => {
     const NO_BEATPORT_KEY: FilterRuleSet = { match: "all", rules: [{ field: "key_checked", operator: "is_empty" }] };
     renderScreen({ openWith: { rules: NO_BEATPORT_KEY, token: "nav-1" }, onOpenMatch: vi.fn() });
     await tableReady();

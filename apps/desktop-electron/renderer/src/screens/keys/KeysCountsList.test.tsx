@@ -1,5 +1,5 @@
 /**
- * The Keys page's counts list shows the file's keys as a muted "N?" after the count (E1/K1, DEC-323).
+ * The Keys page's counts list shows the file's keys as a muted "N?" after the count (E1/K1, DEC-324).
  */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";

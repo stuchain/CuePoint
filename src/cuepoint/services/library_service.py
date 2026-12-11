@@ -56,7 +56,7 @@ class QuickFacets:
         keys: ``(Camelot code, tracks)`` for the keys the view's tracks have,
             in Camelot order (1A, 1B, 2A ... 12B).
         no_key: Tracks in the view with no key, which Beatport's match has not
-            given one (DEC-201), and no file's own key shows (DEC-323).
+            given one (DEC-201), and no file's own key shows (DEC-324).
         no_key_checked: Tracks in the view whose key is not checked on Beatport
             and not yours: ``no_key`` plus the ones that show only the file's.
         bpm: The view's tempo range and how many tracks have none.
@@ -553,7 +553,7 @@ class LibraryService(ILibraryService):
     def key_file_counts(self, rules: Optional[RuleSet] = None) -> Dict[str, int]:
         """Return per key how many of a view's tracks only have the file's key.
 
-        DEC-323: the Keys page marks these "N?". The view is the one
+        DEC-324: the Keys page marks these "N?". The view is the one
         :meth:`key_population` counts, so each is part of that key's count.
         """
         browse = self._browse_query("", None, None, rules, DEFAULT_SORT, "asc")

@@ -117,7 +117,7 @@ class TestEachRule:
     def test_a_file_only_key_is_shown_but_never_planned_for_a_write_or_unsaved(
         self, db
     ):
-        # DEC-323: a track with only the file's key (no match, no correction)
+        # DEC-324: a track with only the file's key (no match, no correction)
         # shows it, but the file-write plan gives no key and nothing is unsaved.
         from cuepoint.persistence.file_write_repository import FileWriteRepository
 

@@ -24,7 +24,7 @@ export function WheelButton({
   source?: "details" | "player";
   /** The track's key, as written (Camelot or classic): drawn as its Camelot chip, and named in the button. */
   keyName?: string | null;
-  /** Whose key it is (DEC-323): draws the chip's "✓" or "?" after the code, as a KeyChip does. */
+  /** Whose key it is (DEC-324): draws the chip's "✓" or "?" after the code, as a KeyChip does. */
   keySource?: KeySource | null;
 } = {}) {
   const { open } = useWheelState();

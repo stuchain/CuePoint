@@ -50,7 +50,7 @@ describe("a key chip", () => {
   });
 });
 
-describe("where a key came from (E1/K1, DEC-323)", () => {
+describe("where a key came from (E1/K1, DEC-324)", () => {
   it("marks a Beatport key with a check, said in words in the hint", () => {
     render(<KeyChip value="8A" source="beatport" />);
     const chip = screen.getByText("8A");

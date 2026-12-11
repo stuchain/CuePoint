@@ -6,8 +6,10 @@ filter: tick the sources, read the counts, click a key.
 
 It works on the library you imported on the [Library](library.md) page, so
 import a collection first. A track's key here is its Beatport key (or the one
-you typed yourself); Rekordbox's own key is never used. A track with neither
-counts as **No key**. See [Clean](clean.md) to match tracks on Beatport.
+you typed yourself), or else the key in your file, which counts with a ? until
+Beatport checks it: the list shows "12 · 3?" when 3 of a key's 12 tracks have
+only a file key, and the wheel's key names say so too. A track with no key at
+all counts as **No key**. See [Clean](clean.md) to match tracks on Beatport.
 
 ## Choosing what to count
 

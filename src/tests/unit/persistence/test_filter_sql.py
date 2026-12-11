@@ -176,7 +176,7 @@ class TestTheKeyIsBeatports:
     """ "Key is 8A" means the track's key (DEC-201): the user's, else Beatport's."""
 
     def test_key_is_8a_matches_a_beatport_a_minor_and_a_file_only_8a(self, seeded, db):
-        # Track 1 is Rekordbox-only 8A (shown as the file's, DEC-323); track 2
+        # Track 1 is Rekordbox-only 8A (shown as the file's, DEC-324); track 2
         # gets Beatport's "A Minor".
         ids = {
             t.rekordbox_track_id: t.id for t in seeded.browse(BrowseQuery(), limit=10)

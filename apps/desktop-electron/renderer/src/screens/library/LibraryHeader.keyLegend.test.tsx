@@ -1,5 +1,5 @@
 /**
- * The key marks' legend on the Library's facts line (E1/K1, DEC-323): "8A✓ checked on Beatport,
+ * The key marks' legend on the Library's facts line (E1/K1, DEC-324): "8A✓ checked on Beatport,
  * 8A? from your file", shown when the view has any key.
  */
 import { describe, expect, it, vi } from "vitest";

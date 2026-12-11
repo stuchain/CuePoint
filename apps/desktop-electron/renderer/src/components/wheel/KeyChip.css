@@ -38,7 +38,7 @@
   padding: 0;
 }
 
-/* Where the key came from (E1/K1, DEC-323): a "✓" for Beatport's or yours, a muted "?" for the file's own.
+/* Where the key came from (E1/K1, DEC-324): a "✓" for Beatport's or yours, a muted "?" for the file's own.
    Marks are decoration (aria-hidden); the hint and the chip's label carry the words. A marked chip is one
    mark wider, so a column of them stays even. */
 .key-chip--marked {

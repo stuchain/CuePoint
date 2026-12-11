@@ -8920,3 +8920,13 @@ A newer push cancels the run in progress everywhere except on `main` and tags. P
 **Notes**: The panel's width is 320 times the text size, held to half the window. The files a sync wrote are remembered because the renderer sees only the job end. A Save to files uses the same job type as Sync to files, so it ticks step 5 too.
 
 **Decided with**: User (Batch 3 scope: Get started guide) · **Date**: 2026-12-11
+
+## DEC-324 — Keys From Your Files Are Shown, Marked Unchecked (Amends DEC-201)
+
+**Status**: Accepted · **Amends**: DEC-201 (what is shown) · **Related**: DEC-203, DEC-068, flow batch 5 (E1/K1)
+
+**Decision**: A track's shown key is the user's correction, else the accepted Beatport match's key, else the key in the user's file (Rekordbox's `Tonality`, source `file`), else none. Checked keys (Beatport's, or the user's) carry a ✓ after the chip; a file key carries a ? and Track details says "From your file. Not checked on Beatport yet." with Match on Beatport. Key filters, sorting, the Keys page (which counts file keys apart), Prepare and suggestions use the shown key. What DEC-201 protects is unchanged: files, exports, the unsaved count and Statistics read only the checked key, and a file key is never written anywhere. A new filter field **Key checked on Beatport** (`key_checked`) keeps Clean's "No Beatport key" count on checked keys.
+
+**Reason**: Keys from Rekordbox or Mixed In Key showed as "—" until a match, which hid keys DJs rely on. The user asked that Beatport-matched keys look verified and file keys unverified, and picked style B (✓ / ?) on the flow picks page.
+
+**Decided with**: User (picks page, 11 Dec 2026, 08:53 and 09:18 Athens: E1 with his note, K1 B) · **Date**: 2026-12-11

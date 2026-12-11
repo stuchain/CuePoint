@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-"""Beatport's key is the verified key (PAGES-15, DEC-201); the file's is shown last (DEC-323).
+"""Beatport's key is the verified key (PAGES-15, DEC-201); the file's is shown last (DEC-324).
 
 A track's key is the user's correction, else the key of its accepted Beatport
 match, else none. Rekordbox's key is never the fallback. This module is that
@@ -60,7 +60,7 @@ class ResolvedKey:
     Attributes:
         camelot: The Camelot code ("8A"), or None when the track has no key.
         name: The key's name ("A minor"), or None.
-        source: ``yours``, ``beatport``, ``file`` (shown only, DEC-323) or None.
+        source: ``yours``, ``beatport``, ``file`` (shown only, DEC-324) or None.
     """
 
     camelot: Optional[str] = None
@@ -161,7 +161,7 @@ def resolve_shown_key(
     beatport_key: Optional[str],
     file_key: Optional[str],
 ) -> ResolvedKey:
-    """The key the app shows (DEC-323): correction, else Beatport, else the file's.
+    """The key the app shows (DEC-324): correction, else Beatport, else the file's.
 
     :func:`resolve_key` is the verified key and stays what files and exports
     read. This one adds the key Rekordbox read from the file as a last resort,

@@ -17,7 +17,7 @@ import "./KeyChip.css";
  * style), so the colour is always the Camelot code's. Text that is not a key is shown as it came,
  * and no key is a dash (DEC-201).
  *
- * `source` says whose key it is (E1/K1, DEC-323), for a chip that draws a track's key: a small
+ * `source` says whose key it is (E1/K1, DEC-324), for a chip that draws a track's key: a small
  * "✓" after the code for a key checked on Beatport or set by you, a muted "?" for the file's own
  * key that Beatport has not checked yet. The marks are `aria-hidden`; the words are the hint and
  * a visually hidden text after the code. A chip with no `source` (the filters, statistics and Discover, which show a

@@ -687,7 +687,7 @@ export interface KeySource {
 export interface KeyPopulationEntry {
   code: string;
   count: number;
-  /** DEC-323: how many of `count` show the file's own key, not checked on Beatport yet. */
+  /** DEC-324: how many of `count` show the file's own key, not checked on Beatport yet. */
   file?: number;
 }
 
@@ -695,9 +695,9 @@ export interface KeyPopulationEntry {
 export interface KeysPopulation {
   total: number;
   keys: KeyPopulationEntry[];
-  /** Tracks with no key at all (DEC-323: a file's key counts as one). */
+  /** Tracks with no key at all (DEC-324: a file's key counts as one). */
   no_key: number;
-  /** DEC-323: how many tracks show only the file's key. */
+  /** DEC-324: how many tracks show only the file's key. */
   file_total?: number;
 }
 
@@ -727,9 +727,9 @@ export interface LibraryFacet {
 export interface LibraryQuickFacets {
   /** The view's keys in Camelot order (1A, 1B, 2A ... 12B), with counts. */
   keys: Array<{ value: string; count: number }>;
-  /** Tracks in the view with no key at all (DEC-323: a file's key counts as one). */
+  /** Tracks in the view with no key at all (DEC-324: a file's key counts as one). */
   no_key: number;
-  /** DEC-323: tracks in the view with no key checked on Beatport or set by you (`no_key` plus the file-only ones). */
+  /** DEC-324: tracks in the view with no key checked on Beatport or set by you (`no_key` plus the file-only ones). */
   no_key_checked?: number;
   bpm: { min: number | null; max: number | null; missing: number };
   genres: Array<{ value: string; count: number }>;
@@ -3133,7 +3133,7 @@ export interface SetPlan {
 
 /** One entry of the running order, beside the Library's own row for its track. */
 export interface SetEntry extends SetPlannedEntry {
-  /** DEC-323: where the shown key came from, so the table can mark it. */
+  /** DEC-324: where the shown key came from, so the table can mark it. */
   key_source?: "yours" | "beatport" | "file" | null;
   track: LibraryTrackRow;
 }

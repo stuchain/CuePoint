@@ -125,7 +125,7 @@ class TestQuickFacets:
             ("8A", 1),
             ("10A", 2),
         ]
-        # Track 4's Rekordbox-only 8A is its key, shown as the file's (DEC-323);
+        # Track 4's Rekordbox-only 8A is its key, shown as the file's (DEC-324);
         # only track 6's gap is no key.
         assert answer["no_key"] == 1
         # Not checked on Beatport: track 6's gap plus track 4, which has the file's key only.
@@ -237,7 +237,7 @@ class TestSearchByKeyAndTempo:
             assert names(repo, BrowseQuery(query=text)) == ["1", "5"], text
 
     def test_the_files_key_is_searchable_as_the_shown_key(self, repo, tracks):
-        # Track 4's imported key is 8A: shown as the file's key (DEC-323).
+        # Track 4's imported key is 8A: shown as the file's key (DEC-324).
         assert names(repo, BrowseQuery(query="8A")) == ["4"]
 
     def test_a_lone_letter_is_text_not_a_key(self, repo, tracks):
@@ -406,7 +406,7 @@ class TestKeyFields:
             assert names(repo, query) == ["1"], typed
 
     def test_the_rekordbox_field_reads_only_the_imported_key(self, db, repo):
-        # ``key`` is the shown key (DEC-323): Beatport's, else the file's.
+        # ``key`` is the shown key (DEC-324): Beatport's, else the file's.
         _add(repo, "1", key="8A")
         _add(repo, "2")
         ids = {t.rekordbox_track_id: int(t.id) for t in repo.browse(limit=5)}

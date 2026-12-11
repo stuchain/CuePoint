@@ -243,7 +243,7 @@ def track_to_dict(
     payload["genre_primary"] = payload["genres"][0] if payload["genres"] else None
     # PAGES-15 (DEC-201): the key is the user's correction, else the accepted
     # match's Beatport key, else none. ``key`` above stays Rekordbox's.
-    # DEC-323: with neither, the file's own key is shown (source "file").
+    # DEC-324: with neither, the file's own key is shown (source "file").
     key = resolve_shown_key(
         metadata.key if metadata else None,
         (sources or {}).get("key"),
@@ -953,7 +953,7 @@ def library_keys_population(sources: List[Dict[str, Any]]) -> Dict[str, Any]:
 
     The sources are one "In playlist is any of" rule, so a track filed in
     several counts once and the numbers are the ones the Library shows when it
-    is filtered the same way. Keys are the shown key (DEC-323): verified, else the file's, which
+    is filtered the same way. Keys are the shown key (DEC-324): verified, else the file's, which
     ``file`` counts per key.
 
     Raises:
@@ -968,7 +968,7 @@ def library_keys_population(sources: List[Dict[str, Any]]) -> Dict[str, Any]:
             rules = RuleSet(rules=(FilterRule("in_playlist", "any_of", named),))
         service = _resolve_library_service()
         total, keys, no_key = service.key_population(rules)
-        # DEC-323: how many of each key are the file's own, shown with a "?".
+        # DEC-324: how many of each key are the file's own, shown with a "?".
         from_file = service.key_file_counts(rules)
         return {
             "total": total,

@@ -140,7 +140,7 @@ interface TrackDetailPanelProps {
   leadZone?: ReactNode;
 }
 
-/** Said under a key that only the file has (DEC-323). */
+/** Said under a key that only the file has (DEC-324). */
 const FILE_KEY_NOTE = "From your file. Not checked on Beatport yet.";
 
 /** Absent is absent: an em dash, never a zero. */
@@ -544,7 +544,7 @@ export function TrackDetailPanel({
                     </Hint>
                     {sourceWords !== null && <span className="cp-visually-hidden">{` \u00b7 ${sourceWords}`}</span>}
                     {track.key_source === "file" && (
-                      // DEC-323: the file's own key is shown with a "?", and the way to check it is here.
+                      // DEC-324: the file's own key is shown with a "?", and the way to check it is here.
                       <span className="cp-track-detail__keynote">
                         <span>{FILE_KEY_NOTE}</span>
                         {track.id != null && <MatchOnBeatport trackId={track.id} />}

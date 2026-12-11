@@ -182,21 +182,24 @@ words where the value came from and what Rekordbox has underneath. The Columns
 list repeats what the marks mean. A key is marked only when you typed it: a key
 from Beatport is the track's key, not an edit.
 
-**Key is Beatport's key.** A track's key is the one you typed, or else the key
-of its confirmed Beatport match, shown in Camelot (8A) as a small colored chip.
+**Checked keys have a ✓, keys from your file a ?** A track's key is the one you
+typed, or else the key of its confirmed Beatport match (both marked ✓), or else
+the key in your file, Rekordbox's own (marked ?, "not checked on Beatport yet").
+A Beatport match replaces a file key. The header's facts line repeats what the
+two marks mean, and Track details says where the key came from, with **Match on
+Beatport** for a file key. Only checked keys are written to files and exports.
+Keys are shown in Camelot (8A) as a small colored chip.
 The colors follow the Camelot wheel, one hue for each number, deeper for A and
 lighter for B, as in Mixed In Key; point at a chip for the key's name ("A
 minor"). The same chips are in Keys, Discover, Clean and Prepare. **Settings →
 Appearance → Tables → Color key chips** (on to start with) turns them back into
 plain text, and **Keys written as** (Camelot, Musical or Both) changes the
 words on the chips ("8A", "Am" or "8A · Am") everywhere, the player bar's key
-included; files and exports keep their own notation. Rekordbox's key is never
-used, so a track with no confirmed match shows "—" in the Key column (point at
-the heading: *Keys come from Beatport matches*), and every
-key filter, count, check and export leaves it out. After a fresh import no track
-has a key until matching runs: open [Clean](clean.md) and match your library.
-The key filter understands every notation, so "Key is 8A" finds a track whose
-Beatport key is "A minor".
+included; files and exports keep their own notation. A track with no key at
+all shows "—" in the Key column. Key filters, counts, sorting and Prepare's
+checks use the key as shown, file keys included; **Key checked on Beatport** is
+a filter of its own for the checked key alone. The key filter understands every
+notation, so "Key is 8A" finds a track whose key is "A minor".
 
 There is one **Key** field, and it compares keys by what they mean, so 8A,
 "A minor" and "Am" are the same. The one that used to be called "CuePoint key"
@@ -240,6 +243,12 @@ Collection…** into a **More** menu at the row's end (the count stays, as "240
 of 12,000 tracks"), then **Add filter** into **More**, then **Key**, **BPM**
 and **Genre** into one **Filters** menu, and last **More** into **Filters**.
 They come back as soon as there is room.
+
+**Rate ▾** (1 to 5 stars, or **Clear rating**) and a heart (**Favorite**, or
+**Remove from favorites** when every selected track is one) sit before the menus.
+They are the first to fold into **More** when the bar is narrow. Track details has
+the same five stars and heart under the artist and label: click a star to rate,
+click the current one again to clear.
 
 | Menu | Holds |
 | --- | --- |

@@ -509,7 +509,7 @@ def entries(params: Dict[str, List[str]]) -> Dict[str, Any]:
     rows = [
         {
             **entry.to_dict(),
-            # DEC-323: where the shown key came from, so the table can mark it.
+            # DEC-324: where the shown key came from, so the table can mark it.
             "key_source": tracks[entry.track_id].get("key_source"),
             "track": tracks[entry.track_id],
         }

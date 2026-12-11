@@ -154,11 +154,14 @@ The Set's table has one row each time a track plays. It opens with its number, t
 how long it plays (**Time**), its **Mix in** and **Fit**. The columns kept out of the way until you want them are
 **Starts at**, the **Mix out** time you plan, the **Transition**
 into it and its **Note**: **View ▸ Mix-in and mix-out columns** brings both times in at once, and
-**Columns…** in the header corner shows or hides the others. **Fit** is a dot for how
-well the track mixes in from the one before: a filled dot means key and tempo both fit, a
-half dot means one of them is off, a ring means both are. Hover the dot for what is off; a
-warning you have marked OK counts as fit, and the first track has no dot, as
-nothing comes before it. Hover a heading for
+**Columns…** in the header corner shows or hides the others. **Fit** says in words how
+the track mixes in from the one before: **OK** (it mixes in), **Key** (the keys clash),
+**Tempo** (a big BPM jump), both **Key** and **Tempo**, or **No key** (this track or the one
+before has no key, so the key cannot be compared). A line under the Set's title repeats
+what the words mean. Hover a word for what is off; a warning you have marked OK counts as
+fit, and the first track shows nothing, as nothing comes before it. When tracks have no
+key, the facts line says **N without a key: match them**, which opens Clean's Match on
+those tracks. Hover a heading for
 what it means. Each chapter has a heading row that states the chapter's facts
 under the same columns (under **Fit** it counts the chapter's open warnings). Nothing sorts: the order is the Set. A chapter's
 name in its heading is the button that opens its dialog, which has **Move up**,

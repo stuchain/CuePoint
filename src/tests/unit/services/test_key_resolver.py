@@ -96,7 +96,7 @@ class TestResolveKey:
 
 
 class TestResolveShownKey:
-    """DEC-323: correction, else Beatport, else the file's key, else none."""
+    """DEC-324: correction, else Beatport, else the file's key, else none."""
 
     def test_the_file_key_is_the_last_resort(self):
         found = resolve_shown_key(None, None, None, "Am")
@@ -116,7 +116,7 @@ class TestResolveShownKey:
         assert resolve_shown_key(None, None, None, "nonsense") == NO_KEY
 
     def test_resolve_key_never_falls_back_to_the_file(self):
-        # Files and exports read this one: a file key is never written (DEC-323).
+        # Files and exports read this one: a file key is never written (DEC-324).
         assert resolve_key(None, None, None) == NO_KEY
 
 
@@ -281,7 +281,7 @@ class TestTheRowAndTheFilter:
 
     def test_the_other_operators_read_the_resolved_key(self, lib):
         lib.match(lib.track(), "A Minor")
-        lib.track(key="8A")  # a file key counts as a key (DEC-323)
+        lib.track(key="8A")  # a file key counts as a key (DEC-324)
         lib.match(lib.track(), "F# Major")
         lib.track()
         assert lib.keys(FilterRule(field="key", operator="is_empty")) == ["4"]
@@ -454,7 +454,7 @@ class TestEveryReader:
             )
         ]
         assert descending[:6] == wanted[::-1]
-        # A file key sorts by the wheel too (DEC-323), among the others.
+        # A file key sorts by the wheel too (DEC-324), among the others.
         filed = lib.track(key="1B")
         again = [t.id for t in lib.repo.browse(BrowseQuery(sort="key"), limit=20)]
         assert again[:3] == [wanted[0], wanted[1], filed]
@@ -464,7 +464,7 @@ class TestEveryReader:
         lib.match(lib.track(key="1A"), "Am")
         lib.track(key="1A")
         facet = lib.repo.facet_values(BrowseQuery(), "key")
-        # The file's key counts too (DEC-323), and ``key_file_counts`` says how many.
+        # The file's key counts too (DEC-324), and ``key_file_counts`` says how many.
         assert [(v.value, v.count) for v in facet.values if v.value] == [
             ("8A", 2),
             ("1A", 1),
@@ -509,7 +509,7 @@ class TestEveryReader:
 
         assert resolved(exported[keyed]) == "8A"
         assert exported[bare].key == "3B"  # the imported value stays
-        assert resolved(exported[bare]) is None  # but is never exported (DEC-323)
+        assert resolved(exported[bare]) is None  # but is never exported (DEC-324)
 
     def test_an_export_with_no_key_writes_the_imported_value_back_unchanged(self):
         from cuepoint.services.rekordbox_export_service import _export_values
@@ -545,7 +545,7 @@ ALLOWED_IMPORTED_KEY = {
     "persistence/track_repository.py": "the imported value on the row, the "
     "notation count of the file, and the export's imported layer",
     "models/filter_rule.py": "the shown key's last resort (KEY_SHOWN_SQL, "
-    "DEC-323): the file's own key, never written anywhere",
+    "DEC-324): the file's own key, never written anywhere",
 }
 
 #: The readers the specification lists, each of which must resolve through the

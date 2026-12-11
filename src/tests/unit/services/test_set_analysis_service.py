@@ -191,7 +191,7 @@ class TestTheValuesRead:
         ]
 
     def test_a_track_with_only_the_files_key_uses_it(self, lib):
-        # DEC-323: the file's key is the last resort, so 8A -> 3B is a clash.
+        # DEC-324: the file's key is the last resort, so 8A -> 3B is a clash.
         first, second = lib.add(key=None, rekordbox_key="8A"), lib.add(key="3B")
         set_id, _ = lib.make_set([first, second])
         report = wire(lib, set_id)

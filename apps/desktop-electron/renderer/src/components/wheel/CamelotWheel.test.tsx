@@ -524,7 +524,7 @@ describe("the wheel in counts mode (PAGES-16)", () => {
     return onPick;
   }
 
-  it("adds the tracks that only have the file's key to a segment's hint and name (DEC-323)", () => {
+  it("adds the tracks that only have the file's key to a segment's hint and name (DEC-324)", () => {
     drawn({ fileCounts: new Map([["8A", 3]]) });
     const key = (code: string) => document.querySelector(`[data-key="${code}"]`)!;
     expect(key("8A")).toHaveAttribute("data-hint", "8A: 12 tracks, 3 from your file");

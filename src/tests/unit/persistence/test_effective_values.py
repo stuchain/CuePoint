@@ -264,7 +264,7 @@ class TestWhatAWindowCarries:
             entry.id: entry for entry in tracks.browse_queue(BrowseQuery(), limit=10)
         }
         # The key is Camelot, yours or Beatport's (DEC-201), else the file's
-        # (DEC-323): track 2 has only Rekordbox's.
+        # (DEC-324): track 2 has only Rekordbox's.
         assert (queue[ids["1"]].key, queue[ids["1"]].bpm) == ("4A", 126.0)
         assert (queue[ids["2"]].key, queue[ids["2"]].bpm) == ("9A", 130.0)
 
@@ -435,6 +435,6 @@ class TestAWholeLibraryFacetCountsALayerAtATime:
             )
         # The key is the exception (DEC-201): it has no imported layer to split.
         # Its verified part never reads tracks.key; the shown key adds the file's
-        # key last (DEC-323), and ``key_checked`` is the verified one alone.
+        # key last (DEC-324), and ``key_checked`` is the verified one alone.
         assert "tracks.key" not in field_spec("key_checked").expression
         assert field_spec("key").expression.endswith("cp_camelot(tracks.key))")

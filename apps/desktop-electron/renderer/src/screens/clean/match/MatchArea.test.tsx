@@ -593,7 +593,7 @@ describe("a review or the list asked for by a link (Get started guide)", () => {
     renderArea({ toCheck: 5 }, { pathname: "/clean", state: cleanReviewState(8, "Closing") });
     expect(await screen.findByRole("region", { name: "Review Closing" }, LOADED)).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Review All tracks" })).toBeNull();
-    expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 8, limit: 2000 });
+    expect(bridge.getMatchReview).toHaveBeenCalledWith({ playlistId: 8, limit: 2000, order: "score" });
     // Once only: the way back to the list stays on the list.
     fireEvent.click(screen.getByRole("button", { name: "Pick playlists" }));
     expect(screen.queryByRole("region", { name: /^Review / })).toBeNull();

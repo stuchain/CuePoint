@@ -217,7 +217,7 @@ class TestApplyingAQueryAboveTheThreshold:
             record = metadata.get(track_id)
             assert (record.key, record.bpm) == (None, 126.0)
         # Thirty accepted matches carry "F Minor", the only keys there are.
-        # ``key_checked`` is the verified key; ``key`` also shows the file's (DEC-323).
+        # ``key_checked`` is the verified key; ``key`` also shows the file's (DEC-324).
         assert count("key_checked", "is", "4A") == 30
         assert count("key_checked", "is", "Fm") == 30
         assert count("key_checked", "is", "8A") == 0

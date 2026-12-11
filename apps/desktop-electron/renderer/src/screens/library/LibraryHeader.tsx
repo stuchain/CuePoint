@@ -432,7 +432,7 @@ export function LibraryHeader({
             </span>
           </span>
           )),
-          // E1/K1 (DEC-323): what the small marks after a key mean, as the chips themselves draw them.
+          // E1/K1 (DEC-324): what the small marks after a key mean, as the chips themselves draw them.
           !folder && facts !== null && facts.keys.length > 0 ? (
             <span key="key-legend" className="library-header__key-legend" data-testid="library-key-legend">
               <span className="library-header__sep"> · </span>

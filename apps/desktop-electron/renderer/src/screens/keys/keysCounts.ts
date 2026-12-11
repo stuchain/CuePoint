@@ -30,7 +30,7 @@ export interface KeysListRow {
   count: number;
   /** The bar, as a whole percent of the biggest count in the list. */
   percent: number;
-  /** How many of `count` only have the file's key (DEC-323); 0 for the no-key row. */
+  /** How many of `count` only have the file's key (DEC-324); 0 for the no-key row. */
   file: number;
 }
 
@@ -55,7 +55,7 @@ export function keysListRows(keys: readonly KeyPopulationEntry[], noKey: number)
 }
 
 /**
- * How many of each key's tracks only have the file's key (DEC-323), by Camelot code. A key with
+ * How many of each key's tracks only have the file's key (DEC-324), by Camelot code. A key with
  * none, or an engine that does not say, is absent.
  */
 export function fileCountsByCode(keys: readonly KeyPopulationEntry[]): Map<string, number> {

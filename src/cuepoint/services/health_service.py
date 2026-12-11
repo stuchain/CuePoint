@@ -116,7 +116,7 @@ HEALTH_RULES: Tuple[HealthRule, ...] = (
     HealthRule(
         "missing_key",
         "No Beatport key",
-        # DEC-323: the verified key, so a file's key does not hide a track here.
+        # DEC-324: the verified key, so a file's key does not hide a track here.
         _rules(FilterRule("key_checked", OP_IS_EMPTY)),
     ),
     HealthRule("missing_bpm", "No BPM", _rules(FilterRule("bpm", OP_IS_EMPTY))),

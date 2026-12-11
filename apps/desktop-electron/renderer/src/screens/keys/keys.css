@@ -400,7 +400,7 @@
   text-align: right;
 }
 
-/* DEC-323: "12 · 3?", the 3 being tracks that only have the file's key. Muted: it is a question, not a count. */
+/* DEC-324: "12 · 3?", the 3 being tracks that only have the file's key. Muted: it is a question, not a count. */
 .keys-counts__file {
   color: var(--fg-muted);
   white-space: nowrap;

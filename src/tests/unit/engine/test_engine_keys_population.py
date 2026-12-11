@@ -5,7 +5,7 @@
 
 The Keys page counts each Camelot key over the playlists, Collections and Sets
 the user ticked. A track filed in several of them counts once, the keys are
-Beatport's (PAGES-15) or, failing that, the file's (DEC-323, counted in ``file``), and a source that does
+Beatport's (PAGES-15) or, failing that, the file's (DEC-324, counted in ``file``), and a source that does
 not exist is refused with the engine's error envelope.
 """
 
@@ -211,7 +211,7 @@ class TestKeysPopulation:
         }
 
     def test_the_files_key_counts_and_is_marked_as_the_files(self, world):
-        # DEC-323: track 4 has no Beatport key, only Rekordbox's 8A.
+        # DEC-324: track 4 has no Beatport key, only Rekordbox's 8A.
         _, payload = _post(world["base"], _sources(("playlist", world["peak"])))
         assert payload == {
             "total": 2,
