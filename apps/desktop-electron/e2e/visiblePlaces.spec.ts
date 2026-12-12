@@ -663,6 +663,21 @@ test.describe("FLW-1: every action in the table has a visible place that works f
     // D23: Settings' Rekordbox section names it "Change file…", as the Library does.
     await use(win, win.getByRole("button", { name: "Change file…" }), "Change file…");
     await expect.poll(() => jobsOf(win, "library_import"), { timeout: 60_000 }).toBeGreaterThan(imports);
+    // Let the import end here, and close what it says: on a slow runner its toast otherwise lands
+    // over a Library row in the next test, after that test has closed the toasts it could see.
+    await expect
+      .poll(
+        () =>
+          win.evaluate(async () => {
+            const list = await (window as never as Bridge).cuepoint.listJobs({ state: "active" });
+            return list.jobs.filter((job: { type: string }) => job.type === "library_import").length;
+          }),
+        { timeout: 120_000 },
+      )
+      .toBe(0);
+    for (const close of await win.locator(".cp-toast").getByRole("button", { name: "Close message" }).all()) {
+      await close.click({ timeout: 2_000 }).catch(() => undefined);
+    }
   });
 
   test("Edit values and Use Beatport values: the Library's More and Beatport menus", async () => {

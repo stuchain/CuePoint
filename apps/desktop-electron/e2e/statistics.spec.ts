@@ -109,7 +109,7 @@ test.describe("The Statistics page (STATS-04)", () => {
       const window = await ready(app);
       await window.getByRole("link", { name: "Statistics" }).click();
       await expect(window.getByRole("heading", { name: "Statistics", level: 1 })).toBeVisible();
-      await expect(window.getByText("No library yet")).toBeVisible();
+      await expect(window.locator("main.app-main .screen:visible").getByText("No library yet")).toBeVisible();
       await window.getByRole("button", { name: "Import a Rekordbox file…" }).click();
       await expect(window.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
     } finally {

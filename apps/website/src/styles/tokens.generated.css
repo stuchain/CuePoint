@@ -36,6 +36,7 @@
   --control-height: 1.5625rem;
   --font-control: var(--font-pixel-digits);
   --font-voice: var(--font-pixel-digits);
+  --font-title: var(--font-pixel-digits);
   --control-font-size: 0.875rem;
   --control-font-weight: var(--font-weight-regular);
   --hover-shade: color-mix(in srgb, var(--fg-primary) 14%, transparent);

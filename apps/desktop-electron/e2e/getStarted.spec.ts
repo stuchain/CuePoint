@@ -64,14 +64,6 @@ async function finished(window: Page, jobId: string) {
     .toBe("succeeded");
 }
 
-async function idle(window: Page) {
-  await expect
-    .poll(async () => (await window.evaluate(() => (window as never as Bridge).cuepoint.listJobs({ state: "active" }))).active_count, {
-      timeout: 120_000,
-    })
-    .toBe(0);
-}
-
 test.describe("The Get started guide", () => {
   test.describe.configure({ timeout: 300_000 });
 
@@ -110,8 +102,9 @@ test.describe("The Get started guide", () => {
 
       await test.step("step 1 ticks when the file is imported", async () => {
         const started = await window.evaluate((xml) => (window as never as Bridge).cuepoint.startLibraryImport({ xml_path: xml }), written!.xml);
+        // The import is what the step needs. Waveforms are made after it in the background and can
+        // take minutes on a slow runner, so the test does not wait for every job to end.
         await finished(window, started.job_id);
-        await idle(window);
         await expect(guide.getByText("1 of 6")).toBeVisible({ timeout: 30_000 });
         await expect(guide.getByText(/\d+ tracks/).first()).toBeVisible();
       });

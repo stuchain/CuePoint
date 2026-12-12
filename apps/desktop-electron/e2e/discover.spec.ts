@@ -134,7 +134,7 @@ test.describe("The Discover page (DISCOVER-10)", () => {
       await expect(window.getByText("Add tracks from a dig's results with Add to wantlist.")).toBeVisible();
 
       // The banner offers the sign-in itself; the paste fallback is still in Settings.
-      await expect(window.getByRole("button", { name: "Sign in to Beatport" })).toBeVisible();
+      await expect(window.getByRole("main").getByRole("button", { name: "Sign in to Beatport" })).toBeVisible();
       await window.getByRole("link", { name: "Settings" }).click();
       await window.getByRole("button", { name: "Paste a token instead" }).click();
       await expect(window.locator("#settings-beatport-token")).toBeVisible({ timeout: 15_000 });

@@ -36,12 +36,13 @@ interface TrackSpec {
   artist: string;
 }
 
+// No Tonality: a file key would be the shown key (DEC-324) and every track would pass the 8A filter.
 function writeExport(dir: string, tracks: TrackSpec[], name = "collection.xml"): string {
   const entries = tracks
     .map(
       (track) =>
         `<TRACK TrackID="${track.id}" Name="Track ${track.id}" Artist="${track.artist}" ` +
-        `Genre="${track.genre}" Tonality="8A" AverageBpm="${track.bpm}.00" Year="2024" ` +
+        `Genre="${track.genre}" AverageBpm="${track.bpm}.00" Year="2024" ` +
         `TotalTime="360" BitRate="320" Rating="204" PlayCount="3" ` +
         `Album="Album ${track.id}" Label="Label" Comment="note ${track.id}" ` +
         `Location="file://localhost/m/${track.id}.mp3"/>`,

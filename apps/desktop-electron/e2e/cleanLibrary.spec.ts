@@ -201,7 +201,7 @@ test.describe("Clean in the Library (CLEAN-13)", () => {
     }
   });
 
-  test("Rekordbox keys with no matches show no key in the Library (PAGES-15)", async () => {
+  test("Rekordbox keys with no matches show as the file's key, marked unchecked (PAGES-15, DEC-324)", async () => {
     const app = await launch(userDataDir, cuepointHome);
     try {
       const window = await ready(app);
@@ -209,16 +209,19 @@ test.describe("Clean in the Library (CLEAN-13)", () => {
       await window.getByRole("link", { name: "Library" }).click();
       const tone = row(window, "Tone One");
       await expect(tone).toBeVisible({ timeout: 30_000 });
-      // The file says 8A, but no Beatport match or correction gives a key.
-      await expect(tone.locator('[data-column="key"]')).toHaveText("—");
+      // The file says 8A and no Beatport match or correction gives a key: the file's key shows,
+      // marked "?" as not checked on Beatport (DEC-324).
+      await expect(tone.locator('[data-column="key"]')).toHaveText("8A?, from your file, not checked on Beatport yet");
       await tone.getByText("Tone One").click();
       const inspector = await showTrackDetails(window);
-      await expect(inspector.getByTestId("track-key")).toContainText("—");
+      await expect(inspector.getByTestId("track-key")).toContainText("8A");
       const resolved = await window.evaluate(async () => {
         const rows = await window.cuepoint!.browseLibrary!({ limit: 10 });
         return rows.tracks.map((t) => ({ key: t.key, effective: t.effective_key, source: t.key_source }));
       });
-      expect(resolved.every((t) => t.key === "8A" && t.effective === null && t.source === null)).toBe(true);
+      // Nothing checked it: the engine's checked key is still none, the shown one is the file's.
+      expect(resolved.length).toBeGreaterThan(0);
+      expect(resolved.every((t) => t.key === "8A" && t.source === "file")).toBe(true);
     } finally {
       await app.close();
     }
@@ -266,8 +269,8 @@ test.describe("Clean in the Library (CLEAN-13)", () => {
       await inspector.getByRole("button", { name: /^History/ }).click();
       await inspector.getByRole("button", { name: /^Undo: Your key/ }).click();
       await expect(row(window, "Tone One").getByRole("img")).toHaveCount(0, { timeout: 15_000 });
-      // Rekordbox's key is not used: with the correction gone the Key column is empty.
-      await expect(row(window, "Tone One").locator('[data-column="key"]')).toHaveText("—");
+      // With the correction gone the Key column falls back to the file's key, unchecked (DEC-324).
+      await expect(row(window, "Tone One").locator('[data-column="key"]')).toHaveText("8A?, from your file, not checked on Beatport yet");
       await expect(inspector.getByRole("button", { name: /^Your values · none edited/ })).toBeVisible();
     } finally {
       await app.close();

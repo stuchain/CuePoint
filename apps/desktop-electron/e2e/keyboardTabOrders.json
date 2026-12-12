@@ -66,7 +66,14 @@
     "main | searchbox | Search playlists and Collections",
     "main | button | Playlists",
     "main | checkbox | Warmup",
-    "main | button | Match on Beatport",
+    "main | radio | Wheel",
+    "main | button | NA, A♭ minor, N tracks, N from your file",
+    "main | button | No key: N",
+    "region \"Tracks\" | button | Select all",
+    "region \"Tracks\" | button | Open in Library",
+    "region \"Tracks\" | grid | Tracks in these keys",
+    "region \"Tracks\" | button | Title",
+    "region \"Tracks\" | button | Columns",
     "contentinfo | button | Activity"
   ],
   "Discover": [

@@ -85,8 +85,8 @@ function seedMatches(cuepointHome: string) {
 }
 
 /**
- * Six real files. Rekordbox says 9A for Track 4 (and for Track 6), which is
- * never used; Track 1 is the one that plays.
+ * Six real files. Rekordbox says 9A for Track 4 (and for Track 6), shown as the file's key
+ * while Beatport has none (DEC-324); Track 5 has no key at all; Track 1 is the one that plays.
  */
 function writeExport(dir: string): string {
   const music = path.join(dir, "music");
@@ -95,10 +95,12 @@ function writeExport(dir: string): string {
     const file = path.join(music, `${id}.mp3`);
     copyFileSync(TONE, file);
     const location = "file://localhost/" + file.replace(/\\/g, "/").replace(/^\/+/, "");
-    const tonality = id === 4 || id === 6 ? "9A" : "1B";
+    // Track 5 has no key in the file at all, so it shows none until a match (DEC-324).
+    const tonality = id === 5 ? "" : id === 4 || id === 6 ? "9A" : "1B";
     return (
       `<TRACK TrackID="${id}" Name="Track ${id}" Artist="Artist ${id}" Genre="House" ` +
-      `Tonality="${tonality}" AverageBpm="124.00" Year="2020" TotalTime="1" Location="${location}"/>`
+      (tonality ? `Tonality="${tonality}" ` : "") +
+      `AverageBpm="124.00" Year="2020" TotalTime="1" Location="${location}"/>`
     );
   });
   const xml = path.join(dir, "collection.xml");
@@ -199,7 +201,7 @@ test.describe("The Camelot wheel (PAGES-10)", () => {
     }
   });
 
-  test("a click on 9A shows every 9A track in both notations, never Rekordbox's", async () => {
+  test("a click on 9A shows every 9A track in both notations, the file's key where Beatport has none", async () => {
     test.setTimeout(240_000);
     const app = await launch(userDataDir, cuepointHome);
     try {
@@ -239,11 +241,12 @@ test.describe("The Camelot wheel (PAGES-10)", () => {
       await clickKey(wheel, "9A, E minor, compatible");
       await expect(window.getByRole("dialog", { name: "Camelot wheel" })).toBeHidden();
 
-      // The whole Library, the 9A tracks only: "9A" and "E Minor" matches and the user's
-      // correction. Track 4's only 9A is Rekordbox's.
+      // The whole Library, the 9A tracks only: "9A" and "E Minor" matches, the user's
+      // correction, and Track 4, whose only 9A is its file's: key filters use the shown key
+      // (DEC-324). Track 6's file says 9A too, but its correction is what counts.
       await expect
         .poll(() => visibleTitles(window), { timeout: 30_000 })
-        .toEqual(["Track 2", "Track 3", "Track 6"]);
+        .toEqual(["Track 2", "Track 3", "Track 4", "Track 6"]);
       await expect(window.getByRole("list", { name: "Active filters" })).toContainText("9A");
       // The search was replaced with the playlist (DEC-160).
       await expect(search).toHaveValue("");
@@ -264,7 +267,7 @@ test.describe("The Camelot wheel (PAGES-10)", () => {
       // The button is on Track details' key line (K8), so a track is always selected when the
       // wheel opens from it. Nothing matched yet: a selected track with no key says why, and
       // offers the match.
-      await window.locator('.track-table__row [data-column="title"]', { hasText: "Track 4" }).click();
+      await window.locator('.track-table__row [data-column="title"]', { hasText: "Track 5" }).click();
       await window.getByRole("button", { name: "Camelot wheel" }).click();
       const wheel = window.getByRole("dialog", { name: "Camelot wheel" });
       await expect(wheel).toContainText("This track has no Beatport key yet", { timeout: 15_000 });
