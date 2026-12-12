@@ -1075,6 +1075,8 @@ test.describe("FLW-2: each function has one home, and the other places link to i
     await choose(win, "Export to Rekordbox…");
     await expect(exporting).toBeVisible({ timeout: 15_000 });
     await win.keyboard.press("Escape");
+    // Gone before the menu is used: the menu's command is not run behind an open dialog (C201).
+    await expect(exporting).toBeHidden();
 
     // M497 (amends DEC-087): one entry in the menu bar, File ▸ Export to Rekordbox…, which opens
     // the Library's own export, not a fourth dialog.
