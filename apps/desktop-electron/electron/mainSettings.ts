@@ -81,6 +81,11 @@ interface MainSettings {
    * passing or failing (HARDEN-03).
    */
   integrityCheckOwed: boolean;
+  /**
+   * The app version whose graphics process crashed twice in one run, so its next launches start
+   * without graphics acceleration; a newer version tries again. Null when it never did (ELECTRON-G).
+   */
+  softwareGraphicsFor: string | null;
 }
 
 /** How many export folders are remembered. */
@@ -98,6 +103,7 @@ function defaults(): MainSettings {
     lastExportFolders: [],
     lastIntegrityCheckAt: null,
     integrityCheckOwed: false,
+    softwareGraphicsFor: null,
   };
 }
 
@@ -145,6 +151,7 @@ export function parseMainSettings(text: string): MainSettings {
     lastExportFolders: exportFolders(record.lastExportFolders),
     lastIntegrityCheckAt: isoDate(record.lastIntegrityCheckAt),
     integrityCheckOwed: record.integrityCheckOwed === true,
+    softwareGraphicsFor: schemeVersion(record.softwareGraphicsFor),
   };
 }
 

@@ -26,7 +26,7 @@ function settingsFile(): string {
 }
 
 const GIGS = path.resolve("/music/gigs");
-const DEFAULTS = { setListFolder: null, errorReporting: true, lastCheckedAt: null, lastSeenVersion: null, pendingInstall: null, windowState: null, windowTheme: null, lastExportFolders: [], lastIntegrityCheckAt: null, integrityCheckOwed: false };
+const DEFAULTS = { setListFolder: null, errorReporting: true, lastCheckedAt: null, lastSeenVersion: null, pendingInstall: null, windowState: null, windowTheme: null, lastExportFolders: [], lastIntegrityCheckAt: null, integrityCheckOwed: false, softwareGraphicsFor: null };
 
 describe("reading", () => {
   it("answers the defaults before anything was written", () => {
@@ -250,6 +250,20 @@ describe("the integrity check date (HARDEN-03)", () => {
       fs.writeFileSync(path.join(dir, "main-settings.json"), JSON.stringify({ lastIntegrityCheckAt: "yesterday", integrityCheckOwed: "yes" }));
       expect(store.read().integrityCheckOwed).toBe(false);
       expect(store.read().lastIntegrityCheckAt).toBeNull();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the version whose graphics process kept crashing, and drops anything else (ELECTRON-G)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cuepoint-settings-"));
+    try {
+      const store = new MainSettingsStore(path.join(dir, "main-settings.json"));
+      expect(store.read().softwareGraphicsFor).toBeNull();
+      store.update({ softwareGraphicsFor: "1.0.5" });
+      expect(store.read().softwareGraphicsFor).toBe("1.0.5");
+      fs.writeFileSync(path.join(dir, "main-settings.json"), JSON.stringify({ softwareGraphicsFor: true }));
+      expect(store.read().softwareGraphicsFor).toBeNull();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -81,4 +81,21 @@ describe("loadOwnPage", () => {
   ])("still rejects any other failure: %s", async (error) => {
     await expect(loadOwnPage(() => Promise.reject(error))).rejects.toBe(error);
   });
+
+  /** Electron's rejection when the page's process died during the load (ELECTRON-H). */
+  const failed = () =>
+    Object.assign(new Error("ERR_FAILED (-2) loading 'file:///app/renderer/dist/index.html'"), {
+      code: "ERR_FAILED",
+      errno: -2,
+    });
+
+  it("resolves when the page's process died during the load, which recovery handles (ELECTRON-H)", async () => {
+    await expect(loadOwnPage(() => Promise.reject(failed()), () => true)).resolves.toBeUndefined();
+  });
+
+  it("still rejects ERR_FAILED while the page's process is alive", async () => {
+    const error = failed();
+    await expect(loadOwnPage(() => Promise.reject(error), () => false)).rejects.toBe(error);
+    await expect(loadOwnPage(() => Promise.reject(error))).rejects.toBe(error);
+  });
 });

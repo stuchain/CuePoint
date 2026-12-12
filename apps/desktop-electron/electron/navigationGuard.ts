@@ -44,13 +44,25 @@ export function isOwnPage(target: unknown, own: OwnPages): boolean {
  * nothing went wrong, but the rejection reached Sentry as an unhandled one (ELECTRON-2). Any
  * other failure still rejects.
  */
-export async function loadOwnPage(load: () => Promise<void>): Promise<void> {
+export async function loadOwnPage(load: () => Promise<void>, pageGone: () => boolean = () => false): Promise<void> {
   try {
     await load();
   } catch (error) {
     if (isAbortedLoad(error)) return;
+    // The page's process died while it loaded (a graphics process crashing takes it down): the load
+    // fails with `ERR_FAILED` (-2), and the renderer recovery, which saw it go, reloads it or shows
+    // the recovery page. The crash is reported already; the load's failure is not a second error
+    // (ELECTRON-H).
+    if (isFailedLoad(error) && pageGone()) return;
     throw error;
   }
+}
+
+/** True for Electron's `ERR_FAILED` load failure. */
+export function isFailedLoad(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { code, errno } = error as { code?: unknown; errno?: unknown };
+  return code === "ERR_FAILED" || errno === -2;
 }
 
 /** True for Electron's `ERR_ABORTED` load failure. */

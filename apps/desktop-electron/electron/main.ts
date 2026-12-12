@@ -29,6 +29,7 @@ import { queueTruncationMessage, resolveQueueFromView } from "./queueResolver";
 import { chooseRekordboxExportDestination } from "./rekordboxExportDialog";
 import { currentBuildInfo } from "./buildInfo";
 import { isOwnPage, loadOwnPage } from "./navigationGuard";
+import { createGpuCrashWatch, startsWithoutAcceleration } from "./gpuFallback";
 import { ErrorReportingChoice } from "./errorReporting";
 import {
   addReportingToken,
@@ -150,6 +151,15 @@ const errorReporting = new ErrorReportingChoice(mainSettingsStore(), (enabled) =
 // Read before `app.whenReady()`, so a crash during start-up respects the
 // choice (DEC-128). `app.getPath("userData")` is available before ready.
 errorReporting.enabled();
+
+// A version whose graphics process kept crashing starts without graphics acceleration, which can
+// only be chosen before ready (ELECTRON-G, `gpuFallback.ts`).
+if (startsWithoutAcceleration(mainSettingsStore().read().softwareGraphicsFor, app.getVersion())) {
+  app.disableHardwareAcceleration();
+}
+
+/** The page's process died at least once this run: its first load failing then is not an error. */
+let pageGoneThisRun = false;
 
 /**
  * Main reports its own failures (REPORT-04, DEC-126, DEC-127), set up before
@@ -2061,7 +2071,10 @@ async function createWindow(options: { startEngine?: boolean } = {}): Promise<vo
     await loadOwnPage(() => win.loadURL(DEV_URL));
     win.webContents.openDevTools({ mode: "detach" });
   } else {
-    await loadOwnPage(() => win.loadFile(path.join(__dirname, "../renderer/dist/index.html")));
+    await loadOwnPage(
+      () => win.loadFile(path.join(__dirname, "../renderer/dist/index.html")),
+      () => pageGoneThisRun,
+    );
   }
 }
 
@@ -2115,14 +2128,25 @@ app.on("window-all-closed", () => {
 // is reported once, here (REPORT-04).
 app.on("render-process-gone", (_event, contents, details) => {
   reportProcessGone("renderer", details);
+  if (contents === mainWindow?.webContents) pageGoneThisRun = true;
   // The main window's page only: reloaded once, or the recovery page on a second stop (HARDEN-05).
   if (mainWindow && !mainWindow.isDestroyed() && contents === mainWindow.webContents) {
     rendererWatchdog?.noteGone();
     rendererRecovery.handle(details);
   }
 });
+// Two graphics crashes in one run: this version's next launches start without acceleration.
+const noteChildGone = createGpuCrashWatch(() => {
+  breadcrumb("app", "graphics acceleration off from the next launch");
+  try {
+    mainSettingsStore().update({ softwareGraphicsFor: app.getVersion() });
+  } catch {
+    // Not remembered: the next launch tries the graphics card again.
+  }
+});
 app.on("child-process-gone", (_event, details) => {
   reportProcessGone(details.type, details);
+  noteChildGone(details);
 });
 
 // The player's state, as a trail: running, reconnecting, or why it gave up. Only
