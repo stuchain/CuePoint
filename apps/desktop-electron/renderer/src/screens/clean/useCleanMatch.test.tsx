@@ -15,6 +15,7 @@ import { ToastProvider } from "../../components";
 import { resetJobsStoreForTests } from "../../api/jobsStore";
 import { secondsLeftOf, startPlaylistMatch, useCleanMatch, type CleanMatch } from "./useCleanMatch";
 import { MATCH_LABEL_LIMIT } from "./cleanFormat";
+import { setCleanMatchInView } from "./match/matchDone";
 
 type Fn = ReturnType<typeof vi.fn>;
 let bridge: Record<string, Fn>;
@@ -186,6 +187,70 @@ describe("startPlaylistMatch, the start a button outside Clean uses", () => {
     expect(push).toHaveBeenCalledWith("Matching 24 tracks on Beatport", "info", undefined, { key: "clean-match-started" });
     await waitFor(() => expect(push).toHaveBeenCalledWith("Matching finished", "success"));
     expect(dismissKey).toHaveBeenCalledWith("clean-match-started");
+  });
+
+  describe("with a review to open (the Get started guide)", () => {
+    const run = (found: number, waiting: number, notFound = 0) => ({
+      job_id: "m1",
+      found,
+      waiting,
+      not_found: notFound,
+      search_failed: 0,
+    });
+    afterEach(() => setCleanMatchInView(false));
+
+    it("ends away from Clean in the Review toast, and not in Matching finished", async () => {
+      bridge.getJob.mockResolvedValue({ id: "m1", state: "succeeded" });
+      bridge.getMatchJobs = vi.fn().mockResolvedValue({ jobs: [run(15, 9)] });
+      const push = vi.fn();
+      const openReview = vi.fn();
+      await startPlaylistMatch({ push, dismissKey: vi.fn(), selection: { track_ids: [1] }, again: false, label: "Peak time", openReview });
+      await waitFor(() =>
+        expect(push).toHaveBeenCalledWith("Peak time matched · 15 confirmed · 9 to check", "warning", expect.objectContaining({ label: "Review" })),
+      );
+      expect(push).not.toHaveBeenCalledWith("Matching finished", "success");
+      expect(openReview).not.toHaveBeenCalled();
+      const action = push.mock.calls.find((call) => call[2]?.label === "Review")![2];
+      action.onClick();
+      expect(openReview).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens the review by itself when it ends on Clean's Match, with no toast", async () => {
+      setCleanMatchInView(true);
+      bridge.getJob.mockResolvedValue({ id: "m1", state: "succeeded" });
+      bridge.getMatchJobs = vi.fn().mockResolvedValue({ jobs: [run(20, 0)] });
+      const push = vi.fn();
+      const openReview = vi.fn();
+      await startPlaylistMatch({ push, dismissKey: vi.fn(), selection: { track_ids: [1] }, again: false, label: "Peak time", openReview });
+      await waitFor(() => expect(openReview).toHaveBeenCalledTimes(1));
+      expect(push).not.toHaveBeenCalledWith(expect.stringContaining("matched"), expect.anything(), expect.anything());
+      expect(push).not.toHaveBeenCalledWith("Matching finished", "success");
+    });
+
+    it("offers See the N, opening the review, when a run that found nothing ends away from Clean", async () => {
+      bridge.getJob.mockResolvedValue({ id: "m1", state: "succeeded" });
+      bridge.getMatchJobs = vi.fn().mockResolvedValue({ jobs: [run(0, 0, 12)] });
+      const push = vi.fn();
+      const openReview = vi.fn();
+      await startPlaylistMatch({ push, dismissKey: vi.fn(), selection: { track_ids: [1] }, again: false, label: "Peak time", openReview });
+      await waitFor(() =>
+        expect(push).toHaveBeenCalledWith("Peak time: no Beatport match for 12 tracks", "warning", expect.objectContaining({ label: "See the 12" })),
+      );
+      expect(push).toHaveBeenCalledTimes(2);
+      push.mock.calls.find((call) => call[2]?.label === "See the 12")![2].onClick();
+      expect(openReview).toHaveBeenCalledTimes(1);
+    });
+
+    it("says a run that found nothing on Clean in a toast, as Clean has no note for it", async () => {
+      setCleanMatchInView(true);
+      bridge.getJob.mockResolvedValue({ id: "m1", state: "succeeded" });
+      bridge.getMatchJobs = vi.fn().mockResolvedValue({ jobs: [run(0, 0, 12)] });
+      const push = vi.fn();
+      const openReview = vi.fn();
+      await startPlaylistMatch({ push, dismissKey: vi.fn(), selection: { track_ids: [1] }, again: false, label: "Peak time", openReview });
+      await waitFor(() => expect(push).toHaveBeenCalledWith("Peak time: no Beatport match for 12 tracks", "warning"));
+      expect(openReview).not.toHaveBeenCalled();
+    });
   });
 
   it("says why when the engine refuses, and starts nothing to follow", async () => {

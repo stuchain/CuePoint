@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CleanPlaylistStatus } from "../../api/cuepointBridge.types";
 import { cleanReviewOpening } from "../../screens/clean/cleanLink";
+import { setCleanMatchInView } from "../../screens/clean/match/matchDone";
 import { ToastProvider } from "../Toast";
 import { GuideDock } from "./GuideDock";
 import { resetGuideForTests, useGuideOpen } from "./guideState";
@@ -97,6 +98,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setCleanMatchInView(false);
   act(() => endShowMe());
   delete (window as unknown as { cuepoint?: unknown }).cuepoint;
   localStorage.clear();
@@ -115,6 +117,16 @@ describe("Match this playlist", () => {
     await waitFor(() => expect(screen.getByTestId("path")).toHaveTextContent("/clean"));
     // The Playlists list, not the review of what waits.
     expect(screen.getByTestId("target")).toHaveTextContent("playlists");
+  });
+
+  it("opens the playlist's review when the run ends on Clean's Match", async () => {
+    setCleanMatchInView(true);
+    bridge.getJob.mockResolvedValue({ id: "m1", state: "succeeded" });
+    bridge.getMatchJobs = vi.fn().mockResolvedValue({ jobs: [{ job_id: "m1", found: 10, waiting: 7, not_found: 0, search_failed: 0 }] });
+    progress = progressFor({ matchedInChosen: 0 });
+    renderDock();
+    await userEvent.click(screen.getByRole("button", { name: "Match this playlist" }));
+    await waitFor(() => expect(screen.getByTestId("target")).toHaveTextContent('"name":"Sunset"'));
   });
 
   it("stays where it is when the engine refuses", async () => {

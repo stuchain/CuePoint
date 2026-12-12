@@ -47,7 +47,7 @@ import { useBeatportSignIn } from "../../components/shell/useBeatportSignIn";
 import { useStartBeatportSignIn } from "../../components/shell/useStartBeatportSignIn";
 import { WHOLE_LIBRARY_NAME, useCleanPlaylists } from "./match/useCleanPlaylists";
 import { matchRequest, type MatchChoice } from "./match/matchPlaylists";
-import type { NothingFound } from "./match/matchDone";
+import { setCleanMatchInView, type NothingFound } from "./match/matchDone";
 import type { MatchView } from "./match/matchTab";
 import type { CleanMatchOpening, CleanOpening, CleanSectionOpening } from "./cleanLink";
 import type { CleanTracks } from "./cleanTracks";
@@ -168,7 +168,9 @@ export function CleanScreen({
   useLayoutEffect(() => {
     matchInView.current = canLand;
     pageShown.current = pageActive;
+    setCleanMatchInView(canLand);
   }, [canLand, pageActive]);
+  useLayoutEffect(() => () => setCleanMatchInView(false), []);
   // A run that ended finding nothing at all: the red note, until it is seen, dismissed or matched again.
   const [nothingFound, setNothingFound] = useState<{
     run: MatchRun;

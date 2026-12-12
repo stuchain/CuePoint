@@ -69,6 +69,8 @@ export function GuideDock() {
       selection: request.selection,
       again: request.again,
       label: request.label,
+      // "Review N" when it ends away from Clean, and its review by itself when it ends there.
+      openReview: () => navigate("/clean", { state: cleanReviewState(chosenRow.id, chosenRow.name) }),
     });
     // Clean shows the run; the guide ticks when it ends.
     if (started) navigate("/clean", { state: cleanPlaylistsState() });

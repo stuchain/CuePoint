@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { BatchSelection, MatchRun, MatchStarted } from "../../api/cuepointBridge.types";
 import { useToast } from "../../components";
+import type { ToastAction } from "../../components/Toast";
 import { useActiveJob } from "../../components/shell/useActiveJob";
 import { followJob } from "../library/followJob";
 import { jobErrorMessage } from "../library/libraryFormat";
@@ -21,7 +22,7 @@ import { reportUnexpected } from "../../reporting/reporting";
 import { clampLabel, matchStartedLine } from "./cleanFormat";
 import { useCleanJob, type CleanMessageTone } from "./useCleanJob";
 import { needsDesktopApp, userMessage } from "../../api/userMessage";
-import { announceRunEnd, type NothingFound } from "./match/matchDone";
+import { announceRunEnd, cleanMatchInView, nothingFoundLine, type NothingFound } from "./match/matchDone";
 
 /** What a run started from a playlist's row asks of the page (C22). */
 export interface RunHooks {
@@ -102,12 +103,17 @@ function matchStartedToast(answer: MatchStarted): string {
 }
 
 interface PlaylistMatchOptions {
-  push: (text: string, tone: CleanMessageTone, action?: undefined, options?: { key?: string }) => void;
+  push: (text: string, tone: CleanMessageTone, action?: ToastAction, options?: { key?: string }) => void;
   dismissKey: (key: string) => void;
   selection: BatchSelection;
   again: boolean;
   /** The run's name in Past searches ("Peak time"); clamped as every start's is. */
   label?: string;
+  /**
+   * Opens the run's review: from the "Review N" toast when the run ends away from Clean's Match,
+   * and by itself when it ends there, as a run started from Clean's rows does.
+   */
+  openReview?: () => void;
 }
 
 /**
@@ -124,6 +130,7 @@ export async function startPlaylistMatch({
   selection,
   again,
   label,
+  openReview,
 }: PlaylistMatchOptions): Promise<boolean> {
   const bridge = window.cuepoint?.startCleanMatch;
   if (!bridge) {
@@ -146,10 +153,29 @@ export async function startPlaylistMatch({
   push(matchStartedToast(answer), "info", undefined, { key: MATCH_STARTED_TOAST });
   void followJob(jobId).finished.then((outcome) => {
     dismissKey(MATCH_STARTED_TOAST);
-    if (outcome.state === "succeeded") push(MATCH_FINISHED_TEXT, "success");
-    else if (outcome.state === "cancelled") push("Stopped. What it had already done stays done.", "info");
+    // A run with a review to open says how it ended as a row's run does (below), not "finished".
+    if (outcome.state === "succeeded") {
+      if (!openReview) push(MATCH_FINISHED_TEXT, "success");
+    } else if (outcome.state === "cancelled") push("Stopped. What it had already done stays done.", "info");
     else push(jobErrorMessage(outcome.error), "warning");
   });
+  if (openReview) {
+    const name = label ? clampLabel(label) : "Matching";
+    // Watched in the same breath as the start, so a run that ends at once is not missed.
+    let landedAway = true;
+    announceRunEnd({
+      jobId,
+      label: name,
+      away: () => (landedAway = !cleanMatchInView()),
+      push: (text, variant, action) => push(text, variant === "error" ? "warning" : (variant ?? "info"), action),
+      onReview: openReview,
+      onLand: openReview,
+      // On Clean there is no red note for a run Clean did not start: say it in the toast instead.
+      onNothing: (_run, found) => {
+        if (!landedAway) push(nothingFoundLine(name, found), "warning");
+      },
+    });
+  }
   return true;
 }
 

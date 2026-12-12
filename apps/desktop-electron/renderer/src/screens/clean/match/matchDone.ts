@@ -55,6 +55,21 @@ export function matchDoneLine(label: string, run: Pick<MatchRun, "found" | "wait
   return parts.join(" · ");
 }
 
+/**
+ * Whether Clean's Match is on screen, with nothing open over a review: written by the Clean page,
+ * read when a run ends by a start made elsewhere (the Get started guide), which has no page of its
+ * own to ask. False until Clean says otherwise.
+ */
+let cleanMatchShown = false;
+
+export function setCleanMatchInView(shown: boolean): void {
+  cleanMatchShown = shown;
+}
+
+export function cleanMatchInView(): boolean {
+  return cleanMatchShown;
+}
+
 interface WatchOptions {
   jobId: string;
   label: string;
