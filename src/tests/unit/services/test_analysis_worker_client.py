@@ -615,6 +615,11 @@ class TestCrashingBetweenRequests:
                 # seen falls back on its own, and the client has not given up yet.
                 if given_up():
                     break
+            # The second worker's death is seen by its reader thread, which on a
+            # loaded runner can come after the last request has fallen back.
+            deadline = time.monotonic() + 5.0
+            while not given_up() and time.monotonic() < deadline:
+                time.sleep(0.02)
         assert made.fallbacks >= 1
         assert len(fake.spawns()) == 2
         assert given_up()
