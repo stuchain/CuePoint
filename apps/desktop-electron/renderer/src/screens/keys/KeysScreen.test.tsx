@@ -533,7 +533,7 @@ describe("the counts", () => {
       expect.stringMatching(/^10A.*5$/),
       expect.stringMatching(/^11B.*1,234$/),
       // One more row, drawn like the others (C258).
-      expect.stringMatching(/^—No key.*246$/),
+      expect.stringMatching(/^— No key.*246$/),
     ]);
     expect(rowButton("8A").querySelector("[data-bar]")).not.toBeNull();
     expect(rowButton("11B").querySelector("[data-bar]")).toHaveAttribute("data-percent", "100");
@@ -546,7 +546,7 @@ describe("the counts", () => {
     expect(none.parentElement).toHaveAttribute("data-line", "no-key");
     expect(none).toHaveClass("keys-counts__row");
     expect(none.closest("li")).toBe(countsList().querySelector("li:last-child"));
-    expect(none).toHaveTextContent("—No key246");
+    expect(none).toHaveTextContent("— No key 246");
   });
 
   it("writes the counts on the wheel's segments, in the same numbers", async () => {

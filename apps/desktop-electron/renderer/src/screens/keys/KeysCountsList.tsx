@@ -202,15 +202,17 @@ function KeysNoKeyButton({
           if (row.count > 0) onPickNone();
         }}
       >
-        <span className="keys-counts__code">{NO_VALUE}</span>
-        <span className="keys-counts__name">No key</span>
+        {/* The spaces between the grid's cells draw nothing; they keep the words apart for an
+            accessibility check, which otherwise reads the row as "—No key0", not its name. */}
+        <span className="keys-counts__code">{NO_VALUE}</span>{" "}
+        <span className="keys-counts__name">No key</span>{" "}
         {bar ? (
           <span className="keys-counts__bar" aria-hidden="true" data-bar data-percent={row.percent}>
             <RankBar share={row.percent / 100} />
           </span>
         ) : (
           <span aria-hidden="true" />
-        )}
+        )}{" "}
         <span className="keys-counts__count">{formatCount(row.count)}</span>
       </button>
     </Hint>
