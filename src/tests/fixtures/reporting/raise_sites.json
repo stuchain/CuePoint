@@ -2081,6 +2081,11 @@
     "reason": "Python type names; names of our own fields, parameters and code values, never a user value",
     "verdict": "exempt"
   },
+  "cuepoint/services/analysis_protocol.py::parse_result::unavailable_detail must be a string or null, not {type(said).__name__}": {
+    "holds": "a Python type name, and the name of a protocol field",
+    "reason": "Python type names; names of our own fields, parameters and code values, never a user value",
+    "verdict": "exempt"
+  },
   "cuepoint/services/artwork_cache.py::ArtworkCache.__init__::The artwork cache needs a positive cap, not {max_bytes!r}": {
     "holds": "request or file text that failed validation: any user or library text",
     "verdict": "corpus"

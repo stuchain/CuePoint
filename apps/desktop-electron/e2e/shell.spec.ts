@@ -117,7 +117,7 @@ test.describe("Application shell navigation", () => {
 
       // Settings → Beatport: signed out, its one action is the Sign in button
       // (the token field sits behind "Paste a token instead", DEC-242).
-      await expect(window.getByRole("button", { name: "Sign in to Beatport" })).toBeVisible({
+      await expect(window.getByRole("main").getByRole("button", { name: "Sign in to Beatport" })).toBeVisible({
         timeout: 15_000,
       });
     } finally {
