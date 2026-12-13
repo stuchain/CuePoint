@@ -26,8 +26,9 @@ The lines
 - ``{"cancel": id}``: stop that request (:func:`cancel_line`). An id no longer
   running is ignored; the answer to a cancelled request is still sent.
 - ``{"id", "outcome", "reason", "overview", "duration_ms", "loudness",
-  "detail", "decode_errors"}``: a :class:`Computed` (:func:`result_line`).
-  Pictures are base64.
+  "detail", "decode_errors", "unavailable_detail"}``: a :class:`Computed`
+  (:func:`result_line`). Pictures are base64. ``unavailable_detail`` is what
+  the decoder said when it could not run, for the error report (PYTHON-1E).
 - ``{"id", "error"}``: the child hit a programming error on that request
   (:func:`error_line`). The engine analyses that file itself.
 
@@ -153,6 +154,7 @@ def result_line(id: int, computed: Computed) -> bytes:
             },
             "detail": _encode(computed.detail),
             "decode_errors": computed.decode_errors,
+            "unavailable_detail": computed.unavailable_detail,
         }
     )
 
@@ -268,6 +270,11 @@ def parse_result(obj: object) -> Computed:
     errors = _int(obj, "decode_errors")
     if errors < 0:
         raise ValueError("decode_errors cannot be negative")
+    said = obj.get("unavailable_detail")
+    if said is not None and not isinstance(said, str):
+        raise ValueError(
+            f"unavailable_detail must be a string or null, not {type(said).__name__}"
+        )
     return Computed(
         outcome,
         reason,
@@ -276,6 +283,7 @@ def parse_result(obj: object) -> Computed:
         _loudness(obj.get("loudness")),
         _decode(obj, "detail"),
         errors,
+        said,
     )
 
 

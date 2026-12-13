@@ -62,6 +62,12 @@ COMPUTEDS = {
     "file gone": Computed(COMPUTED_FILE_GONE),
     "cancelled": Computed(COMPUTED_CANCELLED),
     "unavailable": Computed(COMPUTED_UNAVAILABLE, REASON_DECODER_MISSING),
+    # PYTHON-1E: what the decoder said reaches the engine's error report.
+    "unavailable, with what the decoder said": Computed(
+        COMPUTED_UNAVAILABLE,
+        REASON_DECODER_MISSING,
+        unavailable_detail="the decoder wrote no log (exit 1): 'dyld: Library not loaded'",
+    ),
 }
 
 LOUDNESSES = {
@@ -278,3 +284,28 @@ class TestReadingLines:
     def test_junk_is_refused(self, raw):
         with pytest.raises(ValueError):
             wire.loads(raw)
+
+
+class TestUnavailableDetail:
+    """PYTHON-1E: 1.0.5 reported "the decoder gave no reason" because the
+    worker's answer had no place for it."""
+
+    def test_what_the_decoder_said_crosses_the_wire(self):
+        computed = Computed(
+            COMPUTED_UNAVAILABLE,
+            REASON_DECODER_MISSING,
+            unavailable_detail="could not run 'mpv': Permission denied",
+        )
+        back = wire.parse_result(_wire(wire.result_line(7, computed)))
+        assert back.unavailable_detail == "could not run 'mpv': Permission denied"
+
+    def test_a_result_without_it_reads_as_none(self):
+        obj = _wire(wire.result_line(7, Computed(COMPUTED_CANCELLED)))
+        obj.pop("unavailable_detail", None)
+        assert wire.parse_result(obj).unavailable_detail is None
+
+    def test_anything_but_a_string_is_refused(self):
+        obj = _wire(wire.result_line(7, Computed(COMPUTED_CANCELLED)))
+        obj["unavailable_detail"] = 3
+        with pytest.raises(ValueError):
+            wire.parse_result(obj)
