@@ -239,10 +239,11 @@ describe("getRekordboxExportHistory", () => {
 });
 
 describe("the refusal codes", () => {
-  it("are the three the engine types, and no generic one", () => {
+  it("are the four the engine types, and no generic one", () => {
     expect([...REKORDBOX_EXPORT_REFUSAL_CODES].sort()).toEqual([
       "LIBRARY_BUSY",
       "REKORDBOX_EXPORT_DESTINATION_REFUSED",
+      "REKORDBOX_EXPORT_PREVIEW_SUPERSEDED",
       "REKORDBOX_EXPORT_SOURCE_REFUSED",
     ]);
     expect(REKORDBOX_EXPORT_REFUSAL_CODES).not.toContain("INVALID_REQUEST");

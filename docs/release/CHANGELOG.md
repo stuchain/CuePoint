@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A computer whose graphics card cannot run CuePoint no longer crashes it at every start.** When the graphics process crashes twice in one run, CuePoint remembers it and starts that version without graphics acceleration from then on; a newer version tries the graphics card again. The page failing to load while that happens is no longer reported as a second error. (ELECTRON-G, ELECTRON-H)
+- **Ticking playlists in Export to Rekordbox no longer runs out of memory.** The window asks for a new preview after each tick, and every preview read the whole Rekordbox file; older ones kept running unseen, so a big library and quick ticking held many copies of the file until the engine ran out of memory. Now one preview runs at a time and a newer tick stops the one before it. (PYTHON-1P)
 - **The waveform decoder's reason now reaches the error report.** 1.0.5 added the decoder's reason to the "decoder is unavailable" report, but the waveform worker's answer to the engine had no place for it, so reports still said "the decoder gave no reason". The worker now passes it on. Nothing changes on screen. (PYTHON-1E)
 - **The rating stars in Track details are 8 px apart,** so each star is a target big enough to press on its own (WCAG 2.2 target size), and the Keys page's **No key** row is read aloud the way it is written.
 

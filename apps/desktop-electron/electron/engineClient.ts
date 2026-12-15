@@ -113,6 +113,7 @@ export const REKORDBOX_EXPORT_REFUSAL_CODES: readonly RekordboxExportRefusalCode
   "REKORDBOX_EXPORT_SOURCE_REFUSED",
   "REKORDBOX_EXPORT_DESTINATION_REFUSED",
   "LIBRARY_BUSY",
+  "REKORDBOX_EXPORT_PREVIEW_SUPERSEDED",
 ];
 
 function textOrNull(value: unknown): string | null {
@@ -1789,7 +1790,8 @@ export interface RekordboxExportPreview {
 export type RekordboxExportRefusalCode =
   | "REKORDBOX_EXPORT_SOURCE_REFUSED"
   | "REKORDBOX_EXPORT_DESTINATION_REFUSED"
-  | "LIBRARY_BUSY";
+  | "LIBRARY_BUSY"
+  | "REKORDBOX_EXPORT_PREVIEW_SUPERSEDED";
 
 export type RekordboxExportSourceReason =
   | "source_never_imported"

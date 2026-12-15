@@ -67,6 +67,8 @@ HISTORY_LIMIT_DEFAULT = 20
 SOURCE_REFUSED = "REKORDBOX_EXPORT_SOURCE_REFUSED"
 DESTINATION_REFUSED = "REKORDBOX_EXPORT_DESTINATION_REFUSED"
 LIBRARY_BUSY = "LIBRARY_BUSY"
+#: A newer preview stopped this one (PYTHON-1P); the dialog has already dropped it.
+PREVIEW_SUPERSEDED = "REKORDBOX_EXPORT_PREVIEW_SUPERSEDED"
 
 PREVIEW_PATH = "/api/v1/rekordbox-export/preview"
 START_PATH = "/api/v1/rekordbox-export/start"
@@ -357,6 +359,7 @@ def status_for(exc: BaseException) -> Tuple[int, Dict[str, Any]]:
     from cuepoint.services.rekordbox_export_service import (
         ExportDestinationError,
         ExportSourceError,
+        PreviewSuperseded,
     )
 
     if isinstance(exc, ApiError):
@@ -368,6 +371,10 @@ def status_for(exc: BaseException) -> Tuple[int, Dict[str, Any]]:
     if isinstance(exc, ExportSourceError):
         return 409, error_payload(
             SOURCE_REFUSED, exc.message, reason=exc.reason, path=exc.path
+        )
+    if isinstance(exc, PreviewSuperseded):
+        return 409, error_payload(
+            PREVIEW_SUPERSEDED, "A newer preview was asked for, so this one stopped"
         )
     if isinstance(exc, JobTypeBusyError):
         return 409, error_payload(

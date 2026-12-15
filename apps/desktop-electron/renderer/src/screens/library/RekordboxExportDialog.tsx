@@ -267,6 +267,8 @@ export function RekordboxExportDialog({
       preview({ collection_ids: ids, key_format: keyFormat })
         .then((outcome) => {
           if (!current || !alive.current) return;
+          // A newer question stopped this one in the engine (PYTHON-1P): its answer is coming.
+          if (outcome.refusal?.code === "REKORDBOX_EXPORT_PREVIEW_SUPERSEDED") return;
           setProblem(null);
           setAnswer({ key: requestKey, preview: outcome.preview, refusal: outcome.refusal });
         })

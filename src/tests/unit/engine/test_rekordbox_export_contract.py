@@ -211,7 +211,12 @@ class TestVocabularies:
         assert _union("RekordboxExportDestinationReason") == set(DESTINATION_REFUSALS)
 
     def test_the_refusal_codes(self):
-        expected = {api.SOURCE_REFUSED, api.DESTINATION_REFUSED, api.LIBRARY_BUSY}
+        expected = {
+            api.SOURCE_REFUSED,
+            api.DESTINATION_REFUSED,
+            api.LIBRARY_BUSY,
+            api.PREVIEW_SUPERSEDED,
+        }
         assert _union("RekordboxExportRefusalCode") == expected
         text = _client()
         start = text.index("export const REKORDBOX_EXPORT_REFUSAL_CODES")

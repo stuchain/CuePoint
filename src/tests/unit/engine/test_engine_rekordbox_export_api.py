@@ -925,6 +925,15 @@ class TestStatuses:
         assert payload["error"]["job_id"] == "j-1"
         assert payload["error"]["job_type"] == "library_import"
 
+    def test_a_superseded_preview(self):
+        """PYTHON-1P: a stopped older preview is a refusal the dialog drops, not a 500."""
+        from cuepoint.services.rekordbox_export_service import PreviewSuperseded
+
+        status, payload = api.status_for(PreviewSuperseded())
+
+        assert status == 409
+        assert payload["error"]["code"] == api.PREVIEW_SUPERSEDED
+
     @pytest.mark.parametrize(
         "exc",
         (

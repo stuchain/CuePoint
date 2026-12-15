@@ -84,6 +84,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -549,6 +550,44 @@ class RememberedExport:
         }
 
 
+class PreviewSuperseded(Exception):
+    """A newer preview was asked for while this one ran, so this one stopped.
+
+    Not a refusal of anything: nobody reads the answer to an older question
+    (the dialog drops it), so the engine stops working on it.
+    """
+
+
+class _LatestPreview:
+    """One preview at a time, and a newer one stops the one before it (PYTHON-1P).
+
+    The dialog asks again after every tick. Each preview reads the whole source
+    file, so previews left running side by side each held their own copy of it
+    until memory ran out. Process-wide, as the service is made afresh per
+    request.
+    """
+
+    def __init__(self) -> None:
+        self._count_lock = threading.Lock()
+        self._run_lock = threading.Lock()
+        self._latest = 0
+
+    def ask(self) -> Callable[[], bool]:
+        """Take a turn: the answer says whether a newer preview has been asked for."""
+        with self._count_lock:
+            self._latest += 1
+            mine = self._latest
+        return lambda: self._latest != mine
+
+    @property
+    def running(self) -> threading.Lock:
+        """Held while a preview reads the source."""
+        return self._run_lock
+
+
+_PREVIEWS = _LatestPreview()
+
+
 class RekordboxExportService(IRekordboxExportService):
     """Answers what an export would write, and writes it when asked."""
 
@@ -661,11 +700,22 @@ class RekordboxExportService(IRekordboxExportService):
                 the export can work around.
             ValueError: As :meth:`plan`.
             BrokenRuleError: As :meth:`plan`.
+            PreviewSuperseded: A newer preview was asked for before this one
+                finished; this one stopped (PYTHON-1P).
         """
-        plan = self.plan(collection_ids, key_format)
-        return self.preview_of(plan)
+        superseded = _PREVIEWS.ask()
+        with _PREVIEWS.running:
+            if superseded():
+                raise PreviewSuperseded()
+            plan = self.plan(collection_ids, key_format)
+            try:
+                return self.preview_of(plan, should_cancel=superseded)
+            except ExportCancelled as exc:
+                raise PreviewSuperseded() from exc
 
-    def preview_of(self, plan: ExportPlan) -> ExportPreview:
+    def preview_of(
+        self, plan: ExportPlan, should_cancel: Optional[Callable[[], bool]] = None
+    ) -> ExportPreview:
         """Return the preview for a plan already computed.
 
         Separate from :meth:`preview` so EXPORT-05 can report what its own plan
@@ -673,7 +723,12 @@ class RekordboxExportService(IRekordboxExportService):
         plan to this and to the real patch.
         """
         try:
-            result = plan_collection_xml(plan.source_path, plan.updates, plan.playlists)
+            result = plan_collection_xml(
+                plan.source_path,
+                plan.updates,
+                plan.playlists,
+                should_cancel=should_cancel,
+            )
         except FileNotFoundError as exc:
             raise ExportSourceError(
                 SOURCE_MISSING,
