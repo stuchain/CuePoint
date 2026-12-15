@@ -370,7 +370,7 @@ test.describe("the keyboard", () => {
       const active = () => grid.getAttribute("aria-activedescendant");
 
       await window.keyboard.press("ArrowDown");
-      await expect(window.getByText("1 selected")).toBeVisible();
+      await expect(window.getByTestId("track-table").getByText("1 selected")).toBeVisible();
       const first = await active();
       expect(first).toBeTruthy();
 
@@ -381,7 +381,7 @@ test.describe("the keyboard", () => {
       await expect.poll(active).toBe(first);
 
       await window.keyboard.press("Shift+ArrowDown");
-      await expect(window.getByText("2 selected")).toBeVisible();
+      await expect(window.getByTestId("track-table").getByText("2 selected")).toBeVisible();
 
       await window.keyboard.press("End");
       await expect.poll(active).not.toBe(first);
