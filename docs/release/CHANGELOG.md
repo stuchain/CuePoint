@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-18
+
+**CuePoint 1.0.6 adds a Get started guide and a clearer way through the app, and fixes the crashes people reported in 1.0.5.** A new install opens a six-step guide that has you import your Rekordbox file, sign in to Beatport, match, check and sync one playlist and see it in Rekordbox. The sidebar is grouped with page keys, Clean's Match has a step bar and says what is left, keys from your files show marked ?, and Prepare's Fit is in words. Ticking playlists in Export to Rekordbox no longer runs out of memory, a computer whose graphics card cannot run CuePoint now starts without graphics acceleration, and crash reports carry memory details. Installed copies of 1.0.0 to 1.0.5 on Windows and Mac offer the update on their own.
+
+**Known issues.** What 1.0.6 ships with, and what to do about each, is in [Known issues](https://github.com/stuchain/CuePoint/blob/main/docs/release/known-issues.md).
+
 ### Added
 - **The sidebar has two groups, and the pages have keys.** The pages sit under **Your library** (Library, Clean, Keys, Statistics) and **Sets and new music** (Prepare, Discover), with Settings apart at the foot; the collapsed rail shows a thin line between the groups. **Ctrl+1** to **Ctrl+6** open the pages in that order (**Cmd** on a Mac), from the new **Go** menu or the keyboard, and each key is shown muted beside its page in the sidebar. **Export to Rekordbox…** (**Ctrl+E**) has a key in the File menu, **Check for changes** is **Ctrl+R** (F5 still works), **Match ticked playlists** (**Ctrl+M**, or **Cmd+Shift+M** on a Mac, where **Cmd+M** minimizes) and **Sync to files…** (**Ctrl+Shift+S**) press Clean's buttons and open Clean from other pages, and **Ctrl+/** opens Keyboard shortcuts (F1 too). The development build's Reload moves to **Ctrl+Alt+R**. The shortcuts list starts with the pages.
 - **Plain font, and every text size on every screen.** **Settings → Appearance → Plain font** (off by default) sets buttons, tabs, chips, column headers and the sidebar in Inter; page titles, dialog titles and the logo stay pixel. Every size can now be chosen, in Settings and in View → Size, on every screen: a size that would leave too few Library rows is no longer greyed, and Settings says that it shows fewer rows.

@@ -8930,3 +8930,13 @@ A newer push cancels the run in progress everywhere except on `main` and tags. P
 **Reason**: Keys from Rekordbox or Mixed In Key showed as "—" until a match, which hid keys DJs rely on. The user asked that Beatport-matched keys look verified and file keys unverified, and picked style B (✓ / ?) on the flow picks page.
 
 **Decided with**: User (picks page, 11 Dec 2026, 08:53 and 09:18 Athens: E1 with his note, K1 B) · **Date**: 2026-12-11
+
+## DEC-325 — 1.0.6 Ships Without the by-Hand Acceptance Checks (Amends DEC-322)
+
+**Status**: Accepted · **Related**: DEC-309, DEC-313, DEC-314, DEC-316, DEC-320, DEC-322, DEC-323, DEC-324, `docs/release/v1-acceptance.md`, `docs/release/known-issues.md`
+
+**Decision**: `v1.0.6` is tagged without running the by-hand and Remote Control rows that DEC-322 deferred to 1.0.6. They are run before 1.0.7. The rows keep their recorded result; `v1-acceptance.md` says the deferral now runs to 1.0.7, and the known-issues page says the checks were not run by a person before 1.0.0 to 1.0.6. Rows whose How is `CI` still need a green run. The new app flow and Get started guide (DEC-323, DEC-324) ship in 1.0.6 after the owner looked at them in a local Windows build of feature 8a28ac6a.
+
+**Reason**: CI runs the end-to-end suite against the packaged app on all four systems, and 1.0.1 to 1.0.5 shipped the same way. 1.0.6 carries fixes for crashes a Windows tester keeps reporting through Sentry (PYTHON-1P, ELECTRON-G/H/J, PYTHON-1E, ELECTRON-8), which should reach users soon.
+
+**Decided with**: User (picks page, 18 Dec 2026, 09:38 Athens: "Ship now, defer them to 1.0.7"; flow "I looked at it and I'm happy: ship it in 1.0.6") · **Date**: 2026-12-18
