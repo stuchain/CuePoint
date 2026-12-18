@@ -40,9 +40,18 @@ import {
   reportOnce,
   reportProcessGone,
   reportUnexpected,
+  setMemoryContext,
   setupMainReporting,
   wrapIpcHandler,
 } from "./reporting";
+import {
+  PROCESS_LOOK_EVERY_MS,
+  PROCESS_LOOK_TIMEOUT_MS,
+  memoryPicture,
+  noteJobs,
+  noteProcessTable,
+} from "./memoryPicture";
+import { readProcessTableAsync } from "./processMemory";
 import { MAIN_SETTINGS_FILE, MainSettingsStore } from "./mainSettings";
 import {
   chooseSetListDestination,
@@ -188,6 +197,28 @@ const reportingOn = setupMainReporting({
   },
 });
 
+// The memory a crash report carries (ELECTRON-8): read at the report, plus the engine's and the
+// player's from the last look at the process table. Looked at every few minutes while reporting
+// is on and the person allows reports, and when the heartbeat first misses the engine. One look
+// at a time, never waited for.
+let lookingAtProcesses = false;
+function lookAtProcesses(): void {
+  if (!reportingOn || lookingAtProcesses || !errorReporting.enabled()) return;
+  lookingAtProcesses = true;
+  readProcessTableAsync(PROCESS_LOOK_TIMEOUT_MS)
+    .then((table) => noteProcessTable(table, process.pid))
+    .catch(() => undefined)
+    .finally(() => {
+      lookingAtProcesses = false;
+    });
+}
+if (reportingOn) {
+  setMemoryContext(() =>
+    memoryPicture(app.getAppMetrics(), { totalBytes: os.totalmem(), freeBytes: os.freemem() }),
+  );
+  setInterval(lookAtProcesses, PROCESS_LOOK_EVERY_MS).unref();
+}
+
 /** `read()`, or null when it throws (a user with no name, a path not yet known). */
 function safely(read: () => string): string | null {
   try {
@@ -227,6 +258,8 @@ const engine: EngineSupervisor = new EngineSupervisor({
       return null;
     }
   },
+  // A probe unanswered: the engine's memory is read while it is still there (ELECTRON-8).
+  onHeartbeatMissed: (): void => lookAtProcesses(),
   // The engine's exits, restarts and give-ups, once per incident (REPORT-05).
   reporter: processReporter,
   // The window re-reads the status at once on each change, rather than at its next poll: a
@@ -1352,7 +1385,12 @@ function registerIpcHandlers(): void {
     engine.startLibraryRefreshApply(params),
   );
   handle("engine:getLibrarySummary", () => engine.getLibrarySummary());
-  handle("engine:listJobs", (_event, params) => engine.listJobs(params));
+  handle("engine:listJobs", async (_event, params) => {
+    const answer = await engine.listJobs(params);
+    // What was running, for a crash report's memory context (ELECTRON-8).
+    noteJobs(answer);
+    return answer;
+  });
   handle("engine:getRecentActivity", (_event, params) =>
     engine.getRecentActivity(params),
   );

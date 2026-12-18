@@ -18,6 +18,7 @@ import {
   reportOnce,
   reportProcessGone,
   reportProcessIncident,
+  setMemoryContext,
   reportUnexpected,
   setupMainReporting,
   teardownMainReporting,
@@ -553,6 +554,39 @@ describe("processes that are gone", () => {
       "process.reason": "crashed",
       "process.exit_code": "139",
     });
+  });
+
+  it("carries the memory context main gives it, and none once that is cleared (ELECTRON-8)", async () => {
+    setup();
+    setMemoryContext(() => ({ window_mb: 3900, system_free_mb: 512, running_job_types: "clean_match" }));
+    try {
+      reportProcessGone("renderer", { reason: "oom", exitCode: -536870904 });
+      reportProcessIncident({
+        process: "engine",
+        outcome: "recovered",
+        message: "engine exited unexpectedly",
+        data: { exit_code: 1, signal: "heartbeat", restarts: 1, uptime_ms: 2156689, exits: 1 },
+        attachment: null,
+      });
+      setMemoryContext(() => {
+        throw new Error("cannot read");
+      });
+      reportProcessGone("renderer", { reason: "oom", exitCode: 1 });
+    } finally {
+      setMemoryContext(null);
+    }
+    await flush();
+
+    expect(sent).toHaveLength(3);
+    for (const { event } of sent.slice(0, 2)) {
+      expect((event.contexts as Record<string, unknown>).memory).toEqual({
+        window_mb: 3900,
+        system_free_mb: 512,
+        running_job_types: "clean_match",
+      });
+    }
+    // A context that cannot be read does not stop the report.
+    expect((sent[2]!.event.contexts as Record<string, unknown> | undefined)?.memory).toBeUndefined();
   });
 
   it("makes a killed process a breadcrumb, not an event", async () => {

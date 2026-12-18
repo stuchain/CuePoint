@@ -29,7 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { waitForEngine } from "./engineReady";
-import { footprint, readProcessTable, type Footprint } from "./processMemory";
+import { footprint, readProcessTable, type Footprint } from "../electron/processMemory";
 import { launchElectron } from "./support/launchApp";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

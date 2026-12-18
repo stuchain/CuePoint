@@ -19,6 +19,8 @@ export interface HeartbeatOptions {
   probe: () => Promise<unknown>;
   /** The process is not answering any more: three misses in a row. Runs once, then the heartbeat stops. */
   onDead: () => void;
+  /** A probe went unanswered and the process is not called dead yet; given the misses so far. */
+  onMiss?: (misses: number) => void;
   intervalMs?: number;
   timeoutMs?: number;
   maxMisses?: number;
@@ -90,6 +92,11 @@ export class Heartbeat {
           /* what the supervisor does about it must not throw into a timer */
         }
         return;
+      }
+      try {
+        this.options.onMiss?.(this.misses);
+      } catch {
+        /* nor must what is done about a miss */
       }
     }
     this.schedule();

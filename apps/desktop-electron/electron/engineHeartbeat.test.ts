@@ -169,6 +169,28 @@ describe("the engine's heartbeat", () => {
     expect(supervisor.getStatus().connected).toBe(true);
   });
 
+  it("says so at the first miss only, while the engine is still there to be looked at (ELECTRON-8)", async () => {
+    let missed = 0;
+    let treeStopsAtFirstMiss: number | null = null;
+    const supervisor = make({
+      onHeartbeatMissed: () => {
+        missed += 1;
+        treeStopsAtFirstMiss ??= treeStops.length;
+      },
+    });
+    await supervisor.start();
+    health = "hang";
+
+    await run(HEARTBEAT + TIMEOUT + 10);
+    expect(missed).toBe(1);
+    expect(treeStopsAtFirstMiss).toBe(0);
+
+    // The second and third misses (and the kill) say nothing more.
+    await run(HEARTBEAT + TIMEOUT + HEARTBEAT + TIMEOUT);
+    expect(treeStops).toEqual([{ pid: 1000, force: true }]);
+    expect(missed).toBe(1);
+  });
+
   it("does not restart after two misses and then an answer", async () => {
     const supervisor = make();
     await supervisor.start();

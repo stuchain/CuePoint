@@ -377,6 +377,24 @@ export interface ProcessGoneDetails {
  * A renderer or helper process that is gone: an event, except for a clean exit (nothing), a
  * `killed` one (a breadcrumb) and any after quit began (nothing).
  */
+/** What a process report carries as its `memory` context (`memoryPicture.ts`); main sets it. */
+let memoryContext: (() => Record<string, unknown>) | null = null;
+
+/** Give process reports the app's and the computer's memory (ELECTRON-8). Null stops it. */
+export function setMemoryContext(read: (() => Record<string, unknown>) | null): void {
+  memoryContext = read;
+}
+
+/** The memory context now, or none when it is not set or cannot be read. */
+function memoryContexts(): { memory: Record<string, unknown> } | Record<string, never> {
+  if (memoryContext === null) return {};
+  try {
+    return { memory: memoryContext() };
+  } catch {
+    return {};
+  }
+}
+
 export function reportProcessGone(kind: string, details: ProcessGoneDetails): string | null {
   if (details.reason === "clean-exit" || quitting) return null;
   if (details.reason === "killed") {
@@ -394,6 +412,7 @@ export function reportProcessGone(kind: string, details: ProcessGoneDetails): st
         "process.reason": details.reason,
         "process.exit_code": String(details.exitCode ?? ""),
       },
+      contexts: memoryContexts(),
     });
   } catch {
     return null;
@@ -436,6 +455,7 @@ export function reportProcessIncident(incident: ProcessIncident): string | null 
           ...incident.tags,
         },
         extra: { ...incident.data },
+        contexts: memoryContexts(),
       },
       { attachments },
     );

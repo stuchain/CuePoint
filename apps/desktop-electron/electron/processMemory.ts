@@ -1,6 +1,9 @@
 /**
  * The resident memory of the app's processes, read from the operating system (HARDEN-07).
  *
+ * The scale spec reads it after each step; main reads it, without waiting on it, for the memory
+ * a crash report carries (`memoryPicture.ts`, ELECTRON-8).
+ *
  * `app.getAppMetrics()` knows Electron's own processes only. The engine and mpv are children
  * the main process spawns, so the number for all four (main, renderer, engine, mpv) comes from
  * the OS's process table: `ps` on macOS and Linux, PowerShell's `Win32_Process` on Windows. The
@@ -8,7 +11,7 @@
  * Electron reports for itself, the renderers are the pids it reports as tabs, and the engine and
  * mpv are main's descendants by name.
  */
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 
 export interface ProcessRow {
   pid: number;
@@ -64,24 +67,41 @@ export function parseWindows(json: string): ProcessRow[] {
   });
 }
 
+const WINDOWS_QUERY = [
+  "-NoProfile",
+  "-NonInteractive",
+  "-Command",
+  "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,WorkingSetSize | ConvertTo-Json -Compress",
+];
+const PS_ARGS = ["-axo", "pid=,ppid=,rss=,comm="];
+const TABLE_BUFFER = 64 * 1024 * 1024;
+
 /** The whole process table, now. */
 export function readProcessTable(): ProcessRow[] {
   if (process.platform === "win32") {
-    const out = execFileSync(
-      "powershell",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,WorkingSetSize | ConvertTo-Json -Compress",
-      ],
-      { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
-    );
-    return parseWindows(out);
+    return parseWindows(execFileSync("powershell", WINDOWS_QUERY, { encoding: "utf-8", maxBuffer: TABLE_BUFFER }));
   }
-  return parsePs(
-    execFileSync("ps", ["-axo", "pid=,ppid=,rss=,comm="], { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 }),
-  );
+  return parsePs(execFileSync("ps", PS_ARGS, { encoding: "utf-8", maxBuffer: TABLE_BUFFER }));
+}
+
+/** The whole process table, without blocking; rejects when the read fails or takes over `timeoutMs`. */
+export function readProcessTableAsync(timeoutMs: number): Promise<ProcessRow[]> {
+  const windows = process.platform === "win32";
+  return new Promise((resolve, reject) => {
+    execFile(
+      windows ? "powershell" : "ps",
+      windows ? WINDOWS_QUERY : PS_ARGS,
+      { encoding: "utf-8", maxBuffer: TABLE_BUFFER, timeout: timeoutMs, windowsHide: true },
+      (error, stdout) => {
+        if (error) return reject(error);
+        try {
+          resolve(windows ? parseWindows(stdout) : parsePs(stdout));
+        } catch (parseError) {
+          reject(parseError);
+        }
+      },
+    );
+  });
 }
 
 /** Everything below `pid` in the table, children and theirs. */

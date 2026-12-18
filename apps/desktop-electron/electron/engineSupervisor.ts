@@ -303,6 +303,11 @@ interface EngineSupervisorOptions {
    * is read.
    */
   stallFile?: () => string | null;
+  /**
+   * The heartbeat's first unanswered probe of this engine: it may be freezing, and is still there
+   * to be looked at (main reads its memory for the report a kill would make, ELECTRON-8).
+   */
+  onHeartbeatMissed?: () => void;
   /** Replaces the heartbeat's 15 s, 10 s and three misses; for tests. */
   heartbeat?: { intervalMs?: number; timeoutMs?: number; maxMisses?: number };
   /** Replaces `RESTART_BACKOFF_MS`; for tests. */
@@ -1091,6 +1096,9 @@ export class EngineSupervisor {
         }
       },
       onDead: () => this.heartbeatLost(child),
+      onMiss: (misses) => {
+        if (misses === 1 && this.child === child) this.options.onHeartbeatMissed?.();
+      },
     });
     this.heartbeat = beat;
     beat.start();
