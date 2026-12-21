@@ -30,7 +30,7 @@ import posixpath
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 
 def utc_now_iso() -> str:
@@ -292,6 +292,99 @@ def resolve_identity(
         matched_by="path",
         relinked=existing.rekordbox_track_id != track_id,
     )
+
+
+def _detail_score(row: LibraryTrack, incoming: LibraryTrack) -> int:
+    """Count the details that travel with a file: title, artist, duration."""
+    score = 0
+    if (row.title or "").strip().casefold() == (
+        incoming.title or ""
+    ).strip().casefold():
+        score += 1
+    if (row.artist or "").strip().casefold() == (
+        incoming.artist or ""
+    ).strip().casefold():
+        score += 1
+    if (
+        row.duration_seconds is not None
+        and incoming.duration_seconds is not None
+        and row.duration_seconds == incoming.duration_seconds
+    ):
+        score += 1
+    return score
+
+
+def plan_identities(
+    incoming: Sequence[LibraryTrack],
+    by_rekordbox_id: Dict[str, LibraryTrack],
+    by_normalized_path: Dict[str, LibraryTrack],
+) -> List[Optional[IdentityMatch]]:
+    """Match every incoming track to a stored row, independent of file order.
+
+    :func:`resolve_identity` decides one track at a time, so whichever track is
+    read first can claim a row another track has the better right to (a track
+    that took a departed track's TrackID, or one that now sits at a moved
+    track's old path). This resolves the whole export together, in passes:
+
+    1. A TrackID match whose path agrees (or where either side has no path) is
+       taken first; nothing contests it.
+    2. Every other possibility (TrackID with a different path, path with a
+       different TrackID) is weighed together. Candidates are taken best first:
+       most details agreeing (title, artist, duration - what travels with the
+       file), then a TrackID match over a path match, then the lowest row id.
+       The order of tracks in the export never matters.
+
+    A row is claimed at most once; an incoming track left without a row is new.
+
+    Returns:
+        One entry per incoming track, in the same order: an
+        :class:`IdentityMatch`, or ``None`` for a new track.
+    """
+    result: List[Optional[IdentityMatch]] = [None] * len(incoming)
+    claimed: set = set()
+    paths = [normalize_path(track.file_path) for track in incoming]
+    ids = [str(track.rekordbox_track_id).strip() for track in incoming]
+
+    def take(index: int, row: LibraryTrack, matched_by: str) -> None:
+        claimed.add(row.id)
+        result[index] = IdentityMatch(
+            track=row,
+            matched_by=matched_by,
+            relinked=row.rekordbox_track_id != ids[index],
+        )
+
+    # Pass 1: TrackID and path agree.
+    for index, track in enumerate(incoming):
+        row = by_rekordbox_id.get(ids[index]) if ids[index] else None
+        if row is None or row.id in claimed:
+            continue
+        if (
+            not paths[index]
+            or not row.normalized_path
+            or paths[index] == row.normalized_path
+        ):
+            take(index, row, "rekordbox_id")
+
+    # Pass 2: contested and fallback candidates, best first.
+    candidates: List[Tuple[int, int, int, int, LibraryTrack, str]] = []
+    for index, track in enumerate(incoming):
+        if result[index] is not None:
+            continue
+        row = by_rekordbox_id.get(ids[index]) if ids[index] else None
+        if row is not None and row.id not in claimed:
+            candidates.append(
+                (-_detail_score(row, track), 0, row.id or 0, index, row, "rekordbox_id")
+            )
+        row = by_normalized_path.get(paths[index]) if paths[index] else None
+        if row is not None and row.id not in claimed:
+            candidates.append(
+                (-_detail_score(row, track), 1, row.id or 0, index, row, "path")
+            )
+    candidates.sort(key=lambda c: c[:4])
+    for _score, _kind, _row_id, index, row, matched_by in candidates:
+        if result[index] is None and row.id not in claimed:
+            take(index, row, matched_by)
+    return result
 
 
 @dataclass(frozen=True)

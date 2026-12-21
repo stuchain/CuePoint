@@ -20,6 +20,7 @@ from cuepoint.models.library_track import (
     LibraryTrack,
     QueueTrack,
     normalize_path,
+    plan_identities,
     resolve_identity,
     utc_now_iso,
 )
@@ -1036,6 +1037,7 @@ class TrackRepository(ITrackRepository):
             return BulkUpsertResult(unclaimed_track_ids=tuple(sorted(unclaimed)))
 
         claimed: set = set()
+        matches = plan_identities(incoming, by_rekordbox_id, by_path)
 
         inserted = 0
         updated = 0
@@ -1093,13 +1095,8 @@ class TrackRepository(ITrackRepository):
             recredited.clear()
 
         with self._db.transaction(join_existing=True) as conn:
-            for track in incoming:
-                match = resolve_identity(
-                    track.rekordbox_track_id,
-                    track.file_path,
-                    by_rekordbox_id.get,
-                    by_path.get,
-                )
+            self._park_contested_track_ids(conn, incoming, matches, by_rekordbox_id)
+            for track, match in zip(incoming, matches):
                 existing = match.track if match is not None else None
                 if existing is None or existing.id in claimed:
                     insert_rows.append(self._values(track))
@@ -1154,6 +1151,42 @@ class TrackRepository(ITrackRepository):
             play_counts_stored=stored_counts,
             inserted_track_ids=tuple(sorted(new_ids)),
         )
+
+    @staticmethod
+    def _park_contested_track_ids(
+        conn: Any,
+        incoming: List[LibraryTrack],
+        matches: List[Any],
+        by_rekordbox_id: Dict[str, LibraryTrack],
+    ) -> None:
+        """Move aside the TrackIDs that rows are about to trade or give up.
+
+        TrackID is unique, and a renumbering can have two rows swap ids, or a
+        row take an id a departed row still holds, so writing the new ids in any
+        order could collide. Every row that will change id, and every row that
+        holds an id some incoming track now wants but does not get that row, is
+        first given a unique placeholder (the old id is kept inside it). The
+        real writes then cannot collide, whatever order they happen in.
+        """
+        park: Dict[int, str] = {}
+        wanted: Dict[str, Any] = {}
+        for track, match in zip(incoming, matches):
+            tid = str(track.rekordbox_track_id).strip()
+            if tid:
+                wanted.setdefault(tid, match)
+            if match is not None and match.relinked and match.track.id is not None:
+                park[match.track.id] = match.track.rekordbox_track_id
+        for tid, match in wanted.items():
+            holder = by_rekordbox_id.get(tid)
+            if holder is None or holder.id is None:
+                continue
+            if match is None or match.track.id != holder.id:
+                park[holder.id] = holder.rekordbox_track_id
+        if park:
+            conn.executemany(
+                "UPDATE tracks SET rekordbox_track_id = ? WHERE id = ?",
+                [(f"{old}~replaced~{row_id}", row_id) for row_id, old in park.items()],
+            )
 
     def ids_by_rekordbox_id(self, rekordbox_track_ids: Iterable[str]) -> Dict[str, int]:
         """Map each of these Rekordbox TrackIDs that is stored to its library id.
