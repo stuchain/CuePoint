@@ -87,9 +87,19 @@ export function useTrackSelection(
   total: number,
   getRow: (index: number) => LibraryTrackRow | undefined,
 ): TrackSelectionController {
-  const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
+  const [selection, setSelectionState] = useState<Selection>(EMPTY_SELECTION);
+  const selectionRef = useRef<Selection>(EMPTY_SELECTION);
+  // Bumped by every action that decides the selection. A shift range that
+  // loads late only applies when nothing else has decided it meanwhile.
+  const generation = useRef(0);
   const key = queryKey(query);
   const previousKey = useRef(key);
+
+  const setSelection = useCallback((next: Selection) => {
+    generation.current += 1;
+    selectionRef.current = next;
+    setSelectionState(next);
+  }, []);
 
   // A different question means different tracks: what was selected under the
   // old one is not a subset of the new one, and pretending otherwise would
@@ -98,7 +108,7 @@ export function useTrackSelection(
     if (previousKey.current === key) return;
     previousKey.current = key;
     setSelection(EMPTY_SELECTION);
-  }, [key]);
+  }, [key, setSelection]);
 
   const onRowClick = useCallback(
     (
@@ -110,63 +120,68 @@ export function useTrackSelection(
       if (id == null) return;
 
       if (event.shiftKey) {
-        setSelection((previous) => {
-          if (previous.anchor === null) return selectOnly(id, index);
-          const [from, to] = rangeBetween(previous.anchor, index);
+        const previous = selectionRef.current;
+        if (previous.anchor === null) {
+          setSelection(selectOnly(id, index));
+          return;
+        }
+        const [from, to] = rangeBetween(previous.anchor, index);
 
-          // The rows in hand first: a range inside the loaded window needs no
-          // request at all, which is the common case.
-          const known: number[] = [];
-          let complete = true;
-          for (let i = from; i <= to; i += 1) {
-            const rowAt = getRow(i);
-            if (rowAt?.id == null) complete = false;
-            else known.push(rowAt.id);
-          }
+        // The rows in hand first: a range inside the loaded window needs no
+        // request at all, which is the common case.
+        const known: number[] = [];
+        let complete = true;
+        for (let i = from; i <= to; i += 1) {
+          const rowAt = getRow(i);
+          if (rowAt?.id == null) complete = false;
+          else known.push(rowAt.id);
+        }
+        setSelection(extend(previous, known, id));
 
-          if (!complete) {
-            // The range crosses rows the table has never loaded. Ask the
-            // engine for exactly those ids, in exactly this order.
-            void fetchIds(query, from, to - from + 1).then((ids) => {
-              if (ids.length > 0) {
-                setSelection((current) => extend(current, ids, id));
-              }
-            });
-          }
-          return extend(previous, known, id);
-        });
+        if (!complete) {
+          // The range crosses rows the table has never loaded. Ask the
+          // engine for exactly those ids, in exactly this order.
+          const asked = generation.current;
+          void fetchIds(query, from, to - from + 1).then((ids) => {
+            if (ids.length === 0 || generation.current !== asked) return;
+            setSelection(extend(selectionRef.current, ids, id));
+          });
+        }
         return;
       }
 
       if (event.ctrlKey || event.metaKey) {
-        setSelection((previous) => toggle(previous, id, index));
+        setSelection(toggle(selectionRef.current, id, index));
         return;
       }
 
       setSelection(selectOnly(id, index));
     },
-    [getRow, query],
+    [getRow, query, setSelection],
   );
 
   const selectAllMatching = useCallback(() => {
-    setSelection((previous) => selectAll(previous));
-  }, []);
+    setSelection(selectAll(selectionRef.current));
+  }, [setSelection]);
 
-  const clear = useCallback(() => setSelection(clearSelection()), []);
+  const clear = useCallback(() => setSelection(clearSelection()), [setSelection]);
 
-  const pickTrack = useCallback(async (id: number, forQuery: LibraryQuery): Promise<number> => {
-    for (let offset = 0; ; offset += GATHER_ID_PAGE) {
-      // eslint-disable-next-line no-await-in-loop
-      const ids = await fetchIds(forQuery, offset, GATHER_ID_PAGE);
-      const at = ids.indexOf(id);
-      if (at >= 0) {
-        previousKey.current = queryKey(forQuery);
-        setSelection(selectOnly(id, offset + at));
-        return offset + at;
+  const pickTrack = useCallback(
+    async (id: number, forQuery: LibraryQuery): Promise<number> => {
+      for (let offset = 0; ; offset += GATHER_ID_PAGE) {
+        // eslint-disable-next-line no-await-in-loop
+        const ids = await fetchIds(forQuery, offset, GATHER_ID_PAGE);
+        const at = ids.indexOf(id);
+        if (at >= 0) {
+          previousKey.current = queryKey(forQuery);
+          setSelection(selectOnly(id, offset + at));
+          return offset + at;
+        }
+        if (ids.length < GATHER_ID_PAGE) return -1;
       }
-      if (ids.length < GATHER_ID_PAGE) return -1;
-    }
-  }, []);
+    },
+    [setSelection],
+  );
 
   const gatherRows = useCallback(
     async (limit: number = COPY_LIMIT): Promise<LibraryTrackRow[]> => {

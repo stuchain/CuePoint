@@ -28,6 +28,12 @@ export interface Selection {
   anchor: number | null;
   /** The last track clicked — what the Inspector shows. */
   lastId: number | null;
+  /**
+   * The selection as it stood before the first shift range since the last
+   * plain or Ctrl click. Each shift action is this plus its own range, so
+   * shift-clicking a nearer row shrinks the range instead of only growing it.
+   */
+  base?: Selection | null;
 }
 
 export const EMPTY_SELECTION: Selection = {
@@ -103,12 +109,12 @@ export function toggle(selection: Selection, id: number, index: number): Selecti
     const excluded = new Set(selection.excluded);
     if (excluded.has(id)) excluded.delete(id);
     else excluded.add(id);
-    return { ...selection, excluded, anchor: index, lastId: id };
+    return { ...selection, excluded, anchor: index, lastId: id, base: undefined };
   }
   const ids = new Set(selection.ids);
   if (ids.has(id)) ids.delete(id);
   else ids.add(id);
-  return { ...selection, ids, anchor: index, lastId: id };
+  return { ...selection, ids, anchor: index, lastId: id, base: undefined };
 }
 
 /**
@@ -123,16 +129,20 @@ export function extend(
   ids: readonly number[],
   lastId: number,
 ): Selection {
-  if (selection.all) {
-    const excluded = new Set(selection.excluded);
+  // Each shift action is the selection from before the first range plus this
+  // range (like Finder and Explorer), so Ctrl picks survive and a nearer
+  // shift-click shrinks the range.
+  const base = selection.base ?? { ...selection, base: undefined };
+  if (base.all) {
+    const excluded = new Set(base.excluded);
     for (const id of ids) excluded.delete(id);
-    return { ...selection, excluded, lastId };
+    return { ...selection, all: true, ids: base.ids, excluded, lastId, base };
   }
-  const next = new Set(selection.ids);
+  const next = new Set(base.ids);
   for (const id of ids) next.add(id);
   // The anchor stays where it was: shift-clicking twice extends from the same
   // place, rather than walking the selection down the table.
-  return { ...selection, ids: next, lastId };
+  return { ...selection, all: false, ids: next, excluded: base.excluded, lastId, base };
 }
 
 /** Everything the current query matches (DEC-045). */

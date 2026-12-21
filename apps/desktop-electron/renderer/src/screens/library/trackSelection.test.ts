@@ -211,3 +211,15 @@ describe("the one selected track's row", () => {
     expect(selectedRowIndex(toggle(selectOnly(10, 0), 11, 1), 3, idAt)).toBe(-1);
   });
 });
+
+describe("extend keeps the selection from before the range (R2)", () => {
+  it("shrinks when a nearer row is shift-clicked, and keeps Ctrl picks", () => {
+    let s = selectOnly(10, 10);
+    s = toggle(s, 99, 99);
+    s = toggle(s, 10, 10);
+    s = toggle(s, 10, 10); // anchor row 10, picks {10, 99}
+    s = extend(s, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], 20);
+    s = extend(s, [10, 11, 12, 13, 14, 15], 15);
+    expect([...s.ids].sort((a, b) => a - b)).toEqual([10, 11, 12, 13, 14, 15, 99]);
+  });
+});
