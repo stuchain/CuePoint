@@ -8,6 +8,8 @@
  * …" (PAGES-05's fields) — so Open in Library and Save as Smart Collection are the Library's own.
  */
 import type { FilterRule, FilterRuleSet } from "../../api/cuepointBridge.types";
+import { keyLabel } from "../../components/wheel/camelot";
+import { currentKeyNotation, type KeyNotation } from "../../components/wheel/keyNotationSetting";
 import type { PickedSource } from "./keysSources";
 
 export interface KeyChoice {
@@ -134,10 +136,10 @@ export function listRules(choice: KeyChoice, sources: readonly PickedSource[]): 
   };
 }
 
-/** The choice in words: "8A", "8A and 9A", "1A, 8A and 9A". */
-export function choiceWords(choice: KeyChoice): string {
+/** The choice in words: "8A", "8A and 9A", "1A, 8A and 9A", or "Am and Em" under Musical (F1). */
+export function choiceWords(choice: KeyChoice, notation: KeyNotation = currentKeyNotation()): string {
   if (choice.none) return "No key";
-  const keys = choice.keys;
+  const keys = choice.keys.map((code) => keyLabel(code, notation));
   if (keys.length <= 1) return keys.join("");
   return `${keys.slice(0, -1).join(", ")} and ${keys[keys.length - 1]}`;
 }

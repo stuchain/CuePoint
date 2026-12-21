@@ -44,6 +44,11 @@ function snapshot(): KeyNotation {
   return current;
 }
 
+/** How keys are written now, read once: for words made outside a component (a heading, a tooltip). */
+export function currentKeyNotation(): KeyNotation {
+  return snapshot();
+}
+
 /** Applied once at start, from what is stored. */
 export function applyKeyNotation(): void {
   current = loadKeyNotation();

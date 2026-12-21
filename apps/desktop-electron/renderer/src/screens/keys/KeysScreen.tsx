@@ -32,6 +32,7 @@ import { Notice } from "../../components/Notice";
 import { useToast } from "../../components/Toast";
 import { CamelotWheel, type PickModifiers } from "../../components/wheel/CamelotWheel";
 import { CAMELOT_CODES } from "../../components/wheel/camelot";
+import { useKeyNotation } from "../../components/wheel/keyNotationSetting";
 import { useCompatibleKeys } from "../../components/wheel/useWheelSubject";
 import { needsDesktopApp } from "../../api/userMessage";
 import { useInspectorSlot } from "../../components/shell/inspectorSlot";
@@ -117,6 +118,8 @@ function usePlaylists(): { nodes: LibraryPlaylistNode[]; ready: boolean; settled
 export function KeysScreen({ openWith = null, onOpeningApplied }: KeysScreenProps) {
   const navigate = useNavigate();
   const { push } = useToast();
+  // How keys are written (DEC-300): the heading and caption follow it as the chips do.
+  const keyNotation = useKeyNotation();
   const [picked, setPicked] = useState<PickedSource[]>(() => openWith?.sources ?? loadSources());
   const [choice, setChoice] = useState<KeyChoice>(EMPTY_CHOICE);
   const [showMix, setShowMix] = useState(false);
@@ -509,7 +512,7 @@ export function KeysScreen({ openWith = null, onOpeningApplied }: KeysScreenProp
                       <KeyChip value={choice.keys[0]} /> {keyName(choice.keys[0]!)} · {countNoun(choiceTotal, "track")}
                     </>
                   ) : (
-                    `${choiceWords(choice)} · ${countNoun(choiceTotal, "track")}`
+                    `${choiceWords(choice, keyNotation)} · ${countNoun(choiceTotal, "track")}`
                   )}
                 </p>
               )}
@@ -556,7 +559,7 @@ export function KeysScreen({ openWith = null, onOpeningApplied }: KeysScreenProp
         {countable && (
           <section className="keys-page__tracks" aria-label="Tracks" data-pane="tracks">
             <KeysTracks
-              heading={chosenAny ? (choice.none ? "Tracks without a key" : `Tracks in ${choiceWords(choice)}`) : "Tracks"}
+              heading={chosenAny ? (choice.none ? "Tracks without a key" : `Tracks in ${choiceWords(choice, keyNotation)}`) : "Tracks"}
               rules={shownRules}
               openInLibrary={{ run: openInLibrary, disabledReason: needChoice ? SELECT_A_KEY : null }}
               onSelectTrack={onSelectTrack}
