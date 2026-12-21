@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The engine started by hand refuses to run without CUEPOINT_TOKEN unless CUEPOINT_DEV_NO_AUTH=1 is set, refuses requests whose Host is not this computer, and answers unsupported methods and oversized headers in its usual JSON error (K5, I4).**
 - **Exporting the review list to CSV or Excel, and the command line's result CSVs, no longer turn a title that starts with = + - or @ into a spreadsheet formula (K2).**
 - **An error that keeps repeating is reported once per launch instead of on every retry (Y2).**
+- "Show in folder" only reveals a local absolute path; a network path or a web address from the window is ignored. (M9)
 - A job's progress no longer stops updating when one follower of it leaves and another joins in the same moment. (M1)
 - Stopping the engine no longer leaves a late force-kill aimed at its old process number. (M2)
 - **Smart Collections, saved filters and Statistics that use "In playlist" survive a refresh.** A refresh or re-import used to give every playlist a new number, so those saved rules reported that their playlist no longer existed (U3). Playlists now keep their number when their path and type (folder or playlist) are unchanged.

@@ -20,7 +20,8 @@ import { BEATPORT_TOKEN_FILE, BeatportTokenStore } from "./beatportTokenStore";
 import { resolveAppIconPath } from "./appIcon";
 import { installAppMenu, type MenuPlatform } from "./appMenu";
 import { saveLogText } from "./logTextDialog";
-import { beatportPageUrl } from "./externalLinks";
+import { installPermissionHandlers } from "./permissions";
+import { beatportPageUrl, revealablePath } from "./externalLinks";
 import { foundFilePath } from "./foundFile";
 import { MediaKeyBinding } from "./mediaKeys";
 import type { PlayerNotice } from "./playbackFailures";
@@ -1490,8 +1491,10 @@ function registerIpcHandlers(): void {
       return { canceled: false as const, ...payload };
     },
   );
-  handle("shell:showItemInFolder", (_event, filePath: string) => {
-    shell.showItemInFolder(filePath);
+  handle("shell:showItemInFolder", (_event, filePath: unknown) => {
+    // A local absolute path only; a network path or a URL could make Explorer contact a remote share.
+    const local = revealablePath(filePath);
+    if (local !== null) shell.showItemInFolder(local);
   });
   /**
    * "Show found file" (DEC-073): the renderer names a find job and a track, never a path. The
@@ -2139,6 +2142,8 @@ if (displayChoice(process.env[E2E_DISPLAY_ENV]) !== null) {
 app.whenReady().then(onlyIfFirst(firstInstance, () => {
   // A second copy has already exited (`enforceSingleInstance`) and starts nothing.
   breadcrumb("app", "ready");
+  // The window may copy and go full screen; every other browser permission is denied (L4).
+  installPermissionHandlers(session.defaultSession);
   // What an installed update left behind goes, and a first launch of an updating build marks
   // its own version as seen so "What's new" offers nothing for it (DEC-172).
   if (app.isPackaged) {

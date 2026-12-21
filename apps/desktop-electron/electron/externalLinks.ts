@@ -66,3 +66,19 @@ export function releaseNoteLinkUrl(value: unknown): string | null {
   }
   return url.toString();
 }
+
+/**
+ * A path "Show in folder" may reveal (hardening): a string, absolute, on this computer. A network
+ * (UNC) path or a URL is refused, since opening one could make Windows Explorer contact a remote
+ * share. The long-path form `\\?\C:\...` is a local path and passes. Null when refused.
+ */
+export function revealablePath(value: unknown): string | null {
+  if (typeof value !== "string" || value === "" || value.length > 32_768 || value.includes("\0")) return null;
+  const drive = /^[A-Za-z]:[\\/]/;
+  const longLocal = /^\\\\[?.]\\[A-Za-z]:[\\/]/;
+  if (longLocal.test(value) || drive.test(value)) return value;
+  // Any other scheme (file:, smb:, https:, \\server\share, //server/share) is not a local path.
+  if (/^[A-Za-z][A-Za-z0-9+.-]+:/.test(value)) return null;
+  if (value.startsWith("\\\\") || value.startsWith("//")) return null;
+  return value.startsWith("/") ? value : null;
+}

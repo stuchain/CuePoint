@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { MAX_URL_LENGTH, beatportPageUrl, releaseNoteLinkUrl } from "./externalLinks";
+import { MAX_URL_LENGTH, beatportPageUrl, releaseNoteLinkUrl, revealablePath } from "./externalLinks";
 
 describe("beatportPageUrl", () => {
   it.each([
@@ -83,5 +83,22 @@ describe("releaseNoteLinkUrl", () => {
 
   it.each([null, undefined, 7, {}])("refuses what is not text: %j", (value) => {
     expect(releaseNoteLinkUrl(value)).toBeNull();
+  });
+});
+
+describe("revealablePath (M9)", () => {
+  it("accepts local absolute paths, including the Windows long form", () => {
+    for (const ok of ["C:\\Music\\a.mp3", "d:/Music/a.mp3", "\\\\?\\C:\\Music\\a.mp3", "/Users/dj/a.mp3"]) {
+      expect(revealablePath(ok)).toBe(ok);
+    }
+  });
+
+  it("refuses non-strings, relative paths, network paths and URLs", () => {
+    for (const bad of [
+      42, null, "", "a.mp3", "../a.mp3", "\\\\server\\share\\a.mp3", "//server/share/a.mp3",
+      "\\\\?\\UNC\\server\\share", "file:///etc/passwd", "smb://host/share", "https://example.com/a", "/ok\0bad",
+    ]) {
+      expect(revealablePath(bad)).toBeNull();
+    }
   });
 });
