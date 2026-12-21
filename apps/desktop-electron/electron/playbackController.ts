@@ -786,13 +786,33 @@ export class PlaybackController {
     await this.player.resume();
   }
 
+    if (this.nothingLoaded()) {
+      await this.playCurrent();
+      return;
+    }
   async togglePause(): Promise<void> {
     await this.player.togglePause();
   }
 
+    if (this.nothingLoaded()) {
+      await this.playCurrent();
+      return;
+    }
   async seek(seconds: number): Promise<void> {
     await this.player.seek(seconds);
   }
+  /**
+   * mpv has no file loaded but the queue still names a current track: the player
+   * crashed and came back, or every track failed and playback stopped. Play then has
+   * to load that track again; flipping the pause of an idle mpv plays nothing.
+   */
+  private nothingLoaded(): boolean {
+    if (this.player.getSnapshot().playback.filePath !== null || this.queue.current === null) return false;
+    // The user asked again, so the run of failures starts over.
+    this.failuresInARow = 0;
+    return true;
+  }
+
 
   async setVolume(volume: number): Promise<void> {
     await this.player.setVolume(volume);

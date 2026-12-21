@@ -1153,7 +1153,8 @@ export class PlayerSupervisor {
 
   private markStopped(): void {
     this.releasePause();
-    this.playback = { ...this.playback, playing: false, positionSeconds: null };
+    // The file is gone with the process: Play must load it again, not unpause nothing.
+    this.playback = { ...this.playback, playing: false, filePath: null, positionSeconds: null };
     this.push(true);
   }
 
