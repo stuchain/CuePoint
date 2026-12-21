@@ -59,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Each visit to the Library page no longer keeps a little memory that is never freed; long-lived handlers read rows through a stable reader instead of holding every loaded page. (E3)
 - After changing the sort or filter, rows could stay blank for good when a request from the old view failed late. The old request now leaves the new view's page lists alone. (Q5)
 - Shift-click and Shift+Arrow in the Library can now make a selection smaller as well as bigger (the selection from before the range is kept, so Ctrl picks stay), and a long range that loads late no longer joins a newer selection or a new filter. (R1, R2)
+- **The open queue panel now shows a track that failed and stopped playback as failed (Q4).**
 - **Saving tags to the paused, playing track no longer flashes the player to 0:00 (Q6).** The track is loaded already paused at its position.
 - **Removing the playing track with Repeat One on now stops playback instead of leaving it playing with nothing marked current (M6).**
 - **Play now starts the current track again after the player crashed or every track failed (Q1).** It used to do nothing, and a second press showed "playing" with no sound.

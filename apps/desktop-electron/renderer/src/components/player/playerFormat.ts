@@ -160,16 +160,17 @@ export function selectQueueLength(state: PlayerSnapshot | null): number {
  * A value that changes whenever the queue's contents might have.
  *
  * The panel holds a window rather than the whole queue, so it cannot diff the
- * items itself. This is what tells it to re-read: the length, what is playing,
- * and the ordering that produced it.
+ * items itself. This is what tells it to re-read: the length, what is playing
+ * and whether it failed, and the ordering that produced it.
  */
 export function selectQueueRevision(state: PlayerSnapshot | null): string | null {
   // Null, not a sentinel string: "no state has arrived yet" is a different
   // thing from "the queue is empty", and a panel must not ask for a window
   // before it knows there is a queue to window.
   if (!state) return null;
-  const { length, currentId, shuffle, repeat } = state.queue;
-  return `${length}:${currentId ?? "-"}:${shuffle ? "s" : "-"}:${repeat}`;
+  const { length, currentId, currentItem, shuffle, repeat } = state.queue;
+  // The current item's status too: a track that fails and ends playback stays current.
+  return `${length}:${currentId ?? "-"}:${currentItem?.status ?? "-"}:${shuffle ? "s" : "-"}:${repeat}`;
 }
 
 /**
