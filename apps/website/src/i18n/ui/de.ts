@@ -56,8 +56,8 @@ const de: UiStrings = {
     linux: "Für Linux herunterladen",
   },
   downloadedTimes: {
-    one: "{count} Mal heruntergeladen",
-    other: "{count} Mal heruntergeladen",
+    one: "{count} Mal heruntergeladen, Updates eingeschlossen",
+    other: "{count} Mal heruntergeladen, Updates eingeschlossen",
   },
   unshipped: {
     compact: "Hinweis zur Vorschau: noch nicht in der App (kommt mit {step}).",

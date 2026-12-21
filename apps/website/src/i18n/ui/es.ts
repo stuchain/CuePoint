@@ -56,8 +56,8 @@ const es: UiStrings = {
     linux: "Descargar para Linux",
   },
   downloadedTimes: {
-    one: "Descargado {count} vez",
-    other: "Descargado {count} veces",
+    one: "Descargado {count} vez, actualizaciones incluidas",
+    other: "Descargado {count} veces, actualizaciones incluidas",
   },
   unshipped: {
     compact: "Nota de la vista previa: aún no está en la app (llega con {step}).",

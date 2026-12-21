@@ -95,13 +95,13 @@ export function hasRelease(data: ReleaseData = loadReleases()): boolean {
 }
 
 /**
- * "Downloaded 1,240 times" (his pick, 2026-11-02), or null when the data has no count. The wording is picked by
+ * "Downloaded 1,240 times, including updates" (his pick, 2026-11-02; updates added for O2), or null when the data has no count. The wording is picked by
  * the language's own plural rule (`Intl.PluralRules`, CLDR): a language may give `zero`, `one`, `two`, `few` and
  * `many` besides `other`, and a category it does not give falls back to `other`.
  */
 export function downloadsText(
   data: ReleaseData = loadReleases(),
-  words: { other: string } & Partial<Record<Intl.LDMLPluralRule, string>> = { one: "Downloaded {count} time", other: "Downloaded {count} times" },
+  words: { other: string } & Partial<Record<Intl.LDMLPluralRule, string>> = { one: "Downloaded {count} time, including updates", other: "Downloaded {count} times, including updates" },
   numberLocale = "en-US",
 ): string | null {
   if (data.downloads === null) return null;

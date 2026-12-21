@@ -17,8 +17,11 @@
  *
  * `downloads` is how many times an installer was downloaded, over every normal release, the retired
  * app's 0.0.x builds included (his picks, 2026-11-02): GitHub's own count for each .exe, .dmg and
- * .AppImage. Test builds, drafts, pre-releases, the updater's zips and manifests and the player
- * mirror are not counted. The home page and the download page say it as "Downloaded N times".
+ * .AppImage. Test builds, drafts, pre-releases, the updater's Mac zips and manifests and the player
+ * mirror are not counted. The number includes updates, though: the Windows updater fetches the same
+ * setup .exe, and the retired 0.0.x update feed offered the Windows .exe and the Intel Mac .dmg, and
+ * GitHub's counts cannot tell an updater from a person (O2). The home page and the download page say
+ * it as "Downloaded N times, including updates".
  *
  * It never breaks the build and never writes a partial file: if the read fails, or the newest
  * release is incomplete (no installer, an installer with no checksum), the last committed data is

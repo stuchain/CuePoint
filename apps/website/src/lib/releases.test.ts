@@ -19,10 +19,10 @@ describe("downloads in the release data", () => {
 
 describe("downloadsText", () => {
   it.each([
-    [0, "Downloaded 0 times"],
-    [1, "Downloaded 1 time"],
-    [55, "Downloaded 55 times"],
-    [1240, "Downloaded 1,240 times"],
+    [0, "Downloaded 0 times, including updates"],
+    [1, "Downloaded 1 time, including updates"],
+    [55, "Downloaded 55 times, including updates"],
+    [1240, "Downloaded 1,240 times, including updates"],
   ])("says %i as %s", (downloads, text) => {
     expect(downloadsText({ ...NONE, downloads })).toBe(text);
   });

@@ -101,6 +101,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Switching to another Set while a track move is still saving no longer leaves the new Set stuck on "Loading the Set". (F3)
 - Deleting the custom theme you are using now switches the app to the default theme instead of leaving it painted in the deleted one. (F4)
 - The website's weekly dead-link check no longer fails before it checks any links: its build now signs in to GitHub for the releases, as the other website builds do. (O1)
+- The website's download count now says it includes updates ("Downloaded N times, including updates"), since GitHub's counts cannot tell an update from a person. (O2)
 
 ## [1.0.6] - 2026-12-18
 
