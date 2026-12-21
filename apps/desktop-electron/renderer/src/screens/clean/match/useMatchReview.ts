@@ -50,6 +50,22 @@ function bump(counts: MatchReview["counts"], status: ReviewTrack["status"], by: 
   return { ...counts, [status]: Math.max(0, counts[status] + by) };
 }
 
+/** One row changed in place, and the counts with it. */
+function patched(current: MatchReview, trackId: number, changes: Partial<ReviewTrack>): MatchReview {
+  const before = current.tracks.find((row) => row.track_id === trackId);
+  if (!before) return current;
+  const after = { ...before, ...changes };
+  let counts = current.counts;
+  if (after.status !== before.status) counts = bump(bump(counts, before.status, -1), after.status, 1);
+  const ticked = current.ticked + (after.ticked ? 1 : 0) - (before.ticked ? 1 : 0);
+  return {
+    ...current,
+    counts,
+    ticked: Math.max(0, ticked),
+    tracks: current.tracks.map((row) => (row.track_id === trackId ? after : row)),
+  };
+}
+
 /** How a review is listed: the run's own order, or the lowest match first (a cursor belongs to its order). */
 export type ReviewOrder = "list" | "score";
 
@@ -58,6 +74,11 @@ export function useMatchReview(source: ReviewSource | null, version = 0, order: 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const asked = useRef<string | null>(null);
+  // W3: every change made on screen is numbered. A re-read asked before a later change answers
+  // with the rows as they were, so its answer gets the later changes laid over it again.
+  const changeSeq = useRef(0);
+  const changeLog = useRef<{ seq: number; trackId: number; changes: Partial<ReviewTrack> }[]>([]);
+  const readsOut = useRef(0);
 
   const jobId = source?.jobId;
   const playlistId = source?.playlistId;
@@ -100,12 +121,19 @@ export function useMatchReview(source: ReviewSource | null, version = 0, order: 
     if (asked.current !== wanted) {
       setReview(null);
       setLoading(true);
+      changeLog.current = [];
     }
     asked.current = wanted;
+    const askedAt = changeSeq.current;
+    readsOut.current += 1;
     answer
       .then((next) => {
         if (cancelled) return;
-        setReview(next);
+        let answered = next;
+        for (const change of changeLog.current) {
+          if (change.seq > askedAt) answered = patched(answered, change.trackId, change.changes);
+        }
+        setReview(answered);
         setError(null);
       })
       .catch((cause: unknown) => {
@@ -113,6 +141,8 @@ export function useMatchReview(source: ReviewSource | null, version = 0, order: 
         if (!cancelled) setError(userMessage(cause));
       })
       .finally(() => {
+        readsOut.current -= 1;
+        if (readsOut.current === 0) changeLog.current = [];
         if (!cancelled) setLoading(false);
       });
     return () => {
@@ -176,21 +206,11 @@ export function useMatchReview(source: ReviewSource | null, version = 0, order: 
   }, [read, review]);
 
   const patchTrack = useCallback((trackId: number, changes: Partial<ReviewTrack>) => {
-    setReview((current) => {
-      if (!current) return current;
-      const before = current.tracks.find((row) => row.track_id === trackId);
-      if (!before) return current;
-      const after = { ...before, ...changes };
-      let counts = current.counts;
-      if (after.status !== before.status) counts = bump(bump(counts, before.status, -1), after.status, 1);
-      const ticked = current.ticked + (after.ticked ? 1 : 0) - (before.ticked ? 1 : 0);
-      return {
-        ...current,
-        counts,
-        ticked: Math.max(0, ticked),
-        tracks: current.tracks.map((row) => (row.track_id === trackId ? after : row)),
-      };
-    });
+    if (readsOut.current > 0) {
+      changeSeq.current += 1;
+      changeLog.current.push({ seq: changeSeq.current, trackId, changes });
+    }
+    setReview((current) => (current ? patched(current, trackId, changes) : current));
   }, []);
 
   return { review, loading, error, hasMore, loadMore, loadAll, patchTrack };

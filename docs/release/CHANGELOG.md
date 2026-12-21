@@ -92,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removing two tags quickly in the Inspector no longer brings one back when the other removal is refused; only the refused tag returns. (W4)
 - A rating or favourite set in the Inspector's Yours tab now updates the header stars and the table's Rating. (W5)
 - In the match review, using the match on the last track that waits closes the panel and says nothing is left, instead of staying on a track that is already decided ("1 of 0"). (W2)
+- A tick in the match review no longer vanishes or flips back when a slower re-read of the table lands just after it. (W3)
 
 ## [1.0.6] - 2026-12-18
 
