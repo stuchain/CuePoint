@@ -15,7 +15,7 @@ a mutating method appears.
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from cuepoint.models.rekordbox_playlist import (
     KIND_PLAYLIST,
@@ -114,14 +114,16 @@ class PlaylistRepository(IPlaylistRepository):
         missing: List[str] = []
 
         with self._db.transaction(join_existing=True) as conn:
-            old_ids_by_path: Dict[str, List[int]] = {}
+            # Keyed by (path, kind): a folder that replaces a playlist of the
+            # same name is a different thing and must not inherit its number.
+            old_ids_by_path: Dict[Tuple[str, str], List[int]] = {}
             for old in conn.execute(
-                "SELECT id, rekordbox_path FROM rekordbox_playlists ORDER BY id"
+                "SELECT id, rekordbox_path, kind FROM rekordbox_playlists ORDER BY id"
             ):
-                old_ids_by_path.setdefault(old["rekordbox_path"], []).append(
-                    int(old["id"])
-                )
-            reuse_cursor: Dict[str, int] = {}
+                old_ids_by_path.setdefault(
+                    (old["rekordbox_path"], old["kind"]), []
+                ).append(int(old["id"]))
+            reuse_cursor: Dict[Tuple[str, str], int] = {}
 
             # Membership first: it references the nodes.
             conn.execute("DELETE FROM rekordbox_playlist_tracks")
@@ -161,10 +163,11 @@ class PlaylistRepository(IPlaylistRepository):
                     node.parent_path,
                     len(resolved),
                 )
-                candidates = old_ids_by_path.get(node.rekordbox_path, [])
-                nth = reuse_cursor.get(node.rekordbox_path, 0)
+                reuse_key = (node.rekordbox_path, node.kind)
+                candidates = old_ids_by_path.get(reuse_key, [])
+                nth = reuse_cursor.get(reuse_key, 0)
                 if nth < len(candidates):
-                    reuse_cursor[node.rekordbox_path] = nth + 1
+                    reuse_cursor[reuse_key] = nth + 1
                     conn.execute(_INSERT_NODE_WITH_ID_SQL, (candidates[nth], *values))
                     node_id = candidates[nth]
                 else:

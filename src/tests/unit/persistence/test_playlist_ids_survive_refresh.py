@@ -1,4 +1,4 @@
-"""a saved "In playlist" rule names a Rekordbox playlist by its row
+"""A saved "In playlist" rule names a Rekordbox playlist by its row
 id, and every import/refresh gives every playlist a new id.
 
 ``PlaylistRepository.replace_tree`` deletes the whole mirror and re-inserts it
@@ -69,3 +69,24 @@ def test_an_in_playlist_rule_survives_an_unchanged_refresh(tmp_path, library):
     service.import_rekordbox_xml(str(xml))  # the same file again (a refresh)
 
     check_rule_references(db.connect(), rules)
+
+
+def test_a_folder_replacing_a_playlist_does_not_inherit_its_number(tmp_path, library):
+    db, playlists, service = library
+    xml = tmp_path / "collection.xml"
+    xml.write_text(XML, encoding="utf-8")
+    service.import_rekordbox_xml(str(xml))
+    warmup = next(p for p in playlists.list_all() if p.name == "Warmup")
+
+    # The same name is now a folder, not a playlist.
+    xml.write_text(
+        XML.replace(
+            '<NODE Name="Warmup" Type="1" KeyType="0" Entries="1"><TRACK Key="1"/></NODE>',
+            '<NODE Name="Warmup" Type="0" Count="0"></NODE>',
+        ),
+        encoding="utf-8",
+    )
+    service.import_rekordbox_xml(str(xml))
+
+    folder = next(p for p in playlists.list_all() if p.name == "Warmup")
+    assert folder.id != warmup.id
