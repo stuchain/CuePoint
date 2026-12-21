@@ -20,6 +20,7 @@ import { BEATPORT_TOKEN_FILE, BeatportTokenStore } from "./beatportTokenStore";
 import { resolveAppIconPath } from "./appIcon";
 import { installAppMenu, type MenuPlatform } from "./appMenu";
 import { saveLogText } from "./logTextDialog";
+import { createLatestWins } from "./latestWins";
 import { singleFlight } from "./singleFlight";
 import { createSessionEnd } from "./sessionEnd";
 import { installPermissionHandlers } from "./permissions";
@@ -1597,6 +1598,8 @@ function registerIpcHandlers(): void {
   handle(
     "player:playQueue",
     async (_event, items: QueueItemInput[], startIndex: number) => {
+      // Overtakes a whole-view lookup still running (Q3).
+      playRequests.take();
       try {
         await playback.playQueue(items ?? [], startIndex ?? 0);
         return { ok: true as const };
@@ -1623,11 +1626,16 @@ function registerIpcHandlers(): void {
   handle(
     "player:playView",
     async (_event, view: LibraryBrowseParams, startIndex: number) => {
+      const ticket = playRequests.take();
       try {
         const resolved = await resolveQueueFromView(
           (params) => engine.browseLibrary(params),
           view ?? {},
         );
+        // A newer Play was asked for while this view was being looked up: it wins (Q3).
+        if (!playRequests.isCurrent(ticket)) {
+          return { ok: true as const, queued: 0, total: resolved.total, truncated: false, message: null };
+        }
         if (resolved.items.length === 0) {
           return { ok: false as const, code: "empty-view", error: "Nothing to play." };
         }
@@ -2287,6 +2295,9 @@ quitAfter(app, async () => {
       ? RESTORE_TIMEOUT_MS + 60_000
       : QUIT_CLEANUP_TIMEOUT_MS + (updater.installPending() ? WATCHER_START_WAIT_MS + 1_000 : 0),
 });
+
+/** Which Play request is the newest: a slow whole-view lookup that was overtaken drops itself (Q3). */
+const playRequests = createLatestWins();
 
 /** Windows shutdown or logoff: stop the children, flush storage, then release the session marker (L2). */
 const endSession = createSessionEnd({
