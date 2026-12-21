@@ -10,11 +10,12 @@ Design 7.6, 7.23, 7.57: Support bundle with diagnostics, logs, crashes, config.
 """
 
 import json
+import re
 import logging
 import zipfile
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from cuepoint.utils.diagnostics import DiagnosticCollector
 from cuepoint.utils.paths import AppPaths
@@ -305,41 +306,17 @@ Contents:
         import copy
 
         sanitized = copy.deepcopy(diagnostics)
-        home = str(Path.home())
-        user_profile = __import__("os").environ.get("USERPROFILE", "")
 
-        def redact_path(s: str) -> str:
-            if not isinstance(s, str):
-                return s
-            out = s
-            if home and home in out:
-                out = out.replace(home, "~")
-            if user_profile and user_profile in out:
-                out = out.replace(user_profile, "~")
-            # Design 7.17: No C:\Users\ or /Users/ in logs
-            if "C:\\Users\\" in out:
-                out = out.replace("C:\\Users\\", "~\\")
-            if "/Users/" in out and not out.startswith("~"):
-                out = out.replace("/Users/", "~/")
-            return out
+        def clean(value: Any) -> Any:
+            if isinstance(value, str):
+                return SupportBundleGenerator._sanitize_log_content(value)
+            if isinstance(value, dict):
+                return {k: clean(v) for k, v in value.items()}
+            if isinstance(value, (list, tuple)):
+                return [clean(v) for v in value]
+            return value
 
-        # Redact paths in storage (paths and status)
-        if "storage" in sanitized and isinstance(sanitized["storage"], dict):
-            st = sanitized["storage"]
-            if "paths" in st and isinstance(st["paths"], dict):
-                for k, v in st["paths"].items():
-                    if isinstance(v, str):
-                        st["paths"][k] = redact_path(v)
-            if "status" in st and isinstance(st["status"], dict):
-                for k, v in st["status"].items():
-                    if (
-                        isinstance(v, dict)
-                        and "path" in v
-                        and isinstance(v.get("path"), str)
-                    ):
-                        st["status"][k]["path"] = redact_path(v["path"])
-
-        return sanitized
+        return clean(sanitized)
 
     @staticmethod
     def _sanitize_log_content(content: str) -> str:
@@ -360,10 +337,9 @@ Contents:
             if user_profile and user_profile in line:
                 line = line.replace(user_profile, "~")
             # Design 7.17: No C:\Users\ or /Users/ in logs
-            if "C:\\Users\\" in line:
-                line = line.replace("C:\\Users\\", "~\\")
-            if "/Users/" in line and "~" not in line[: line.find("/Users/")]:
-                line = line.replace("/Users/", "~/")
+            # (the user name goes too: /Users/alice/x -> ~/x)
+            line = re.sub(r"(?i)\b[A-Z]:\\Users\\[^\\/\s\"']+", "~", line)
+            line = re.sub(r"/Users/[^/\s\"']+", "~", line)
             if "Bearer " in line:
                 line = line.split("Bearer ", 1)[0] + "Bearer [REDACTED]"
             if "token=" in line.lower():
