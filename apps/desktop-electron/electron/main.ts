@@ -20,6 +20,7 @@ import { BEATPORT_TOKEN_FILE, BeatportTokenStore } from "./beatportTokenStore";
 import { resolveAppIconPath } from "./appIcon";
 import { installAppMenu, type MenuPlatform } from "./appMenu";
 import { saveLogText } from "./logTextDialog";
+import { createSessionEnd } from "./sessionEnd";
 import { installPermissionHandlers } from "./permissions";
 import { beatportPageUrl, revealablePath } from "./externalLinks";
 import { foundFilePath } from "./foundFile";
@@ -2071,6 +2072,8 @@ async function createWindow(options: { startEngine?: boolean } = {}): Promise<vo
     mediaKeys.release();
   });
   win.on("closed", () => mediaKeys.release());
+  // Windows shutting down or logging off ends the process without will-quit (L2).
+  win.on("session-end", endSession);
   if (win.isFocused()) mediaKeys.acquire();
   if (placement) {
     // macOS still fits a new window to a small screen; resized now, with
@@ -2275,6 +2278,17 @@ quitAfter(app, async () => {
     backups.isRestoring()
       ? RESTORE_TIMEOUT_MS + 60_000
       : QUIT_CLEANUP_TIMEOUT_MS + (updater.installPending() ? WATCHER_START_WAIT_MS + 1_000 : 0),
+});
+
+/** Windows shutdown or logoff: stop the children, flush storage, then release the session marker (L2). */
+const endSession = createSessionEnd({
+  stopEngine: () => engine.stop(),
+  stopPlayer: () => player.dispose(),
+  flushStorage: () => {
+    session.defaultSession.flushStorageData();
+    beatportSignInSession?.flushStorageData();
+  },
+  releaseMarker: () => sessionMarker.release(),
 });
 
 app.on("activate", onlyIfFirst(firstInstance, () => {
