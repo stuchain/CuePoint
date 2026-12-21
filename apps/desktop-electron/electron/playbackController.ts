@@ -325,7 +325,20 @@ export class PlaybackController {
    * was edited, shuffle or repeat changed. When the answer is already loaded
    * this does nothing, so ordinary playback appends each track exactly once.
    */
-  private async refreshPreload(generation = this.generation): Promise<void> {
+  private refreshPreload(generation = this.generation): Promise<void> {
+    // Queue edits arrive from separate IPC calls that do not wait for each other. Two refreshes
+    // interleaving around the awaits below would each see a different "preloaded" entry and
+    // leave mpv with a track the queue no longer has next. So they run one at a time, and each
+    // one reads the queue when it starts, which makes the last edit win.
+    const run = this.refreshChain.then(() => this.refreshPreloadNow(generation));
+    this.refreshChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private async refreshPreloadNow(generation: number): Promise<void> {
     if (!this.player.isRunning) return;
     // Everything in the queue has failed. Feeding mpv another entry is what
     // "spinning through the queue at speed" looks like; letting it run dry is
@@ -355,6 +368,8 @@ export class PlaybackController {
 
     await this.dropStalePreload();
     if (generation !== this.generation) return;
+    // The queue changed while the stale entry was being taken back out.
+    if (this.queue.peekNext()?.id !== upcoming.id) return this.refreshPreloadNow(generation);
 
     this.appendsInFlight += 1;
     this.unnamed ??= [];
@@ -377,6 +392,11 @@ export class PlaybackController {
     this.preloadedItemId = upcoming.id;
     this.preloadedEntryId = entryId;
     this.replayUnnamed();
+    // The queue changed while the append was in flight: take the entry back out and redo.
+    if (this.queue.peekNext()?.id !== upcoming.id) {
+      await this.dropStalePreload();
+      if (generation === this.generation) return this.refreshPreloadNow(generation);
+    }
   }
 
   /**
@@ -384,11 +404,15 @@ export class PlaybackController {
    * playlist, so mpv cannot walk into it. If mpv has already started it, it stays
    * and `onStartFile` follows the queue instead.
    */
+  /** Tail of the serialized preload refreshes. Never rejects. */
+  private refreshChain: Promise<void> = Promise.resolve();
+
   private async dropStalePreload(): Promise<void> {
     const entryId = this.preloadedEntryId;
     this.preloadedEntryId = null;
     if (entryId === null) return;
-    // Forget the mapping first: a late start event for it must not be followed.
+    // The mapping is forgotten only once mpv has really taken the entry out: until then a start
+    // event for it is still recognised, and `onStartFile` follows the queue instead.
     const removed = await this.player.removePreloaded(entryId);
     if (removed) this.entryToItem.delete(entryId);
     this.preloadedItemId = null;

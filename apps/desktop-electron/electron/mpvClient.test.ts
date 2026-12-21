@@ -1098,3 +1098,102 @@ describe("loudness meter filter", () => {
     expect(buildMpvArgs("/tmp/s").join(" ")).not.toContain("astats");
   });
 });
+
+describe("removePlaylistEntry", () => {
+  /** A socket that answers get_property from a table and records every other command. */
+  async function clientWithPlaylist(properties: Record<string, unknown>) {
+    const socket = new EventEmitter() as EventEmitter & {
+      setEncoding(encoding: string): void;
+      write(payload: string, callback?: (error?: Error) => void): boolean;
+      end(): void;
+      destroy(): void;
+      writable: boolean;
+    };
+    const commands: unknown[][] = [];
+    socket.setEncoding = () => undefined;
+    socket.writable = true;
+    socket.end = () => undefined;
+    socket.destroy = () => undefined;
+    socket.write = (payload: string, callback?: (error?: Error) => void) => {
+      const { command, request_id } = JSON.parse(payload) as { command: unknown[]; request_id: number };
+      callback?.();
+      if (command[0] === "get_property") {
+        const name = command[1] as string;
+        const reply =
+          name in properties
+            ? { request_id, error: "success", data: properties[name] }
+            : { request_id, error: "property unavailable" };
+        queueMicrotask(() => socket.emit("data", `${JSON.stringify(reply)}\n`));
+      } else {
+        commands.push(command);
+        queueMicrotask(() => socket.emit("data", `${JSON.stringify({ request_id, error: "success" })}\n`));
+      }
+      return true;
+    };
+    const client = new MpvClient({
+      socketPath: "/fake",
+      requestTimeoutMs: 200,
+      createConnection: () => socket as unknown as net.Socket,
+    });
+    clients.push(client);
+    const connecting = client.connect();
+    socket.emit("connect");
+    await connecting;
+    return { client, commands };
+  }
+
+  it("maps the entry id to its current index", async () => {
+    const { client, commands } = await clientWithPlaylist({
+      playlist: [{ id: 4, current: true, playing: true }, { id: 9 }, { id: 12 }],
+      "time-remaining": 120,
+    });
+
+    await expect(client.removePlaylistEntry(12)).resolves.toBe(true);
+    expect(commands).toEqual([["playlist-remove", 2]]);
+  });
+
+  it("leaves the entry mpv has started, or is playing, alone", async () => {
+    const { client, commands } = await clientWithPlaylist({
+      playlist: [{ id: 4, current: true }, { id: 9, playing: true }],
+      "time-remaining": 120,
+    });
+
+    await expect(client.removePlaylistEntry(4)).resolves.toBe(false);
+    await expect(client.removePlaylistEntry(9)).resolves.toBe(false);
+    expect(commands).toEqual([]);
+  });
+
+  it("does nothing for an id that is not in the playlist", async () => {
+    const { client, commands } = await clientWithPlaylist({ playlist: [{ id: 4, current: true }], "time-remaining": 90 });
+
+    await expect(client.removePlaylistEntry(77)).resolves.toBe(false);
+    expect(commands).toEqual([]);
+  });
+
+  it("does nothing with an mpv that reports no entry ids", async () => {
+    const { client, commands } = await clientWithPlaylist({
+      playlist: [{ current: true }, {}],
+      "time-remaining": 90,
+    });
+
+    await expect(client.removePlaylistEntry(2)).resolves.toBe(false);
+    expect(commands).toEqual([]);
+  });
+
+  it("leaves the entry alone within a second of the track boundary", async () => {
+    const { client, commands } = await clientWithPlaylist({
+      playlist: [{ id: 4, current: true }, { id: 9 }],
+      "time-remaining": 0.4,
+    });
+
+    await expect(client.removePlaylistEntry(9)).resolves.toBe(false);
+    expect(commands).toEqual([]);
+  });
+
+  it("still removes when mpv cannot say how long is left", async () => {
+    const { client, commands } = await clientWithPlaylist({ playlist: [{ id: 4, current: true }, { id: 9 }] });
+
+    await expect(client.removePlaylistEntry(9)).resolves.toBe(true);
+    expect(commands).toEqual([["playlist-remove", 1]]);
+  });
+});

@@ -13,7 +13,7 @@ import type { PlayerSupervisor } from "./playerSupervisor";
  * The fake player keeps a real model of mpv's playlist: `loadfile replace` clears it,
  * `append` adds to its end, and an `eof` moves to the following entry.
  */
-function mpvLikePlayer() {
+function mpvLikePlayer(options: { removeDelay?: boolean } = {}) {
   let nextId = 0;
   let playlist: Array<{ id: number; file: string }> = [];
   let currentIndex = -1;
@@ -45,6 +45,8 @@ function mpvLikePlayer() {
       return nextId;
     },
     removePreloaded: async (entryId: number) => {
+      // A real mpv answers over a socket: the controller yields here, as it does in production.
+      if (options.removeDelay) await new Promise((resolve) => setTimeout(resolve, 5));
       const index = playlist.findIndex((entry) => entry.id === entryId);
       if (index < 0 || index <= currentIndex) return false;
       playlist.splice(index, 1);
@@ -65,7 +67,7 @@ function mpvLikePlayer() {
     }
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
   };
-  return { player: player as unknown as PlayerSupervisor, heard, trackEnds };
+  return { player: player as unknown as PlayerSupervisor, heard, trackEnds, playlistFiles: () => playlist.map((e) => e.file) };
 }
 
 const tracks = (...names: string[]) => names.map((name) => ({ filePath: `/music/${name}.flac`, title: name }));
@@ -108,5 +110,24 @@ describe("removing the next track while a track with a preload is playing", () =
     await trackEnds();
 
     expect(heard.map((f) => f.replace(/^\/music\/|\.flac$/g, ""))).toEqual(["a", "c"]);
+  });
+});
+
+describe("two quick queue edits while a track with a preload is playing", () => {
+  it("Play Next x, then remove x before the first refresh finishes, leaves mpv with a, b, c", async () => {
+    const { player, heard, trackEnds, playlistFiles } = mpvLikePlayer({ removeDelay: true });
+    const controller = new PlaybackController(player);
+    await controller.playQueue(tracks("a", "b", "c"), 0); // a playing, b preloaded
+
+    const first = controller.playNextItems(tracks("x")); // queue: a, x, b, c; refresh is dropping b
+    const xId = controller.queueWindow(0, 10).items[1]!.id;
+    const second = controller.removeFromQueue(xId); // queue: a, b, c, before the first refresh ends
+    await Promise.all([first, second]);
+
+    const names = (files: string[]) => files.map((f) => f.replace(/^\/music\/|\.flac$/g, ""));
+    // mpv holds the playing track and exactly one follower, and it is b.
+    expect(names(playlistFiles())).toEqual(["a", "b"]);
+    await trackEnds();
+    expect(names(heard)).toEqual(["a", "b"]);
   });
 });

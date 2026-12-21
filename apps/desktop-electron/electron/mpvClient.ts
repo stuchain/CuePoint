@@ -303,6 +303,9 @@ interface MpvClientEventMap {
   error: [Error];
 }
 
+/** Closer than this to the end of the current track, a queued entry is left for the start event. */
+const PLAYLIST_REMOVE_MIN_REMAINING_SECONDS = 1;
+
 export class MpvClient extends EventEmitter<MpvClientEventMap> {
   private socket: net.Socket | null = null;
   private buffer = "";
@@ -588,6 +591,12 @@ export class MpvClient extends EventEmitter<MpvClientEventMap> {
    * when an entry was removed.
    */
   async removePlaylistEntry(entryId: number): Promise<boolean> {
+    // At a track boundary mpv is about to start this entry itself, and an index read now may be
+    // stale by the time `playlist-remove` lands. Leave it: `onStartFile` follows the queue then.
+    // (The whole playlist is read, not just its last entry: the preload is usually last, but a
+    // stale one whose removal failed earlier can sit behind a newer append.)
+    const remaining = await this.getProperty<number | null>("time-remaining").catch(() => null);
+    if (typeof remaining === "number" && remaining < PLAYLIST_REMOVE_MIN_REMAINING_SECONDS) return false;
     const playlist = await this.getProperty<Array<{ id?: number; current?: boolean; playing?: boolean }>>("playlist");
     const index = Array.isArray(playlist) ? playlist.findIndex((entry) => entry.id === entryId) : -1;
     const entry = index >= 0 ? playlist[index] : undefined;
