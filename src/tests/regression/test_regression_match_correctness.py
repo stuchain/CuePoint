@@ -14,6 +14,8 @@ import time
 from typing import Dict, Optional, Sequence, Tuple
 from unittest.mock import Mock, patch
 
+import pytest
+
 
 from cuepoint.core import matcher
 from cuepoint.models.track import Track
@@ -159,3 +161,69 @@ def test_c1_mix_and_credit_notes_do_not_count_as_missing_words():
     ):
         result = _run("Son of Sun", "Kevin Knapp", [(cand, "Kevin Knapp")])
         assert _auto_accepted(result), cand
+
+
+# ------------------------------------------------------ C2 longer / other part
+
+
+@pytest.mark.parametrize(
+    "title,artist,wrong",
+    [
+        ("One", "Swedish House Mafia", "One More Time"),
+        ("Go", "Moby", "Let Go"),
+        ("Moments", "Kasbo", "Moments 2"),
+    ],
+)
+def test_c2_longer_title_is_not_auto_accepted(title, artist, wrong):
+    result = _run(title, artist, [(wrong, artist)])
+    assert result.matched, "demoted to review, not rejected"
+    assert not _auto_accepted(result), (
+        f"{wrong!r} auto-accepted for {title!r} at {result.match_score}"
+    )
+
+
+@pytest.mark.parametrize(
+    "title,wrong",
+    [
+        ("Moments Part II", "Moments Part I"),
+        ("Moments Pt. 2", "Moments Pt. 1"),
+        ("Moments Part 3", "Moments Part II"),
+    ],
+)
+def test_c2_other_part_is_not_auto_accepted(title, wrong):
+    result = _run(title, "Kasbo", [(wrong, "Kasbo")])
+    assert not _auto_accepted(result), (
+        f"{wrong!r} auto-accepted for {title!r} at {result.match_score}"
+    )
+
+
+def test_c2_same_part_written_two_ways_is_still_accepted():
+    result = _run("Moments Part II", "Kasbo", [("Moments Part 2", "Kasbo")])
+    assert _auto_accepted(result)
+
+
+def test_c2_the_right_longer_title_wins_when_both_are_there():
+    result = _run(
+        "One",
+        "Swedish House Mafia",
+        [("One More Time", "Swedish House Mafia"), ("One", "Swedish House Mafia")],
+    )
+    assert result.beatport_title == "One"
+    assert _auto_accepted(result)
+
+
+@pytest.mark.parametrize(
+    "cand",
+    [
+        "One (Original Mix)",
+        "One (Extended Mix)",
+        "One (feat. Someone)",
+        "One (Radio Edit)",
+        "One - Dubfire Remix",
+        "One [Remastered]",
+        "The One",
+    ],
+)
+def test_c2_mix_credit_and_article_notes_do_not_send_correct_titles_to_review(cand):
+    result = _run("One", "Swedish House Mafia", [(cand, "Swedish House Mafia")])
+    assert _auto_accepted(result), cand

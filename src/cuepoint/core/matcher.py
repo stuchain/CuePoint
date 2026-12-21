@@ -317,20 +317,61 @@ NEEDS_REVIEW_SCORE_CAP = 94.0
 REVIEW_REASON_PREFIX = "review_"
 
 
+_ROMAN = {
+    "ii": 2,
+    "iii": 3,
+    "iv": 4,
+    "vi": 6,
+    "vii": 7,
+    "viii": 8,
+    "ix": 9,
+    "xi": 11,
+    "xii": 12,
+    "xiii": 13,
+    "xiv": 14,
+    "xv": 15,
+    "xx": 20,
+}
+#: A lone "I", "V" or "X" is a numeral only after one of these ("Part I").
+_NUMBER_LEADS = frozenset({"part", "pt", "vol", "volume", "chapter", "ep", "episode"})
+_ROMAN_SINGLE = {"i": 1, "v": 5, "x": 10}
+
+
+def _title_numbers(tokens: List[str]) -> List[int]:
+    """The part and volume numbers in a title, digits or roman ("Part II" is 2)."""
+    out: List[int] = []
+    for pos, tok in enumerate(tokens):
+        if tok.isdigit():
+            out.append(int(tok))
+        elif tok in _ROMAN:
+            out.append(_ROMAN[tok])
+        elif tok in _ROMAN_SINGLE and pos > 0 and tokens[pos - 1] in _NUMBER_LEADS:
+            out.append(_ROMAN_SINGLE[tok])
+    return sorted(out)
+
+
 def _title_review_reason(input_title: str, cand_title: str) -> str:
     """Why the candidate's title may be a different track than the input's.
 
     Title similarity is a set ratio, so it scores 100 when one title's words are
-    all inside the other's ("Sun" in "Son of Sun"). Compare the words that name
+    all inside the other's ("Sun" in "Son of Sun", "One" in "One More Time").
+    Compare the words that name
     the track, without mix and credit notes (:func:`title_core_tokens`).
 
     Returns:
         A ``review_*`` reason, or ``""`` when the titles name the same words.
     """
-    ours = set(title_core_tokens(input_title))
-    theirs = set(title_core_tokens(cand_title))
-    if ours and theirs and theirs < ours:
+    our_list = title_core_tokens(input_title)
+    their_list = title_core_tokens(cand_title)
+    ours, theirs = set(our_list), set(their_list)
+    if not ours or not theirs:
+        return ""
+    if theirs < ours:  # "Sun" for "Son of Sun" (C1)
         return REVIEW_REASON_PREFIX + "title_missing_words"
+    if ours < theirs:  # "One" for "One More Time" (C2)
+        return REVIEW_REASON_PREFIX + "title_extra_words"
+    if _title_numbers(our_list) != _title_numbers(their_list):  # "Part II" vs "Part I"
+        return REVIEW_REASON_PREFIX + "title_number_differs"
     return ""
 
 
