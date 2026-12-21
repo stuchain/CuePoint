@@ -382,17 +382,23 @@ class TestBatching:
     def test_the_whole_import_is_one_transaction(self, repo, db):
         """A failure part way must leave the table as it was.
 
-        The second batch violates the unique index, so the statement raises
-        after the first batch has already been sent — if each batch committed,
-        the earlier rows would survive.
+        The last row holds a number SQLite cannot store, so the statement raises
+        after the first batches have already been sent — if each batch
+        committed, the earlier rows would survive. (A repeated TrackID no longer
+        fails an import: the first of each is kept, D4.)
         """
-        import sqlite3
-
         incoming = [track(str(i), f"/m/{i}.mp3") for i in range(10)]
-        incoming.append(track("3", "/m/clash.mp3"))
-        incoming[-1].rekordbox_track_id = "3"
+        incoming.append(track("99", "/m/too-big.mp3"))
+        incoming[-1].bitrate = 2**70
 
-        with pytest.raises(sqlite3.IntegrityError):
+        with pytest.raises(OverflowError):
             repo.upsert_many_from_rekordbox(incoming, batch_size=4)
 
         assert repo.count() == 0, "a partial import was committed"
+
+    def test_a_repeated_track_id_keeps_the_first_track(self, repo):
+        first = track("1", "/m/first.mp3")
+        again = track("1", "/m/again.mp3")
+        result = repo.upsert_many_from_rekordbox([first, again, track("2", "/m/2.mp3")])
+        assert result.inserted == 2
+        assert repo.find_by_rekordbox_id("1").file_path == "/m/first.mp3"

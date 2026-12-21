@@ -828,6 +828,9 @@ def location_to_path(location: Optional[str]) -> str:
     return _LEADING_DRIVE_LETTER.sub(r"\1", text, count=1)
 
 
+_MAX_SQLITE_INT = 2**63 - 1
+
+
 def _optional_text(value: Optional[str]) -> Optional[str]:
     """Return trimmed text, or None when the attribute is absent or blank.
 
@@ -855,13 +858,14 @@ def _optional_int(value: Optional[str]) -> Optional[int]:
     if not text:
         return None
     try:
-        return int(text)
+        number = int(text)
     except ValueError:
-        pass
-    try:
-        return int(float(text))
-    except ValueError:
-        return None
+        try:
+            number = int(float(text))
+        except (ValueError, OverflowError):
+            return None
+    # SQLite stores an INTEGER in 64 bits; a larger one would fail the import.
+    return number if -_MAX_SQLITE_INT <= number <= _MAX_SQLITE_INT else None
 
 
 def _measured_int(value: Optional[str]) -> Optional[int]:

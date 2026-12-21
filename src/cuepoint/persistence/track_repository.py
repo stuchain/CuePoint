@@ -11,6 +11,7 @@ DEC-002 identity lookups a Rekordbox refresh depends on.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
@@ -84,6 +85,8 @@ def _folded_or_none(text: Optional[str]) -> Optional[str]:
     """The search key of an optional field: NULL stays NULL (HARDEN-06)."""
     return None if text is None else search_fold(text)
 
+
+_logger = logging.getLogger(__name__)
 
 # Column order used for inserts and updates. "id" is excluded: SQLite assigns it.
 _COLUMNS = (
@@ -1025,7 +1028,24 @@ class TrackRepository(ITrackRepository):
             ``executemany`` does not report one per row. Callers needing ids
             read them back; ``PlaylistRepository`` already does.
         """
-        incoming = list(tracks)
+        incoming = []
+        seen_ids: set = set()
+        repeated = 0
+        for track in tracks:
+            # A TrackID is unique in the library. An export that repeats one
+            # (hand-edited, or two exports merged) keeps its first track; the
+            # later ones are counted and left out rather than failing the import.
+            if track.rekordbox_track_id in seen_ids:
+                repeated += 1
+                continue
+            seen_ids.add(track.rekordbox_track_id)
+            incoming.append(track)
+        if repeated:
+            _logger.warning(
+                "[library] Skipped %s track(s) that repeat an earlier TrackID; "
+                "the first one of each ID was kept",
+                repeated,
+            )
         by_rekordbox_id, by_path = self.identity_snapshot()
         unclaimed = {
             track.id: track

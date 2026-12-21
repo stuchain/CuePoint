@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Repeat-All queue of files that fail slowly (an offline network drive) now stops after one lap instead of looping for ever (Q2).**
 - **The playhead, level meter, volume changes and artist pictures no longer freeze when the computer's clock jumps backwards (L1).** Timing now uses a clock that does not jump. The same goes for the loading spinner, job updates, notes in the status strip, the zoomed waveform and Plays well next.
 - **Pressing Play/Pause on the keyboard before anything has played no longer sends an error report (M4).**
+- **One odd number or a repeated track ID no longer makes a whole library import fail.** A value too large to store is left blank, and a track that repeats an earlier TrackID is skipped (the first one is kept, and the log says how many). (D4)
 - **A library file that writes tempos with a decimal comma ("124,50") now imports its tempo, beat grid and cue times.** One comma with no dot is read as the decimal point. (P1)
 - The unused M3U playlist reader and its processing path are gone. (D5)
 - **Smart Collections, saved filters and Statistics that use "In playlist" survive a refresh.** A refresh or re-import used to give every playlist a new number, so those saved rules reported that their playlist no longer existed (U3). Playlists now keep their number when their path and type (folder or playlist) are unchanged.
