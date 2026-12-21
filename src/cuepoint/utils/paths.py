@@ -181,6 +181,10 @@ class AppPaths:
             Path to cache directory.
         """
         path = _standard_path("CacheLocation") / "CuePoint"
+        if is_windows():
+            # Windows has one local folder for data and cache; a subfolder keeps
+            # "Clear cache" away from the logs and checkpoints beside it.
+            path = path / "cache"
         return AppPaths._ensure_dir(path)
 
     @staticmethod
