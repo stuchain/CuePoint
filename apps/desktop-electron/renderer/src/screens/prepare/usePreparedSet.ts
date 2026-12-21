@@ -154,8 +154,14 @@ export function usePreparedSet({
   const started = useRef(0);
   const applied = useRef(0);
 
+  // The Set on screen now. An answer for another Set is dropped (F3): a move still saving when
+  // the person switched Sets re-reads the old one, and that answer must not win over the new read.
+  const shownSet = useRef(setId);
+  shownSet.current = setId;
+
   const apply = useCallback(
-    (result: Read, ticket: number, sync: boolean) => {
+    (result: Read, ticket: number, sync: boolean, forSet: number | null) => {
+      if (forSet !== shownSet.current) return;
       if (ticket < applied.current) return;
       applied.current = ticket;
       const show = () => {
@@ -182,7 +188,7 @@ export function usePreparedSet({
     const ticket = ++started.current;
     setLoading(true);
     void readSet(sets, setId, true, () => current).then((result) => {
-      if (current) apply(result, ticket, false);
+      if (current) apply(result, ticket, false, setId);
     });
     return () => {
       current = false;
@@ -195,7 +201,7 @@ export function usePreparedSet({
     const sets = window.cuepoint?.sets;
     if (setId === null || !sets) return;
     const ticket = ++started.current;
-    apply(await readSet(sets, setId), ticket, true);
+    apply(await readSet(sets, setId), ticket, true, setId);
   }, [apply, setId]);
 
   // A track edited anywhere — a BPM typed in the Inspector, a match applied,
