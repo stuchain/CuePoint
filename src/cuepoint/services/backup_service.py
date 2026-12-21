@@ -64,6 +64,7 @@ import re
 import shutil
 import threading
 import sqlite3
+import urllib.parse
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -134,6 +135,28 @@ class NeedsSpaceError(DatabaseError):
         )
         self.required_bytes = required_bytes
         self.free_bytes = free_bytes
+
+
+def _read_only_uri(path: Path) -> str:
+    """Return a SQLite read-only URI for ``path``, with no authority part.
+
+    ``Path.as_uri()`` turns a UNC path into ``file://server/share/...`` (SQLite
+    rejects the authority) and breaks on ``\\\\?\\`` long paths. Quoting the raw
+    path keeps both working; ``?`` and ``#`` in a name are percent-encoded so
+    they cannot end the path early.
+    """
+    return "file:" + urllib.parse.quote(os.fspath(path), safe="/\\:") + "?mode=ro"
+
+
+def _drop_empty_wal_sidecars(path: Path) -> None:
+    """Remove the empty ``-wal`` and its ``-shm`` that a read-only open of a WAL file leaves."""
+    wal = Path(str(path) + "-wal")
+    try:
+        if wal.exists() and wal.stat().st_size == 0:
+            wal.unlink()
+            Path(str(path) + "-shm").unlink(missing_ok=True)
+    except OSError as exc:
+        _logger.debug("[backup] could not tidy %s sidecars: %s", path.name, exc)
 
 
 @dataclass(frozen=True)
@@ -941,13 +964,12 @@ class BackupService(IBackupService):
             destination = sqlite3.connect(str(temp))
             try:
                 # Read-only: a missing file is an error, never a new empty library.
-                origin = sqlite3.connect(
-                    source.resolve().as_uri() + "?mode=ro", uri=True
-                )
+                origin = sqlite3.connect(_read_only_uri(source), uri=True)
                 try:
                     origin.backup(destination)
                 finally:
                     origin.close()
+                    _drop_empty_wal_sidecars(source)
             finally:
                 destination.close()
             self.verify_backup(temp)
