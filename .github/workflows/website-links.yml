@@ -33,8 +33,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The build reads GitHub's releases; without the token it shares the anonymous rate limit and
+      # a strict (CI) build fails before any link is checked (O1), as website.yml's builds avoid.
       - name: Build
         run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       # Internal links are checked on every build by check:site, so only addresses on other hosts are
       # checked here (--scheme): the site's own address (usecuepoint.com, and github.io/CuePoint) is excluded, and so are the
