@@ -366,6 +366,36 @@ def _artist_token_overlap(a: str, b: str) -> bool:
     return False
 
 
+#: Words that make a bracketed group a mix or credit note, not part of the title.
+_NOTE_WORDS = (
+    r"mix|remix|edit|dub|vip|version|rework|re-?fire|bootleg|mashup|remaster(?:ed)?"
+    r"|instrumental|acapella|a cappella|extended|original|radio|club|feat\.?|ft\.?"
+    r"|featuring"
+)
+_NOTE_GROUP = re.compile(
+    rf"[(\[][^)\]]*\b(?:{_NOTE_WORDS})(?![\w])[^)\]]*[)\]]", flags=re.I
+)
+_NOTE_SUFFIX = re.compile(
+    r"\s[-\u2013\u2014]\s.*\b(?:mix|remix|edit|dub|vip|version|rework|bootleg)\s*$",
+    flags=re.I,
+)
+_IGNORED_TITLE_WORDS = frozenset({"the", "a", "an", "and", "&", "/"})
+
+
+def title_core_tokens(title: str) -> List[str]:
+    """The words that name a track, without its mix or credit notes (C1, C2).
+
+    "Cola (Extended Mix)", "Cola (feat. X)" and "Cola - Dubfire Remix" are all
+    "cola": the bracket or dash suffix says which version, not which song. Other
+    brackets stay, so "Moments (Pt. 2)" keeps its number. Articles and "and"
+    are dropped so "The Night" and "Night" compare equal.
+    """
+    s = html.unescape(title or "")
+    s = _NOTE_GROUP.sub(" ", s)
+    s = _NOTE_SUFFIX.sub(" ", s)
+    return [t for t in _word_tokens(s) if t not in _IGNORED_TITLE_WORDS]
+
+
 def _word_tokens(s: str) -> List[str]:
     """Extract word tokens from normalized text.
 

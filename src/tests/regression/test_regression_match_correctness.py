@@ -121,3 +121,41 @@ def test_c7_exact_tie_goes_to_better_title_then_earlier_query_then_position():
     assert matcher._outranks(_cand(100.0, 90, 2, 4), best)  # earlier position
     assert not matcher._outranks(_cand(100.0, 90, 2, 5), best)  # identical: keep
     assert matcher._outranks(_cand(100.5, 10, 9, 9), best)  # a real score wins
+
+
+# --------------------------------------------------------------- C1 subset
+
+
+def test_c1_son_of_sun_does_not_auto_accept_sun():
+    """GUARD 1 names this case; the ratio is exactly 0.5 and the reject is < 0.5."""
+    result = _run("Son of Sun", "Kevin Knapp", [("Sun", "Kevin Knapp")])
+    assert result.matched, "demoted to review, not rejected"
+    assert not _auto_accepted(result), result.match_score
+
+
+def test_c1_subset_candidate_scores_below_the_exact_title():
+    result = _run(
+        "Son of Sun",
+        "Kevin Knapp",
+        [("Son of Sun", "Kevin Knapp"), ("Sun", "Kevin Knapp")],
+    )
+    by_title = {c.title: c for c in result.candidates}
+    assert by_title["Sun"].score < by_title["Son of Sun"].score
+    assert result.beatport_title == "Son of Sun"
+    assert _auto_accepted(result)
+
+
+def test_c1_review_cap_stays_below_the_auto_accept_line():
+    assert matcher.NEEDS_REVIEW_SCORE_CAP < AUTO_ACCEPT_SCORE
+    assert matcher.NEEDS_REVIEW_SCORE_CAP >= 85  # still "medium" confidence
+
+
+def test_c1_mix_and_credit_notes_do_not_count_as_missing_words():
+    for cand in (
+        "Son of Sun (Original Mix)",
+        "Son of Sun (Extended Mix)",
+        "Son of Sun (feat. Someone)",
+        "Son of Sun - Dubfire Remix",
+    ):
+        result = _run("Son of Sun", "Kevin Knapp", [(cand, "Kevin Knapp")])
+        assert _auto_accepted(result), cand

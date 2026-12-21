@@ -41,6 +41,7 @@ from cuepoint.core.text_processing import (
     normalize_text,
     sanitize_title_for_search,
     score_components,
+    title_core_tokens,
 )
 from cuepoint.data.beatport import (
     get_last_cache_hit,
@@ -304,6 +305,33 @@ def _confidence_label(score: float) -> str:
         Confidence label string
     """
     return "high" if score >= 95 else "medium" if score >= 85 else "low"
+
+
+#: A candidate that needs a person to look at it is held under this score, one
+#: point below the state rule's auto-accept line (``match_state.AUTO_ACCEPT_SCORE``,
+#: 95; a test keeps the two apart). It stays a candidate and can still win, so
+#: the track lands in review instead of being rejected or silently accepted.
+NEEDS_REVIEW_SCORE_CAP = 94.0
+
+#: ``reject_reason`` prefix of a candidate held for review (guard_ok stays True).
+REVIEW_REASON_PREFIX = "review_"
+
+
+def _title_review_reason(input_title: str, cand_title: str) -> str:
+    """Why the candidate's title may be a different track than the input's.
+
+    Title similarity is a set ratio, so it scores 100 when one title's words are
+    all inside the other's ("Sun" in "Son of Sun"). Compare the words that name
+    the track, without mix and credit notes (:func:`title_core_tokens`).
+
+    Returns:
+        A ``review_*`` reason, or ``""`` when the titles name the same words.
+    """
+    ours = set(title_core_tokens(input_title))
+    theirs = set(title_core_tokens(cand_title))
+    if ours and theirs and theirs < ours:
+        return REVIEW_REASON_PREFIX + "title_missing_words"
+    return ""
 
 
 def _outranks(cand: BeatportCandidate, best: BeatportCandidate) -> bool:
@@ -606,6 +634,7 @@ def best_beatport_match(
         nonlocal best, seen_generic_match, best_is_family_shape
         ok = True  # Whether candidate passes guards (not rejected)
         reject_reason = ""  # Reason for rejection (if rejected)
+        review_reasons: List[str] = []  # Reasons to hold the match for review
 
         # Calculate base similarity scores using RapidFuzz
         # t_sim: Title similarity (0-100)
@@ -632,16 +661,22 @@ def best_beatport_match(
                 token_ratio = len(cand_sig) / len(input_sig)
 
                 # Reject if candidate has < 50% of input tokens AND high similarity
-                # Example: "Sun" (1 token) matching "Son of Sun" (2 tokens) = 0.5 ratio
                 if token_ratio < 0.5 and t_sim >= 85:
                     ok = False
                     reject_reason = "guard_title_subset_match"
-                # Penalize if candidate has < 67% of tokens AND very high similarity
-                # Reduces score but doesn't reject (may still be valid in some cases)
-                elif token_ratio < 0.67 and t_sim >= 90:
-                    t_sim = max(
-                        70, t_sim - 15
-                    )  # Reduce by 15 points (keep at least 70)
+                # Exactly half ("Sun" for "Son of Sun") or under two thirds with a
+                # very high similarity: not rejected (it may be valid), but never
+                # auto-accepted either; the track goes to review (C1).
+                elif (token_ratio <= 0.5 and t_sim >= 85) or (
+                    token_ratio < 0.67 and t_sim >= 90
+                ):
+                    review_reasons.append(REVIEW_REASON_PREFIX + "title_subset")
+                    t_sim = max(70, t_sim - 15)
+
+        # Same check on the words that name the track, without mix notes.
+        title_reason = _title_review_reason(track_title, title or "")
+        if title_reason:
+            review_reasons.append(title_reason)
 
         # ========================================================================
         # GUARD 2: Title Token Coverage
@@ -845,6 +880,12 @@ def best_beatport_match(
             if t_sim < title_floor:
                 ok = False
                 reject_reason = reject_reason or "guard_title_sim_floor"
+
+        # A candidate held for review keeps its place among the candidates but can
+        # not reach the auto-accept line, whatever the bonuses added up to.
+        if ok and review_reasons:
+            final = min(final, NEEDS_REVIEW_SCORE_CAP)
+            reject_reason = reject_reason or review_reasons[0]
 
         cand = BeatportCandidate(
             url=u,
@@ -1418,6 +1459,8 @@ def best_beatport_match(
             if (
                 SETTINGS.get("EARLY_EXIT_SCORE")
                 and best.score >= SETTINGS["EARLY_EXIT_SCORE"]
+                # A candidate held for review is not "excellent": keep looking.
+                and not (best.reject_reason or "").startswith(REVIEW_REASON_PREFIX)
             ):
                 # Ensure minimum queries have been executed (avoid premature exit)
                 if i >= int(min_q_for_exit or 0):
