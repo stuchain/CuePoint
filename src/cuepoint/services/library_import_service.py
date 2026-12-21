@@ -53,7 +53,7 @@ from cuepoint.data.rekordbox import (
 )
 from cuepoint.exceptions.cuepoint_exceptions import ValidationError
 from cuepoint.models.library_source import LibrarySource, source_for_import
-from cuepoint.models.library_track import resolve_identity, utc_now_iso
+from cuepoint.models.library_track import plan_identities, utc_now_iso
 from cuepoint.models.refresh_diff import (
     DEFAULT_DETAIL_LIMIT,
     PlaylistChange,
@@ -937,25 +937,12 @@ class LibraryImportService(ILibraryImportService):
         nothing would be removed, because a caller reading ``diff.references``
         should never have to handle it being absent.
 
-        The ids come from the sample rather than the count, so a diff whose
-        detail was capped asks about the tracks it can name. That is a floor on
-        a number that is zero in every library this build can produce, and
-        Phase 6 inherits a note saying so.
+        The ids are every removed track's, not just the capped sample: the
+        apply checks them all, so the preview must warn about the same set.
         """
         if self._library is None:
             return NO_REFERENCES
-        return self._library.references_for(
-            track.id for track in self._removed_track_rows(diff)
-        )
-
-    def _removed_track_rows(self, diff: RefreshDiff) -> list:
-        """Return the library rows behind the diff's removed sample."""
-        rows = []
-        for summary_item in diff.removed.items:
-            stored = self._tracks.find_by_rekordbox_id(summary_item.rekordbox_track_id)
-            if stored is not None and stored.id is not None:
-                rows.append(stored)
-        return rows
+        return self._library.references_for(diff.removed_track_ids)
 
     def _resolve_refresh_path(self, xml_path: Optional[str]) -> str:
         """Return the export to diff against, defaulting to the source record."""
@@ -1007,16 +994,23 @@ class LibraryImportService(ILibraryImportService):
         claimed: set = set()
         rows_for_refs: dict = {}
 
+        # Identity is planned over the whole export at once, so the order of
+        # tracks in the file cannot decide who keeps a row.
+        entries: list = []
         for incoming, incoming_marks in iter_collection_entries(xml_path):
             if should_cancel is not None and should_cancel():
                 raise ImportCancelled("Cancelled while computing the diff")
-
-            match = resolve_identity(
-                incoming.rekordbox_track_id,
-                incoming.file_path,
-                by_rekordbox_id.get,
-                by_path.get,
+            entries.append(
+                (incoming, marks_fingerprint(incoming_marks.cues, incoming_marks.grid))
             )
+        matches = plan_identities(
+            [incoming for incoming, _ in entries], by_rekordbox_id, by_path
+        )
+
+        for (incoming, incoming_fingerprint), match in zip(entries, matches):
+            if should_cancel is not None and should_cancel():
+                raise ImportCancelled("Cancelled while computing the diff")
+
             stored = match.track if match is not None else None
             if stored is None or stored.id in claimed:
                 rows_for_refs[incoming.rekordbox_track_id] = None
@@ -1032,9 +1026,7 @@ class LibraryImportService(ILibraryImportService):
                 if stored.id is None
                 else fingerprints.get(stored.id, EMPTY_FINGERPRINT)
             )
-            if stored_marks != marks_fingerprint(
-                incoming_marks.cues, incoming_marks.grid
-            ):
+            if stored_marks != incoming_fingerprint:
                 diff.marks_changed += 1
 
             if match.relinked:
@@ -1059,6 +1051,8 @@ class LibraryImportService(ILibraryImportService):
 
         for stored in unclaimed.values():
             diff.removed.add(summarize(stored))
+            if stored.id is not None:
+                diff.removed_track_ids.append(stored.id)
         return rows_for_refs
 
     def _diff_playlists(

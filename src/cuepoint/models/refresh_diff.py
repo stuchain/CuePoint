@@ -228,6 +228,10 @@ class RefreshDiff:
     #: ``LibraryImportService.compute_refresh_diff``. Only ever False on an
     #: empty diff, so it never accompanies a claim that something changed.
     contents_compared: bool = True
+    #: Library ids of every removed track, not just the sample in ``removed``,
+    #: so the reference check covers what the apply will delete. Internal: not
+    #: part of ``to_dict``.
+    removed_track_ids: List[int] = field(default_factory=list)
 
     @property
     def is_empty(self) -> bool:
