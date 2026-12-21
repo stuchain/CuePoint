@@ -71,6 +71,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import (
+    TypeVar,
     Any,
     Callable,
     Dict,
@@ -129,6 +130,7 @@ from cuepoint.services.beatport_api_client import (
     classify_beatport_error,
 )
 from cuepoint.services.beatport_catalog import entity_image, positive_id
+from cuepoint.services.busy_wait import retry_while_busy
 from cuepoint.services.interfaces import (
     IActivityService,
     IBeatportCatalogRepository,
@@ -162,6 +164,13 @@ NOT_FOUND_LOOKUP_MAX_AGE = timedelta(days=30)
 #: 50,000 tracks; once a second, a crash loses at most a second's findings, and
 #: a cancel or a failure loses none, since both commit before the run ends.
 FLUSH_INTERVAL_SECONDS = 1.0
+
+#: How long a run waits for a busy library before a write fails (J1), and the
+#: pause between tries; each try already waits SQLite's own busy timeout.
+BUSY_PATIENCE_SECONDS = 30.0
+BUSY_INTERVAL_SECONDS = 0.25
+
+_T = TypeVar("_T")
 
 #: How many found tracks a run holds before committing them anyway.
 FLUSH_TRACKS = 1000
@@ -511,6 +520,7 @@ class DiscoveryService(IDiscoveryService):
         max_consecutive_failures: int = MAX_CONSECUTIVE_FAILURES,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         monotonic: Callable[[], float] = time.monotonic,
+        busy_patience_seconds: float = BUSY_PATIENCE_SECONDS,
     ) -> None:
         if max_consecutive_failures < 1:
             raise ValueError("max_consecutive_failures must be at least 1")
@@ -523,6 +533,7 @@ class DiscoveryService(IDiscoveryService):
         self._max_failures = max_consecutive_failures
         self._clock = clock
         self._monotonic = monotonic
+        self._busy_patience = busy_patience_seconds
 
     # --------------------------------------------------------------- asking
 
@@ -904,14 +915,30 @@ class DiscoveryService(IDiscoveryService):
             )
             outcome, error = RUN_FAILED, str(exc) or type(exc).__name__
         if outcome != RUN_SUCCEEDED:
-            self._flush(state)
-        self._runs.update_counts(state.run_id, _stored_counts(state))
-        ended = self._runs.finish_run(
-            state.run_id,
-            outcome,
-            self._clock().isoformat(),
-            error=error,
-            error_class=error_class,
+            try:
+                self._flush(state)
+            except Exception as exc:  # noqa: BLE001 — the run must still be closed
+                _logger.warning(
+                    "[discover] run %s: could not save what it held: %s",
+                    state.run_id,
+                    exc,
+                )
+        try:
+            self._waiting(
+                lambda: self._runs.update_counts(state.run_id, _stored_counts(state))
+            )
+        except Exception as exc:  # noqa: BLE001 — closing the run matters more
+            _logger.warning(
+                "[discover] run %s: could not save its counts: %s", state.run_id, exc
+            )
+        ended = self._waiting(
+            lambda: self._runs.finish_run(
+                state.run_id,
+                outcome,
+                self._clock().isoformat(),
+                error=error,
+                error_class=error_class,
+            )
         )
         self._record(ended)
         return ended
@@ -990,25 +1017,44 @@ class DiscoveryService(IDiscoveryService):
         ):
             self._flush(state)
 
+    def _waiting(self, work: Callable[[], _T]) -> _T:
+        """Run one run-store write again while the library is busy (J1)."""
+        return retry_while_busy(
+            work,
+            patience_seconds=self._busy_patience,
+            interval_seconds=BUSY_INTERVAL_SECONDS,
+        )
+
     def _flush(self, state: _State) -> None:
-        """Commit what the run holds, with its counts, in one transaction."""
+        """Commit what the run holds, with its counts, in one transaction.
+
+        A busy library is waited out; if the write still fails, the rows stay
+        held for the next flush rather than being lost.
+        """
         state.last_flush = self._monotonic()
         tracks, sources = state.pending_tracks, state.pending_sources
         groups = state.pending_groups
         if tracks or sources or groups:
             state.pending_tracks, state.pending_sources = [], []
             state.pending_groups = []
-            self._runs.record_found(
-                state.run_id,
-                tracks,
-                sources,
-                self._clock().isoformat(),
-                _stored_counts(state),
-                groups,
-            )
+            stamp = self._clock().isoformat()
+            counts = _stored_counts(state)
+            try:
+                self._waiting(
+                    lambda: self._runs.record_found(
+                        state.run_id, tracks, sources, stamp, counts, groups
+                    )
+                )
+            except Exception:
+                state.pending_tracks[:0] = tracks
+                state.pending_sources[:0] = sources
+                state.pending_groups[:0] = groups
+                raise
         if state.progress_dirty:
             # After the rows it describes, so it never runs ahead of them.
-            self._runs.save_progress(state.run_id, state.progress())
+            self._waiting(
+                lambda: self._runs.save_progress(state.run_id, state.progress())
+            )
             state.progress_dirty = False
 
     def _group(

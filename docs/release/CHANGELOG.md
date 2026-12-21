@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **A Discover dig no longer stays "running" after a "database is locked" error.** The dig waits for a busy library, keeps what it found until it can be saved, and always ends the run (J1).
 - **Smart Collections, saved filters and Statistics that use "In playlist" survive a refresh.** A refresh or re-import used to give every playlist a new number, so those saved rules reported that their playlist no longer existed (U3). Playlists now keep their number when their path and type (folder or playlist) are unchanged.
 - **Rekordbox renumbering tracks no longer moves your ratings and Collections to the wrong file (B1, B5).** When two tracks swapped TrackIDs, or a track took the ID of one that had left, the refresh matched on ID alone and could swap or delete your work. Tracks are now matched in passes using ID plus file path, then title, artist and duration, and the order of tracks in the file no longer matters. Untagged tracks that swap IDs stay with their files, and a track that loses its ID in an import no longer shows an internal placeholder or breaks Rekordbox export.
 - **A refresh that removes more than 500 tracks can be applied (B3).** The preview now checks every removed track for Collections or ratings, so it shows the confirm box instead of Apply failing with "needs confirmation".

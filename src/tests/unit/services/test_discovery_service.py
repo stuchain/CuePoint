@@ -1311,3 +1311,55 @@ class TestTheSummarySentence:
             self.run_with(outcome=RUN_CANCELLED)
             == "Dig cancelled; found 3,643 tracks from 290 charts"
         )
+
+
+# ---------------------------------------------------------------- J1 busy library
+
+
+def test_locked_writes_still_close_the_run(db, library, world, monkeypatch):
+    """Rows and progress both refused: the run is still closed (J1)."""
+    import sqlite3
+
+    service = make(db, world, busy_patience_seconds=0.05)
+    real_save = service._runs.save_progress
+    calls = {"n": 0}
+
+    def locked(*args, **kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    def locked_twice(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise sqlite3.OperationalError("database is locked")
+        return real_save(*args, **kwargs)
+
+    monkeypatch.setattr(service._runs, "record_found", locked)
+    monkeypatch.setattr(service._runs, "save_progress", locked_twice)
+    try:
+        service.run(request(service))
+    except sqlite3.OperationalError:
+        pass
+    runs = DiscoveryRepository(db).list_runs()
+    assert len(runs) == 1
+    assert not runs[0].is_running
+
+
+def test_a_briefly_locked_flush_loses_no_tracks(db, library, world, monkeypatch):
+    """A lock that clears is waited out; the held tracks are written (J1)."""
+    import sqlite3
+
+    service = make(db, world, busy_patience_seconds=5)
+    real = service._runs.record_found
+    calls = {"n": 0}
+
+    def locked_once(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(service._runs, "record_found", locked_once)
+    run = service.run(request(service))
+    assert calls["n"] >= 2
+    assert not run.is_running
+    assert found(db, run.id)
