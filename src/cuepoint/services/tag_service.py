@@ -45,6 +45,7 @@ thousand tracks at a time rather than a thousand times.
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Dict, Iterable, List, Optional
 
 from cuepoint.models.tag import (
@@ -118,7 +119,15 @@ class TagService(ITagService):
         existing = self._tags.find_by_name(wanted)
         if existing is not None:
             return existing
-        return self._tags.create(Tag(name=wanted, category=category, colour=colour))
+        try:
+            return self._tags.create(Tag(name=wanted, category=category, colour=colour))
+        except sqlite3.IntegrityError:
+            # Another request created the same name between the check and the
+            # insert: use the tag it made, so creating stays idempotent.
+            raced = self._tags.find_by_name(wanted)
+            if raced is None:
+                raise
+            return raced
 
     def rename(self, tag_id: int, name: str) -> Tag:
         """Rename a tag. Assignments and track history are untouched.
