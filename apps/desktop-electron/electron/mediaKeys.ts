@@ -154,7 +154,9 @@ export class MediaKeyBinding {
           // A throw here would surface inside Electron's shortcut dispatch,
           // where nothing is listening for it.
           try {
-            void handler();
+            // A handler may be async: Play/Pause before anything has played rejects
+            // because the player is not running yet, which is not an error to report.
+            Promise.resolve(handler()).catch(() => undefined);
           } catch {
             // Reported by the transport itself, if at all.
           }
