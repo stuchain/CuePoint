@@ -80,3 +80,39 @@ def test_a_corrupt_waveform_cache_does_not_mark_the_library_damaged(
         f"a damaged waveform cache turned the library state to "
         f"{library_state.current_state_name()!r}; the request was answered {answer!r}"
     )
+
+
+def _raised_from(outer, cause):
+    try:
+        try:
+            raise cause
+        except Exception as inner:
+            raise outer from inner
+    except Exception as caught:
+        return caught
+
+
+def test_a_library_corruption_behind_a_waveform_error_is_still_corruption():
+    import sqlite3
+
+    library_damage = sqlite3.DatabaseError("database disk image is malformed")
+    cache_error = sqlite3.OperationalError("unable to open waveforms.db")
+    cache_error.__cause__ = library_damage
+    store_error = _raised_from(
+        WaveformStoreError(message="cache", error_code="WAVEFORM_STORE_IO"),
+        cache_error,
+    )
+
+    assert library_errors.is_corrupt(store_error) is True
+
+
+def test_a_waveform_error_and_its_own_sqlite_cause_are_not_corruption():
+    import sqlite3
+
+    own_cause = sqlite3.DatabaseError("database disk image is malformed")
+    store_error = _raised_from(
+        WaveformStoreError(message="cache", error_code="WAVEFORM_STORE_CORRUPT"),
+        own_cause,
+    )
+
+    assert library_errors.is_corrupt(store_error) is False

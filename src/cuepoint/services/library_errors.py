@@ -90,12 +90,18 @@ def is_library_disk_full(exc: Optional[BaseException]) -> bool:
 def is_corrupt(exc: Optional[BaseException]) -> bool:
     """True when ``exc``, or what it was raised from, says the library file is damaged.
 
-    The walk stops at an error from the waveform cache (``WAVEFORM_STORE_*``):
-    that file is rebuildable, so its damage is not damage to the library.
+    An error from the waveform cache (``WAVEFORM_STORE_*``) and the sqlite error
+    it was raised from are skipped: that file is rebuildable, so its damage is
+    not damage to the library. The walk goes on past them, so a real library
+    error deeper in the chain still counts.
     """
+    waveform_cause: Optional[BaseException] = None
     for item in chain(exc):
+        if item is waveform_cause:
+            continue
         if str(getattr(item, "error_code", "") or "").startswith("WAVEFORM_STORE"):
-            return False
+            waveform_cause = item.__cause__ or item.__context__
+            continue
         if not isinstance(item, sqlite3.DatabaseError):
             continue
         if _primary_code(item) in (_SQLITE_CORRUPT, _SQLITE_NOTADB):
