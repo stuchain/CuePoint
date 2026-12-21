@@ -23,10 +23,11 @@ What is new
 A track is new when it is dated after the follow's ``seen_through`` and its
 Beatport id is not among the ids recorded when the follow was last marked seen.
 A new follow starts ``seen_through`` 30 days back so its first look is not
-empty. Marking seen sets ``seen_through`` to yesterday (a day of slack for
-releases that land late or across timezones) and, at the same moment, records
-the ids of the follow's cached tracks dated after that: exactly the tracks the
-user has now seen. A re-check never brings those back, and a track Beatport
+empty. Marking seen sets ``seen_through`` to two days before the earlier of
+today and the day the follow's list was last read (slack for releases that land
+late or across timezones, and a list that was not re-read) and, at the same
+moment, records the ids of the follow's cached tracks dated after that: exactly
+the tracks the user has now seen. A re-check never brings those back, and a track Beatport
 lists later is new even when it is dated today or yesterday, because its id was
 not recorded. A later mark that moves ``seen_through`` forward drops the ids
 dated on or before the new day, so the store stays small. A track by two
@@ -82,6 +83,9 @@ from cuepoint.services.interfaces import (
     ITrackCreditRepository,
     IWantlistRepository,
 )
+
+#: Days a mark leaves between the day it was made on and ``seen_through``.
+MARK_SEEN_SLACK_DAYS = 2
 
 _logger = logging.getLogger(__name__)
 
@@ -569,18 +573,33 @@ class FollowService(IFollowService):
     ) -> Dict[str, Any]:
         """Mark one follow's, or every follow's, cached tracks seen as of now.
 
-        Sets ``seen_through`` to yesterday and records the ids of the cached
-        tracks dated after it (up to today): those are the tracks seen. A track
-        read later is new, whatever its date. The module docstring has the
-        rule. ``changed`` counts the follows whose day or stored ids changed.
+        Records the ids of the cached tracks dated after the follow's cutoff
+        (up to today): those are the tracks seen. The cutoff is two days before
+        the earlier of today and the day the follow's list was last read, and
+        never earlier than the follow's own ``seen_through``: a track Beatport
+        lists later, or one the list had not read yet because the last check
+        failed, is dated after the cutoff and its id is not recorded, so it is
+        new. The module docstring has the rule. ``changed`` counts the follows
+        whose day or stored ids changed; ``seen_through`` is the latest cutoff.
         """
         which = _check_which(kind, beatport_id)
         today = local_date(self._clock())
-        through = (today - timedelta(days=1)).isoformat()
+        moved: List[Follow] = []
+        latest = (today - timedelta(days=MARK_SEEN_SLACK_DAYS)).isoformat()
         with self._db.transaction():
-            moved = self._follows.mark_seen(
-                through, which[0], which[1], until=today.isoformat()
-            )
+            for follow in self._follows.list():
+                if which != (None, None) and (follow.kind, follow.beatport_id) != which:
+                    continue
+                through = max(self._cutoff_for(follow, today), follow.seen_through)
+                latest = max(latest, through)
+                moved.extend(
+                    self._follows.mark_seen(
+                        through,
+                        follow.kind,
+                        follow.beatport_id,
+                        until=today.isoformat(),
+                    )
+                )
             if moved:
                 names = ", ".join(f.name for f in moved[:3])
                 self._activity.record_event(
@@ -593,10 +612,22 @@ class FollowService(IFollowService):
                             {"kind": f.kind, "beatport_id": f.beatport_id}
                             for f in moved[:100]
                         ],
-                        "seen_through": through,
+                        "seen_through": latest,
                     },
                 )
-        return {"changed": len(moved), "seen_through": through}
+        return {"changed": len(moved), "seen_through": latest}
+
+    def _cutoff_for(self, follow: Follow, today: date) -> str:
+        """The day a mark moves one follow's ``seen_through`` to (see :meth:`mark_seen`)."""
+        read_on = today
+        listing = self._catalog.listing(follow.kind, follow.beatport_id)
+        if listing is not None:
+            try:
+                fetched = local_date(datetime.fromisoformat(listing.fetched_at))
+            except ValueError:
+                fetched = today
+            read_on = min(today, fetched)
+        return (read_on - timedelta(days=MARK_SEEN_SLACK_DAYS)).isoformat()
 
     # ----------------------------------------------------------------- check
 

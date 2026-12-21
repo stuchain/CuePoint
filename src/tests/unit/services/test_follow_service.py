@@ -538,11 +538,11 @@ class TestTheFeed:
         assert titles(service.feed("artist", 100)) == []
         assert titles(service.feed("artist", 8)) == ["Track 15"]
         moved = service.mark_seen()
-        assert moved["changed"] == 2 and moved["seen_through"] == days(1).isoformat()
+        assert moved["changed"] == 2 and moved["seen_through"] == days(2).isoformat()
         assert service.feed()["rows"] == []
         assert service.mark_seen() == {
             "changed": 0,
-            "seen_through": days(1).isoformat(),
+            "seen_through": days(2).isoformat(),
         }
 
     def test_a_release_after_the_day_marked_seen_is_new(self, service, world, clock):
@@ -654,17 +654,17 @@ class TestSeenMeansWhatWasShown:
             )
         }
 
-    def test_marking_seen_is_through_yesterday_and_records_the_ids(
+    def test_marking_seen_is_through_two_days_back_and_records_the_ids(
         self, service, world, db
     ):
         world.add_track(40, TODAY, (900, "Innervisions"), (9, "Today"), [(100, "Âme")])
         service.add("artist", 100, "Âme")
         service.check()
         moved = service.mark_seen()
-        assert moved["seen_through"] == days(1).isoformat()
+        assert moved["seen_through"] == days(2).isoformat()
         assert moved["changed"] == 1
         follow = service.follows()["follows"][0]
-        assert follow["seen_through"] == days(1).isoformat()
+        assert follow["seen_through"] == days(2).isoformat()
         assert "seen_at" not in follow
         assert self.seen_ids(db) == {40}
 
@@ -758,8 +758,10 @@ class TestSeenMeansWhatWasShown:
         service.check()
         service.mark_seen()
         assert self.seen_ids(db) == {40}
-        clock.now = NOW + timedelta(days=1)
-        # The mark moves seen_through to today, which is the track's date.
+        clock.now = NOW + timedelta(days=3)
+        service.check(refresh=True)
+        # The list was read again, so the mark moves seen_through past the
+        # track's date and its id is dropped.
         assert service.mark_seen()["changed"] == 1
         assert self.seen_ids(db) == set()
         assert service.feed()["rows"] == []
@@ -1202,3 +1204,53 @@ class TestSearch:
     def test_a_search_it_cannot_answer_is_refused(self, service, query, limit):
         with pytest.raises(ValueError):
             service.search(query, limit)
+
+
+class TestMarkSeenDoesNotBuryUnseenReleases:
+    """Z1: a track the user never saw stays new after Mark seen."""
+
+    @pytest.fixture
+    def world(self) -> BeatportWorld:
+        beatport = BeatportWorld()
+        beatport.add_track(
+            11, days(10), (900, "Innervisions"), (1, "EP"), [(100, "Âme")]
+        )
+        return beatport
+
+    @pytest.fixture
+    def service(self, db, world, clock):
+        return make_service(db, world, clock)
+
+    def test_a_track_dated_yesterday_listed_after_the_look_is_new(
+        self, service, world, clock
+    ):
+        service.add("artist", 100, "Âme")
+        service.check()
+        service.mark_seen()
+        clock.now = NOW + timedelta(hours=3)
+        world.add_track(
+            41,
+            TODAY - timedelta(days=1),
+            (900, "Innervisions"),
+            (9, "Late"),
+            [(100, "Âme")],
+        )
+        service.check(refresh=True)
+        assert titles(service.feed()) == ["Track 41"]
+
+    def test_mark_seen_on_an_old_list_does_not_bury_what_it_had_not_read(
+        self, service, world, clock
+    ):
+        service.add("artist", 100, "Âme")
+        service.check()
+        world.add_track(
+            42,
+            TODAY + timedelta(days=2),
+            (900, "Innervisions"),
+            (9, "Mid"),
+            [(100, "Âme")],
+        )
+        clock.now = NOW + timedelta(days=4)
+        service.mark_seen()
+        service.check(refresh=True)
+        assert titles(service.feed()) == ["Track 42"]

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Restoring a backup can no longer swap in an empty library or delete the backup you picked when the backup limit is low. Restoring from a backup on a network share or a long Windows path now works too. (D1)
 - A damaged waveform cache no longer makes CuePoint say your library is damaged. (Y3)
 - A mistyped value in `config.yaml` now skips only that one setting, and saving never loses it: the value you wrote stays in the file. CuePoint no longer overwrites a settings file it could not read, and says so when a save is refused (a copy is kept as `config.yaml.bad`). (U1)
+- **"Mark seen" on Following no longer hides releases you never saw.** A track Beatport lists late, or one missing from an old list, still shows as new after you mark seen.
 - **The command-line tool now fails properly when the XML or playlist is missing.** It names the missing file or playlist instead of "XML parsing error", and exits with code 1 so scripts notice.
 - **Discover saves say "library busy" instead of failing while an import runs.** Adding to the wantlist, following, marking seen and saving a Discover list wait for the library, and if it stays busy they ask you to try again instead of showing a generic error. The same goes for Export, Statistics and Waveforms.
 - **A stray invisible character no longer breaks an exported Rekordbox file.** A control character pasted into a genre, label or other edit (or read from Beatport) is now left out of the exported XML, so Rekordbox can always open it.
