@@ -328,3 +328,46 @@ def test_c3_a_plain_request_still_prefers_the_original_over_a_dub():
         [("Cola (Dub)", "CamelPhat"), ("Cola (Original Mix)", "CamelPhat")],
     )
     assert result.beatport_title == "Cola (Original Mix)"
+
+
+# ---------------------------------------------------------- C5 wrong artist
+
+
+@pytest.mark.parametrize(
+    "title,artist,other",
+    [
+        ("Breathe", "Marco V", "Marco Carola"),
+        ("Sunrise", "Lane 8", "Lane 9"),
+    ],
+)
+def test_c5_same_title_other_artist_sharing_one_word_is_not_auto_accepted(
+    title, artist, other
+):
+    result = _run(title, artist, [(title, other)])
+    assert result.matched, "demoted to review, not rejected"
+    assert not _auto_accepted(result), (
+        f"{title!r} by {other!r} auto-accepted for {artist!r} at {result.match_score}"
+    )
+
+
+def test_c5_the_right_artist_wins_when_both_are_there():
+    result = _run(
+        "Breathe",
+        "Marco V",
+        [("Breathe", "Marco Carola"), ("Breathe", "Marco V")],
+    )
+    assert result.beatport_artists == "Marco V"
+    assert _auto_accepted(result)
+
+
+@pytest.mark.parametrize(
+    "artist,cand_artists",
+    [
+        ("Lane 8", "Lane 8, Ben Böhmer"),
+        ("CamelPhat & Elderbrook", "CamelPhat, Elderbrook"),
+        ("DJ Koze", "DJ KOZE"),
+    ],
+)
+def test_c5_whole_artist_in_common_is_still_auto_accepted(artist, cand_artists):
+    result = _run("Sunrise", artist, [("Sunrise", cand_artists)])
+    assert _auto_accepted(result), result.match_score

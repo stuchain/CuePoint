@@ -41,6 +41,7 @@ from cuepoint.core.text_processing import (
     normalize_text,
     sanitize_title_for_search,
     score_components,
+    split_artists,
     title_core_tokens,
 )
 from cuepoint.data.beatport import (
@@ -404,6 +405,31 @@ def _remix_review_reason(
     if named or cand_mix.get("is_remix"):
         return REVIEW_REASON_PREFIX + "other_remixer"
     return REVIEW_REASON_PREFIX + "wanted_remix_got_other_mix"
+
+
+def _artist_review_reason(
+    input_artists: str, cand_artists: str, a_sim: int, remixer_credited: bool
+) -> str:
+    """Why the candidate's artist may be a different act than the input's (C5).
+
+    One shared word ("Marco V" and "Marco Carola", "Lane 8" and "Lane 9") is
+    enough for a similarity of 83 and for the word-overlap guard, so the same
+    title by another act scored like the right one. Auto-accept needs a whole
+    artist in common (after splitting "A, B & C"), or a similarity of 90 or more,
+    or the input artist credited as the remixer in the candidate's title. A
+    collaboration ("Lane 8, Ben Böhmer") still passes on "lane 8".
+
+    Returns:
+        A ``review_*`` reason, or ``""``.
+    """
+    wanted = set(split_artists(input_artists or ""))
+    if not wanted:
+        return ""
+    if remixer_credited or a_sim >= 90:
+        return ""
+    if wanted & set(split_artists(cand_artists or "")):
+        return ""
+    return REVIEW_REASON_PREFIX + "artist_partial"
 
 
 def _outranks(cand: BeatportCandidate, best: BeatportCandidate) -> bool:
@@ -915,6 +941,15 @@ def best_beatport_match(
             remix_implies_overlap = title_mentions_input_remix(
                 title, track_artists_for_scoring
             )
+
+            artist_reason = _artist_review_reason(
+                track_artists_for_scoring,
+                artists or "",
+                a_sim,
+                remix_implies_overlap,
+            )
+            if artist_reason:
+                review_reasons.append(artist_reason)
 
             if not (overlap or remix_implies_overlap):
                 if a_sim < 20:  # Very low artist similarity with no token overlap
