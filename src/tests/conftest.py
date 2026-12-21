@@ -146,6 +146,25 @@ def _sandbox_cuepoint_home(_cuepoint_home_sandbox, monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _sandbox_logs_dir(_cuepoint_home_sandbox, monkeypatch, request):
+    """Keep the engine's log file out of the developer's real ``AppPaths.logs_dir()``.
+
+    ``LoggingService`` writes there by default (it is the folder the log viewer, "Clear logs"
+    and the support bundle read), so a test that builds one would otherwise append to, and
+    rotate, the log of whoever runs the suite. Tests of ``AppPaths`` itself (test_paths*) opt out.
+    """
+    if "test_paths" in str(request.node.fspath):
+        yield
+        return
+    from cuepoint.utils.paths import AppPaths
+
+    logs = _cuepoint_home_sandbox / "AppLogs"
+    logs.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(AppPaths, "logs_dir", staticmethod(lambda: logs))
+    yield
+
+
 @pytest.fixture(scope="session")
 def _user_config_sandbox(tmp_path_factory):
     """One temp location standing in for the user's real config.yaml."""

@@ -16,12 +16,38 @@ from typing import Any, Optional
 
 from cuepoint.services.interfaces import ILoggingService
 from cuepoint.utils.logger import LogSanitizer, RunContextFilter
-from cuepoint.utils.paths import cuepoint_home
+from cuepoint.utils.paths import AppPaths, cuepoint_home
 
 # Disable error output from the logging system itself at module level
 # This prevents "--- Logging error ---" messages from appearing
 # when UnicodeEncodeError occurs (we handle it in our custom handler)
 logging.raiseExceptions = False
+
+
+def _remove_legacy_log_dir(current: Path) -> None:
+    """Delete the engine's old log folder, ``~/.cuepoint/logs``, once.
+
+    Earlier versions wrote the engine log there while the log viewer, "Clear logs"
+    and the support bundle read ``AppPaths.logs_dir()``, so those files held track
+    paths nothing could show or clear. Only the rotated ``cuepoint.log*`` files are
+    removed, and the folder only if that leaves it empty. Never raises.
+    """
+    try:
+        legacy = cuepoint_home() / "logs"
+        if not legacy.is_dir() or legacy.resolve() == current.resolve():
+            return
+        for old in legacy.glob("cuepoint.log*"):
+            try:
+                if old.is_file():
+                    old.unlink()
+            except OSError:
+                pass
+        try:
+            legacy.rmdir()
+        except OSError:
+            pass
+    except Exception:  # noqa: BLE001 - housekeeping must not stop logging
+        pass
 
 
 class SafeUnicodeStream:
@@ -112,7 +138,7 @@ class LoggingService(ILoggingService):
 
         # Create formatters (Design 7.20: run_id, version, os in logs)
         file_formatter = logging.Formatter(
-            "%(asctime)s - %(name)s - %(levelname)s - %(message)s "
+            "%(asctime)s [%(levelname)-8s] %(name)s: %(message)s "
             "run_id=%(run_id)s version=%(version)s os=%(os)s - %(pathname)s:%(lineno)d"
         )
         console_formatter = logging.Formatter("%(levelname)s - %(message)s")
@@ -120,7 +146,8 @@ class LoggingService(ILoggingService):
         # File handler with rotation
         if enable_file_logging:
             if log_dir is None:
-                log_dir = cuepoint_home() / "logs"
+                log_dir = AppPaths.logs_dir()
+                _remove_legacy_log_dir(log_dir)
             log_dir.mkdir(parents=True, exist_ok=True)
 
             file_handler = logging.handlers.RotatingFileHandler(
