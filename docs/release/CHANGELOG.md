@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Matching the same song twice picks the same Beatport track.** When two Beatport tracks scored exactly the same, the one that loaded first won, so a second match of the same playlist could choose a different link. A tie now goes to the closer title, then to the track Beatport listed first.
 - **A track called "Son of Sun" is no longer accepted as "Sun" without asking.** When Beatport had a track whose title was only part of yours, it could be accepted automatically and its key written into your files. That match now goes to review, and the track with the full title wins when both are there.
 - **A short title like "One" or "Go" is no longer accepted as "One More Time" or "Let Go" without asking, and "Part I" is not taken for "Part II".** A Beatport title that contains all your words plus more, or names a different part or volume number, now goes to review instead of being accepted automatically. Mix and "feat." notes in the title do not count as extra words.
+- **Asking for one DJ's remix no longer gets another DJ's remix, or the original, without asking.** If the remix you named is not on Beatport, a different remix or the original could be accepted automatically with a wrong key. It now goes to review, and the named remix still wins when Beatport has it.
 
 ## [1.0.6] - 2026-12-18
 

@@ -227,3 +227,68 @@ def test_c2_the_right_longer_title_wins_when_both_are_there():
 def test_c2_mix_credit_and_article_notes_do_not_send_correct_titles_to_review(cand):
     result = _run("One", "Swedish House Mafia", [(cand, "Swedish House Mafia")])
     assert _auto_accepted(result), cand
+
+
+# ---------------------------------------------------------- C4 remix intent
+
+
+def test_c4_someone_elses_remix_is_not_auto_accepted():
+    result = _run(
+        "Strobe (Michael Woods Remix)",
+        "deadmau5",
+        [("Strobe (Dubfire Remix)", "deadmau5, Dubfire")],
+    )
+    assert result.matched, "demoted to review, not rejected"
+    assert not _auto_accepted(result), (
+        f"{result.beatport_title!r} auto-accepted at {result.match_score}"
+    )
+
+
+def test_c4_original_is_not_auto_accepted_for_a_named_remix():
+    result = _run(
+        "Strobe (Michael Woods Remix)",
+        "deadmau5",
+        [("Strobe (Original Mix)", "deadmau5")],
+    )
+    assert result.matched
+    assert not _auto_accepted(result), (
+        f"{result.beatport_title!r} auto-accepted at {result.match_score}"
+    )
+
+
+@pytest.mark.parametrize(
+    "cand",
+    [
+        "Strobe (Michael Woods Remix)",
+        "Strobe (Michael Woods Extended Remix)",
+        "Strobe (Michael Woods Extended Mix)",
+    ],
+)
+def test_c4_the_named_remix_is_still_auto_accepted(cand):
+    result = _run(
+        "Strobe (Michael Woods Remix)",
+        "deadmau5",
+        [("Strobe (Original Mix)", "deadmau5"), (cand, "deadmau5, Michael Woods")],
+    )
+    assert result.beatport_title == cand
+    assert _auto_accepted(result)
+
+
+def test_c4_the_right_remix_beats_the_other_remixers():
+    result = _run(
+        "Strobe (Michael Woods Remix)",
+        "deadmau5",
+        [
+            ("Strobe (Dubfire Remix)", "deadmau5, Dubfire"),
+            ("Strobe (Michael Woods Remix)", "deadmau5, Michael Woods"),
+        ],
+    )
+    assert result.beatport_title == "Strobe (Michael Woods Remix)"
+    assert _auto_accepted(result)
+
+
+def test_c4_a_remix_request_with_no_named_remixer_takes_any_remix():
+    result = _run(
+        "Strobe (Remix)", "deadmau5", [("Strobe (Dubfire Remix)", "deadmau5, Dubfire")]
+    )
+    assert _auto_accepted(result)

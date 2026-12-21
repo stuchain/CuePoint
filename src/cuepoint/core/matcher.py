@@ -375,6 +375,37 @@ def _title_review_reason(input_title: str, cand_title: str) -> str:
     return ""
 
 
+def _remix_review_reason(
+    input_mix: Optional[Dict[str, object]],
+    cand_mix: Dict[str, object],
+    cand_artists: str,
+) -> str:
+    """Why the candidate may be another mix than the named remix (C4).
+
+    A remix by someone else, or the original, is a different recording with its
+    own key and BPM, so it must not be accepted without a person looking. The
+    remixer counts as found when the candidate's title names them or they are
+    among its artists. A remixer the parser could not read ("M. Woods") sends
+    the track to review as well, never to a rejection.
+
+    Returns:
+        A ``review_*`` reason, or ``""`` when no remixer is named or it is found.
+    """
+    if not input_mix or not input_mix.get("is_remix"):
+        return ""
+    wanted = set(input_mix.get("remixer_tokens") or ())  # type: ignore[call-overload]
+    if not wanted:
+        return ""
+    named = set(cand_mix.get("remixer_tokens") or ())  # type: ignore[call-overload]
+    if wanted & named:
+        return ""
+    if wanted & set(re.split(r"\s+", normalize_text(cand_artists or ""))):
+        return ""
+    if named or cand_mix.get("is_remix"):
+        return REVIEW_REASON_PREFIX + "other_remixer"
+    return REVIEW_REASON_PREFIX + "wanted_remix_got_other_mix"
+
+
 def _outranks(cand: BeatportCandidate, best: BeatportCandidate) -> bool:
     """Whether ``cand`` beats the current best (C7).
 
@@ -751,9 +782,14 @@ def best_beatport_match(
         kb = _key_bonus(input_key, key)
 
         # Mix type bonus: Positive for correct mix type, negative for wrong type
-        # e.g., +10 for remix→remix, -20 for remix→original
+        # e.g., +12 for the right remixer, -6 for another remixer, -12 for the original
         cand_mix = _parse_mix_flags(title or "")
         mix_bonus, _mix_reason = _mix_bonus(effective_input_mix, cand_mix)
+
+        # Another remixer's remix, or the original, for a named remix (C4).
+        remix_reason = _remix_review_reason(input_mix, cand_mix, artists or "")
+        if remix_reason:
+            review_reasons.append(remix_reason)
 
         # Special bonuses for refire/rework matches
         special_bonus = 0
@@ -852,8 +888,10 @@ def best_beatport_match(
             elif t_sim >= 10:  # At least some title similarity
                 final += 10  # Moderate boost
 
-        # Note: We rely on the large penalty (-20) from mix_bonus for specific remixer mismatches
-        # instead of a strict guard, so that we don't block valid matches when no remixes exist
+        # Note: mix_bonus only penalizes a specific remixer mismatch by -6 (or -12 for an
+        # original), and the remix-to-remix boosts above outweigh that, so the score alone
+        # cannot keep the wrong remix out of auto-accept. _remix_review_reason sends it to
+        # review instead of a strict guard, so valid matches are not blocked when no remixes exist.
 
         # ========================================================================
         # GUARD 3: Title-Only Mode Validation
