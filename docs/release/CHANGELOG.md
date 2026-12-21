@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A queued match no longer starts while a Rekordbox refresh is being applied**; it stays queued until the refresh ends (J2).
 - **The engine no longer keeps every finished job in memory for the whole session.** Only the 200 jobs that finished most recently stay in the live list, and a job that has just ended always stays for a minute, so a long job never shows as lost when it finishes; the history stays in the database (J5).
 - **A Discover dig no longer stays "running" after a "database is locked" error.** The dig waits for a busy library, keeps what it found until it can be saved, and always ends the run (J1).
+- **The command-line tool now looks for a relative `--xml` where you ran it (X3).** It used to look in the CuePoint folder; the default output folder for `--verify-outputs` is now also relative to where you ran it.
 - Removed two title-similarity rules in matching that could never run (C10); matching results are unchanged.
 - **The command-line `--auto-research` option now searches harder (C9).** The second pass with a bigger time budget and query count used to repeat the same search; its settings now reach the matcher for those tracks only.
 - **The command-line CSV's Camelot key column is filled for signed-in matches (C8).** Keys written as "Am" or "F#m" are now converted, not left blank.
