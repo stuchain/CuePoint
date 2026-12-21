@@ -41,6 +41,11 @@ _INSERT_NODE_SQL = (
     f"VALUES ({', '.join('?' for _ in _NODE_COLUMNS)})"
 )
 
+_INSERT_NODE_WITH_ID_SQL = (
+    f"INSERT INTO rekordbox_playlists (id, {', '.join(_NODE_COLUMNS)}) "
+    f"VALUES (?, {', '.join('?' for _ in _NODE_COLUMNS)})"
+)
+
 _INSERT_ENTRY_SQL = (
     "INSERT INTO rekordbox_playlist_tracks (playlist_id, track_id, position) "
     "VALUES (?, ?, ?)"
@@ -79,6 +84,12 @@ class PlaylistRepository(IPlaylistRepository):
         export has ``COZMO_11/02``), so paths are neither reliably splittable
         nor guaranteed unique.
 
+        A playlist keeps its database number across a replace when its path
+        matches one in the mirror being replaced (saved "In playlist" rules,
+        the guide and Statistics refer to playlists by that number). Paths are
+        not unique, so the nth node with a given path takes the nth old number
+        for that path; only genuinely new playlists get new numbers.
+
         Track references are resolved against the library in one pass rather
         than a query per entry — at the 50,000-track target a playlist tree
         holds hundreds of thousands of references, and a lookup each would turn
@@ -103,6 +114,15 @@ class PlaylistRepository(IPlaylistRepository):
         missing: List[str] = []
 
         with self._db.transaction(join_existing=True) as conn:
+            old_ids_by_path: Dict[str, List[int]] = {}
+            for old in conn.execute(
+                "SELECT id, rekordbox_path FROM rekordbox_playlists ORDER BY id"
+            ):
+                old_ids_by_path.setdefault(old["rekordbox_path"], []).append(
+                    int(old["id"])
+                )
+            reuse_cursor: Dict[str, int] = {}
+
             # Membership first: it references the nodes.
             conn.execute("DELETE FROM rekordbox_playlist_tracks")
             conn.execute("DELETE FROM rekordbox_playlists")
@@ -131,20 +151,25 @@ class PlaylistRepository(IPlaylistRepository):
                         else:
                             resolved.append(track_id)
 
-                cursor = conn.execute(
-                    _INSERT_NODE_SQL,
-                    (
-                        parent_id,
-                        node.name,
-                        node.kind,
-                        node.depth,
-                        node.position,
-                        node.rekordbox_path,
-                        node.parent_path,
-                        len(resolved),
-                    ),
+                values = (
+                    parent_id,
+                    node.name,
+                    node.kind,
+                    node.depth,
+                    node.position,
+                    node.rekordbox_path,
+                    node.parent_path,
+                    len(resolved),
                 )
-                node_id = int(cursor.lastrowid or 0)
+                candidates = old_ids_by_path.get(node.rekordbox_path, [])
+                nth = reuse_cursor.get(node.rekordbox_path, 0)
+                if nth < len(candidates):
+                    reuse_cursor[node.rekordbox_path] = nth + 1
+                    conn.execute(_INSERT_NODE_WITH_ID_SQL, (candidates[nth], *values))
+                    node_id = candidates[nth]
+                else:
+                    cursor = conn.execute(_INSERT_NODE_SQL, values)
+                    node_id = int(cursor.lastrowid or 0)
                 node.id = node_id
                 node.parent_id = parent_id
                 parent_at_depth[node.depth] = node_id
