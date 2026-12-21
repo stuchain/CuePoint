@@ -38,6 +38,8 @@ import type {
 import { isolate } from "../../format/isolate";
 import { Button } from "../../components/Button";
 import { KeyChip } from "../../components/wheel/KeyChip";
+import { keyLabel } from "../../components/wheel/camelot";
+import { useKeyNotation } from "../../components/wheel/keyNotationSetting";
 import { useRowHeight } from "../../components/table/trackTableLayout";
 import { formatCount } from "../../format/counts";
 import {
@@ -206,6 +208,9 @@ export function SetTransition({
   const { shown, others } = mainWarning(warnings);
   const segments = transition ? captionSegments(transition, shape) : [];
   const keys = transition ? captionKeys(transition, shape) : null;
+  // The tooltip over the keys writes them as the chips do (F2).
+  const notation = useKeyNotation();
+  const keysHint = keys ? `${keyLabel(keys.from, notation)} → ${keyLabel(keys.to, notation)}` : null;
   // The whole tempos and the loudness difference are the caption's title's (C15d).
   const tempos = transition ? captionDetail(transition, shape) : null;
   const captionTitle = [tempos, loudnessUnitsTitle(difference)].filter(Boolean).join(". ");
@@ -242,7 +247,7 @@ export function SetTransition({
                     className={`prepare-transition__piece${segment === KEYS_CLASH ? " prepare-transition__piece--warning" : ""}`}
                   >
                     {index > 0 && <span aria-hidden="true">{" · "}</span>}
-                    <span className="prepare-transition__segment" data-hint={segment === NO_BEATPORT_KEY ? NO_BEATPORT_KEY_DETAIL : segment}>
+                    <span className="prepare-transition__segment" data-hint={segment === NO_BEATPORT_KEY ? NO_BEATPORT_KEY_DETAIL : keys && index === 0 ? (keysHint ?? segment) : segment}>
                       {keys && index === 0 ? (
                         <>
                           <KeyChip value={keys.from} />

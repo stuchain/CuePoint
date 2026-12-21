@@ -24,7 +24,7 @@ import type { TrackColumnDef } from "../../components/table";
 import { PixelIcon } from "../../components/PixelIcon";
 import { OverriddenValue } from "../library/libraryCells";
 import { effectiveText } from "../library/libraryClean";
-import { describeSetNotice, describeSetWarning, fitHint, fitOf, fitText } from "./setWarnings";
+import { describeSetNotice, describeSetWarning, fitHint, fitOf, fitText, spokenSetWarning } from "./setWarnings";
 import { bpmRangeText, chapterTimeText, chapterTimeTitle, summarizeWarnings, timeCell } from "./prepareFormat";
 import { ChapterName, TimeCell } from "./prepareEditing";
 import { FitChips, WarningCell } from "./WarningCell";
@@ -86,7 +86,7 @@ export const PREPARE_COLUMNS: readonly TrackColumnDef<PrepareRow>[] = [
             <span
               className="prepare-entry__flag"
               data-hint={own.map(describeSetWarning).join(". ")}
-              aria-label={own.map(describeSetWarning).join(". ")}
+              aria-label={own.map(spokenSetWarning).join(". ")}
             >
               <PixelIcon name="warning" size="sm" className="cp-pixel-icon--before" />
             </span>

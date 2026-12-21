@@ -1,9 +1,11 @@
 /**
  * The one facts line under a track's name (consistency areas 16 and 44):
  * artist · label · key · BPM · year, with a missing part skipped so a separator is
- * never stranded. Every key is shown as its Camelot code.
+ * never stranded. A key is written as the person chose (DEC-300): Camelot unless Musical or Both is set.
  */
 import { formatBpm } from "../components/format/bpm";
+import { keyLabel } from "../components/wheel/camelot";
+import { currentKeyNotation } from "../components/wheel/keyNotationSetting";
 
 export const FACTS_SEPARATOR = " · ";
 
@@ -55,6 +57,12 @@ export interface TrackFacts {
   year?: number | string | null;
 }
 
+/** The key as the person chose to write keys (DEC-300): a Camelot code, a musical name, or both. */
+function keyWritten(key: string | null | undefined): string {
+  const code = keyDisplay(key);
+  return code ? keyLabel(code, currentKeyNotation()) : "";
+}
+
 /** The parts of the facts line that exist, in order, as text. */
 export function trackFactParts(facts: TrackFacts): string[] {
   const bpm = formatBpm(facts.bpm);
@@ -62,7 +70,7 @@ export function trackFactParts(facts: TrackFacts): string[] {
   return [
     facts.artist ?? "",
     facts.label ?? "",
-    keyDisplay(facts.key),
+    keyWritten(facts.key),
     bpm ? `${bpm} BPM` : "",
     year && year !== "0" ? year : "",
   ]
@@ -70,7 +78,7 @@ export function trackFactParts(facts: TrackFacts): string[] {
     .filter(Boolean);
 }
 
-/** "Artist · Label · 8A · 128 BPM · 2021"; whatever is missing is left out. */
+/** "Artist · Label · 8A (or Am, by the key names chosen) · 128 BPM · 2021"; whatever is missing is left out. */
 export function trackFactsLine(facts: TrackFacts): string {
   return trackFactParts(facts).join(FACTS_SEPARATOR);
 }

@@ -42,6 +42,7 @@ import { useBeatportPreview } from "../../../components/preview/useBeatportPrevi
 import { formatCount } from "../../../format/counts";
 import { RETRY, USE_MATCH, couldNot } from "../../../format/words";
 import { formatLength } from "../../../format/durations";
+import { useKeyNotation } from "../../../components/wheel/keyNotationSetting";
 import { FACTS_SEPARATOR, trackFactParts } from "../../../format/trackFacts";
 import { formatMatchScore } from "../../../format/units";
 import { openOnBeatport } from "../../discover/openOnBeatport";
@@ -170,6 +171,8 @@ const CandidateRow = memo(function CandidateRow({
   onUse: (candidateId: number) => void;
 }) {
   const preview = useBeatportPreview({ kind: "candidate", id: candidate.id });
+  // The key in the facts line is written as chosen (F2); this redraws the row when that changes.
+  useKeyNotation();
   const playing = preview.state === "playing";
   const label = [candidate.title, candidate.artists].filter(Boolean).join(" by ");
   const { ref: coverRef, url: cover } = useCandidateArtwork(candidate.id, "row");
@@ -291,6 +294,7 @@ export function CandidatePanel({
   presenceRef,
 }: CandidatePanelProps) {
   const trackId = row.track_id;
+  useKeyNotation();
   const root = useRef<HTMLElement>(null);
   // The track the panel is on now, for an answer that arrives after it has moved on.
   const asked = useRef(trackId);

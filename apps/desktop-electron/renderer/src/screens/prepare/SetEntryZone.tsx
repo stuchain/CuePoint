@@ -22,6 +22,7 @@ import { TextField } from "../../components/TextField";
 import { NOTES_MAX_LENGTH } from "../library/trackEdits";
 import { chapterName, type EntryRow } from "./prepareRows";
 import { timeCell } from "./prepareFormat";
+import { useKeyNotation } from "../../components/wheel/keyNotationSetting";
 import { describeSetNotice, describeSetWarning, isAcknowledgeable } from "./setWarnings";
 
 interface SetEntryZoneProps {
@@ -52,6 +53,8 @@ export function SetEntryZone({
   onAcknowledge,
 }: SetEntryZoneProps) {
   const { entry } = row;
+  // The warnings write keys as chosen (F2); this redraws them when that changes.
+  useKeyNotation();
   const savedIn = timeCell(entry.in_seconds);
   const savedOut = timeCell(entry.out_seconds);
   const savedNote = entry.note ?? "";

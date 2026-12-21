@@ -13,6 +13,8 @@
  */
 
 import type { SetFileCheck, SetNotice, SetWarning } from "../../api/cuepointBridge.types";
+import { keyLabel, keyName } from "../../components/wheel/camelot";
+import { currentKeyNotation } from "../../components/wheel/keyNotationSetting";
 import { formatBpm } from "../../components/format/bpm";
 import { formatTempoPercent } from "../../format/units";
 import { formatLength } from "../../format/durations";
@@ -32,15 +34,25 @@ function both(words: string[]): string {
   return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
-/** A warning as a sentence, e.g. "Tempo jumps 16.7% faster: 120 → 140". */
+/** A warning as a sentence, e.g. "Tempo jumps 16.7% faster: 120 → 140". Keys are written as the person chose (F2, DEC-300). */
 export function describeSetWarning(warning: SetWarning): string {
+  const notation = currentKeyNotation();
+  return writeSetWarning(warning, (code) => keyLabel(code, notation));
+}
+
+/** The same sentence for a screen reader: keys by their long names ("A minor"). */
+export function spokenSetWarning(warning: SetWarning): string {
+  return writeSetWarning(warning, keyName);
+}
+
+function writeSetWarning(warning: SetWarning, write: (code: string) => string): string {
   switch (warning.kind) {
     case "tempo_jump": {
       const { from, to, percent } = warning.compared;
       return `Tempo jumps ${warning.detail} (${formatTempoPercent(warning.detail === "faster" ? percent : -percent)}): ${formatBpm(from)} → ${formatBpm(to)}`;
     }
     case "key_clash":
-      return `Keys clash: ${warning.compared.from} → ${warning.compared.to}`;
+      return `Keys clash: ${write(warning.compared.from)} → ${write(warning.compared.to)}`;
     case "tempo_unknown": {
       // A track with no key is no warning (DEC-201): there is no `key_unknown`.
       switch (warning.detail) {
