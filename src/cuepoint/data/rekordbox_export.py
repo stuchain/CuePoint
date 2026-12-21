@@ -963,7 +963,7 @@ def _changes_for(
     """
     changes: Dict[str, Tuple[str, str]] = {}
 
-    key = _optional_text(wanted.key)
+    key = _clean_text(wanted.key)
     if key is not None and _optional_text(attrs.get(ATTR_KEY)) != key:
         changes["key"] = (ATTR_KEY, key)
 
@@ -974,7 +974,7 @@ def _changes_for(
             changes["bpm"] = (ATTR_BPM, f"{target:.2f}")
 
     for name, attribute in (("genre", ATTR_GENRE), ("label", ATTR_LABEL)):
-        text = _optional_text(getattr(wanted, name))
+        text = _clean_text(getattr(wanted, name))
         if text is not None and _optional_text(attrs.get(attribute)) != text:
             changes[name] = (attribute, text)
 
@@ -1224,6 +1224,19 @@ def _split_entries(
         else:
             dropped.append(track_id)
     return entries, tuple(dropped)
+
+
+def _clean_text(value: object) -> Optional[str]:
+    """An override as it will be written: illegal characters gone, then trimmed.
+
+    Compared in this form so ``"Toolroom\x0b"`` is not a change against
+    ``Toolroom`` and a value of only control characters is no override at all
+    (it would otherwise write an empty attribute over a real one).
+    """
+    text = _optional_text(value)
+    if text is None:
+        return None
+    return _ILLEGAL_IN_XML.sub("", text).strip() or None
 
 
 def _xml_safe(text: str) -> str:
