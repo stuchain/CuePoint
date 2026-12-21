@@ -405,7 +405,11 @@ export function ReviewTab({
         reread();
         onChanged();
         // The decision is made: the panel moves on to the next track that waits (Shift stays on this one).
-        if (!stay && panel !== null) goToNextToCheck(row.track_id);
+        // With none left the panel closes, so it does not stay on the decided track (W2).
+        if (!stay && panel !== null && !goToNextToCheck(row.track_id)) {
+          setPanel(null);
+          setSaid("Nothing left to check.");
+        }
       } catch (cause) {
         reportUnexpected(cause);
         push(userMessage(cause), "warning");

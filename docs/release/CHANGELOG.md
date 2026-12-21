@@ -91,6 +91,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A note you type in the Inspector is no longer replaced while it is being saved.** When the track was read again as you typed, the box went back to the old note and your next key saved over the one you had just written. (W1)
 - Removing two tags quickly in the Inspector no longer brings one back when the other removal is refused; only the refused tag returns. (W4)
 - A rating or favourite set in the Inspector's Yours tab now updates the header stars and the table's Rating. (W5)
+- In the match review, using the match on the last track that waits closes the panel and says nothing is left, instead of staying on a track that is already decided ("1 of 0"). (W2)
 
 ## [1.0.6] - 2026-12-18
 
