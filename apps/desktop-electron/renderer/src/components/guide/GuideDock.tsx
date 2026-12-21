@@ -10,6 +10,7 @@
 import { useNavigate } from "react-router-dom";
 
 import { useActiveJob } from "../shell/useActiveJob";
+import { useBeatportSignIn } from "../shell/useBeatportSignIn";
 import { libraryExportState, libraryImportState } from "../../screens/library/libraryLink";
 import { cleanPlaylistsState, cleanReviewState } from "../../screens/clean/cleanLink";
 import { startPlaylistMatch } from "../../screens/clean/useCleanMatch";
@@ -39,6 +40,8 @@ export function GuideDock() {
   const navigate = useNavigate();
   const { push, dismissKey } = useToast();
   const progress = useGuideProgress();
+  // Signed out, the searches would all fail: the match button signs in first, as Clean's does (G2).
+  const signedIn = useBeatportSignIn();
   const matching = useActiveJob().jobs.some((job) => job.type === "clean_match");
 
   const signIn = () => {
@@ -95,6 +98,7 @@ export function GuideDock() {
       playlists={progress.playlists}
       toCheck={progress.toCheck}
       matching={matching}
+      signedIn={signedIn}
       onHide={hide}
       onSkip={skipGuideStep}
       onSkipAll={() => {

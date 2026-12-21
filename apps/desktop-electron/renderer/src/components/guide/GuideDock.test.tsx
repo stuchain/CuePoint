@@ -129,6 +129,17 @@ describe("Match this playlist", () => {
     await waitFor(() => expect(screen.getByTestId("target")).toHaveTextContent('"name":"Sunset"'));
   });
 
+  it("signed out, reads Sign in to match and signs in instead of starting a match (G2)", async () => {
+    bridge.getBeatportAuth = vi.fn().mockResolvedValue({ state: "signed_out" });
+    bridge.beatportSignIn = vi.fn().mockResolvedValue(undefined);
+    progress = progressFor({ matchedInChosen: 0 });
+    renderDock();
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in to match" }));
+    expect(bridge.beatportSignIn).toHaveBeenCalledTimes(1);
+    expect(bridge.startCleanMatch).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Match this playlist" })).toBeNull();
+  });
+
   it("stays where it is when the engine refuses", async () => {
     bridge.startCleanMatch.mockRejectedValue(new Error("busy"));
     progress = progressFor({ matchedInChosen: 0 });

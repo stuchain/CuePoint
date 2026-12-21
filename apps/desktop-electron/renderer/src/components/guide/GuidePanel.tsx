@@ -31,6 +31,8 @@ export interface GuidePanelProps {
   toCheck: number | null;
   /** A match is running now: Match this playlist waits for it. */
   matching: boolean;
+  /** Whether Beatport is signed in (null: not known). Signed out, Match this playlist reads "Sign in to match" (G2). */
+  signedIn?: boolean | null;
   onHide: () => void;
   onSkip: (id: GuideStepId) => void;
   onSkipAll: () => void;
@@ -162,7 +164,7 @@ interface BodyProps extends GuidePanelProps {
   step: GuideStep;
 }
 
-function MatchBody({ chosen, playlists, matching, onChoosePlaylist, onMatch, onOpenClean, onShowMe }: BodyProps) {
+function MatchBody({ chosen, playlists, matching, signedIn, onSignIn, onChoosePlaylist, onMatch, onOpenClean, onShowMe }: BodyProps) {
   const [picking, setPicking] = useState(false);
   if (!chosen) {
     return (
@@ -193,11 +195,11 @@ function MatchBody({ chosen, playlists, matching, onChoosePlaylist, onMatch, onO
       <div className="cp-guide__buttons">
         <Button
           variant="primary"
-          onClick={onMatch}
+          onClick={signedIn === false ? onSignIn : onMatch}
           disabled={matching}
           title={matching ? "A match is running" : undefined}
         >
-          Match this playlist
+          {signedIn === false ? "Sign in to match" : "Match this playlist"}
         </Button>
         <Button variant="secondary" aria-expanded={picking} onClick={() => setPicking((was) => !was)}>
           Pick another

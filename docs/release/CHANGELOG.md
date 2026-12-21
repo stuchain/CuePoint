@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Play Next, reordering and removing the next track now play the right track.** The old "next" track no longer plays first, a removed one no longer starts, and a track moved up no longer waits its old turn (M5).
 - **On a Mac, reopening the window from the Dock no longer restarts a healthy engine,** so a match or save running in the background keeps going (M7).
 - **The status bar no longer says "Done" when a job failed.** A failed import shows "Couldn't finish · …", and nothing is claimed when the engine could not be reached (E1).
+- **The Get started guide no longer starts a match while you are signed out of Beatport.** Its button reads "Sign in to match" and starts the sign-in, like Clean's (G2).
 
 ## [1.0.6] - 2026-12-18
 
