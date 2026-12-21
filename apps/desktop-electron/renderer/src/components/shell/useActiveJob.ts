@@ -188,13 +188,13 @@ export type JobEnding = "done" | "stopped" | "failed";
 
 /**
  * The strip's line for a job that has ended: "Done · Matched on Beatport", "Stopped · …" when
- * it was stopped, "Couldn't finish · …" when it failed. A boolean still means stopped or not.
+ * it was stopped, "Could not finish · …" when it failed. A boolean still means stopped or not.
  */
 export function jobDoneLine(job: EngineJobSummary | null, ending: boolean | JobEnding = "done"): string {
   const how: JobEnding = ending === true ? "stopped" : ending === false ? "done" : ending;
   if (how === "failed") {
     const verb = job && Object.hasOwn(JOB_VERBS, job.type) ? JOB_VERBS[job.type]! : "";
-    return verb ? `Couldn't finish · ${verb}` : "Couldn't finish";
+    return verb ? `Could not finish · ${verb}` : "Could not finish";
   }
   const word = job && Object.hasOwn(JOB_DONE_WORDS, job.type) ? JOB_DONE_WORDS[job.type]! : "";
   const head = how === "stopped" ? "Stopped" : "Done";

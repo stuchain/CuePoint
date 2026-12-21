@@ -250,7 +250,8 @@ export function StatusStrip() {
       const show = (ending: JobEnding) => {
         if (cancelled) return;
         setDone(jobDoneLine(ended, ending));
-        setFinished((n) => n + 1);
+        // The pulse is the finished-well cue; a failure gets the line alone.
+        if (ending !== "failed") setFinished((n) => n + 1);
         pulse = window.setTimeout(() => setFinished(0), 800);
         hold = window.setTimeout(() => setDone(null), DONE_HOLD_MS);
       };

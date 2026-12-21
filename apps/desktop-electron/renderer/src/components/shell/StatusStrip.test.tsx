@@ -595,7 +595,7 @@ describe("the strip is one row, always (C231, M367, D25)", () => {
     expect(screen.getByText("Ready")).toBeVisible();
   });
 
-  it("says Couldn't finish · … for a job that failed, never Done (E1)", async () => {
+  it("says Could not finish · … for a job that failed, never Done (E1)", async () => {
     listJobs.mockResolvedValue({ jobs: [job()], active_count: 1 });
     getJob.mockResolvedValue({ id: "job-1", state: "failed" });
     render(<StatusStrip />);
@@ -604,9 +604,11 @@ describe("the strip is one row, always (C231, M367, D25)", () => {
     listJobs.mockResolvedValue({ jobs: [], active_count: 0 });
     await vi.advanceTimersByTimeAsync(4100);
     await waitFor(() =>
-      expect(strip().querySelector(".cp-status__done")).toHaveTextContent("Couldn't finish · Matching on Beatport"),
+      expect(strip().querySelector(".cp-status__done")).toHaveTextContent("Could not finish · Matching on Beatport"),
     );
     expect(screen.queryByText(/Done/)).not.toBeInTheDocument();
+    // A failure does not get the finished pulse.
+    expect(strip()).not.toHaveAttribute("data-finished");
   });
 
   it("says nothing when an unreachable engine empties the job list (E1)", async () => {
