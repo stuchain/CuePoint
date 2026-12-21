@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { MATCH_TICKED_LABEL } from "../../screens/clean/match/matchPlaylists";
+import { MATCH_TICKED_LABEL, SIGN_IN_TO_MATCH_LABEL } from "../../screens/clean/match/matchPlaylists";
 import { isShown } from "../shell/detailsToggle";
 import { inHiddenPage } from "../shell/pageActive";
 import type { GuideStepId } from "./guideSteps";
@@ -18,6 +18,8 @@ export interface ShowMeTarget {
   /** What is said when the control is not on screen. */
   missing: string;
   find: () => HTMLElement | null;
+  /** The tip to show instead of `tip` for the control `find` returned, when it is a stand-in (G1). */
+  tipFor?: (found: HTMLElement) => { title: string; text: string } | null;
 }
 
 /** The first control on screen whose text is `text` (and, when given, that matches `within`). */
@@ -62,7 +64,15 @@ export const SHOW_ME: Partial<Record<GuideStepId, ShowMeTarget>> = {
       text: "Tick a playlist, then press this. Matching runs in the background, so you can keep working.",
     },
     missing: "Open Clean's Playlists first",
-    find: () => buttonCalled(MATCH_TICKED_LABEL),
+    // Signed out, Clean's button reads "Sign in to match" in the Match button's place (G1).
+    find: () => buttonCalled(MATCH_TICKED_LABEL) ?? buttonCalled(SIGN_IN_TO_MATCH_LABEL),
+    tipFor: (found) =>
+      found.textContent?.trim() === SIGN_IN_TO_MATCH_LABEL
+        ? {
+            title: "Sign in to match",
+            text: "You are signed out of Beatport, so matching cannot start. Press this to sign in, then tick a playlist and press Match.",
+          }
+        : null,
   },
   check: {
     path: "/clean",

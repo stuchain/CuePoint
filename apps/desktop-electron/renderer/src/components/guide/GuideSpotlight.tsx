@@ -50,6 +50,7 @@ function Spotlight({ step, state }: { step: (typeof GUIDE_STEP_IDS)[number]; sta
   const location = useLocation();
   const [box, setBox] = useState<Box | null>(null);
   const [searching, setSearching] = useState(true);
+  const [foundTip, setFoundTip] = useState<{ title: string; text: string } | null>(null);
   const element = useRef<HTMLElement | null>(null);
   const tip = useRef<HTMLDivElement>(null);
   const isTop = useLayerStack(true);
@@ -78,6 +79,7 @@ function Spotlight({ step, state }: { step: (typeof GUIDE_STEP_IDS)[number]; sta
       const found = target.find();
       if (found) {
         element.current = found;
+        setFoundTip(target.tipFor?.(found) ?? null);
         found.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         setBox(boxOf(found));
         setSearching(false);
@@ -179,8 +181,8 @@ function Spotlight({ step, state }: { step: (typeof GUIDE_STEP_IDS)[number]; sta
             <p className="cp-spotlight__text">{target.missing}</p>
           ) : (
             <>
-              <p className="cp-spotlight__title">{target.tip.title}</p>
-              <p className="cp-spotlight__text">{target.tip.text}</p>
+              <p className="cp-spotlight__title">{(foundTip ?? target.tip).title}</p>
+              <p className="cp-spotlight__text">{(foundTip ?? target.tip).text}</p>
               <p className="cp-spotlight__step">Step {number} of {GUIDE_STEP_IDS.length}</p>
             </>
           )}
