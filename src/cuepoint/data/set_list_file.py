@@ -58,6 +58,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from cuepoint.core.set_timing import format_time
 from cuepoint.utils.atomic_write import commit_temp, discard_temp, stage_temp
+from cuepoint.utils.spreadsheet_text import csv_safe
 
 #: The three forms, and the extension each is saved with.
 FORMAT_TEXT = "text"
@@ -96,9 +97,6 @@ CSV_COLUMNS: Tuple[str, ...] = (
     "File status",
     "Note",
 )
-
-#: What a spreadsheet reads as the start of a formula (OWASP's list).
-_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
 _WHITESPACE = re.compile(r"\s+")
 
@@ -244,7 +242,7 @@ def _clock(seconds: Optional[int]) -> str:
 
 def _safe_cell(value: str) -> str:
     """A cell no spreadsheet runs as a formula."""
-    return f"'{value}" if value.startswith(_FORMULA_STARTS) else value
+    return str(csv_safe(value))
 
 
 def _chapters_by_position(

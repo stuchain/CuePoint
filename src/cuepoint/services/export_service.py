@@ -20,6 +20,7 @@ from cuepoint.services.interfaces import IExportService, ILoggingService
 from cuepoint.services.output_writer import write_csv_files
 from cuepoint.utils.atomic_write import atomic_file
 from cuepoint.utils.quoting import quoted
+from cuepoint.utils.spreadsheet_text import csv_safe, is_formula_text
 
 #: The formats :meth:`ExportService.export_table` writes.
 TABLE_FORMAT_CSV = "csv"
@@ -44,7 +45,7 @@ def _write_csv_table(
         writer = csv.writer(handle)
         writer.writerow(list(columns))
         for row in rows:
-            writer.writerow([_cell(row.get(column)) for column in columns])
+            writer.writerow([csv_safe(_cell(row.get(column))) for column in columns])
 
 
 def _write_json_table(
@@ -82,6 +83,11 @@ def _write_excel_table(
         cell.font = Font(bold=True)
     for row in rows:
         sheet.append([_cell(row.get(column)) for column in columns])
+        # Text that starts like a formula is stored as text, with no visible
+        # apostrophe, instead of being run when the sheet opens.
+        for cell in sheet[sheet.max_row]:
+            if is_formula_text(cell.value):
+                cell.data_type = "s"
     try:
         with atomic_file(path, "wb") as handle:
             workbook.save(handle)
