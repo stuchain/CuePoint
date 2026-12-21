@@ -95,9 +95,30 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const dismiss = useCallback((id: string) => {
-    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, closing: true } : t)));
+  // The stack floats over the page (Toast.css): it takes no room from the content, so a table does
+  // not shrink and the selection bar does not jump while a toast shows (M283).
+  const stack = useRef<HTMLDivElement>(null);
+  // Where focus was when Alt+T moved it into a notification (A2).
+  const cameFrom = useRef<HTMLElement | null>(null);
+  /**
+   * Called before a notification goes away: when it holds focus, give focus back to where it came
+   * from (as dialogs and menus do), so a keyboard user is not dropped on the page body.
+   */
+  const handFocusBack = useCallback((which?: { id?: string; key?: string }) => {
+    const active = document.activeElement;
+    if (!active || !stack.current?.contains(active)) return;
+    const holder = active.closest<HTMLElement>(".cp-toast");
+    if (which?.id !== undefined && holder?.dataset.toastId !== which.id) return;
+    if (which?.key !== undefined && holder?.dataset.toastKey !== which.key) return;
+    const target = cameFrom.current;
+    cameFrom.current = null;
+    if (target && document.contains(target) && !stack.current.contains(target)) target.focus();
+    else (active as HTMLElement).blur();
   }, []);
+  const dismiss = useCallback((id: string) => {
+    handFocusBack({ id });
+    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, closing: true } : t)));
+  }, [handFocusBack]);
   const remove = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
@@ -130,16 +151,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const dismissKey = useCallback((key: string) => {
+    handFocusBack({ key });
     setToasts((prev) => prev.map((t) => (t.dedupeKey === key && !t.closing ? { ...t, closing: true } : t)));
-  }, []);
+  }, [handFocusBack]);
 
   const dismissAll = useCallback(() => {
+    handFocusBack();
     setToasts((prev) => prev.map((t) => (t.closing ? t : { ...t, closing: true })));
-  }, []);
-
-  // The stack floats over the page (Toast.css): it takes no room from the content, so a table does
-  // not shrink and the selection bar does not jump while a toast shows (M283).
-  const stack = useRef<HTMLDivElement>(null);
+  }, [handFocusBack]);
 
   /** The newest toast that is still showing, as an element. */
   const newestToast = useCallback(() => {
@@ -150,6 +169,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const focusNewest = useCallback(() => {
     const toast = newestToast();
     if (!toast) return false;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && !stack.current?.contains(active)) {
+      cameFrom.current = active;
+    }
     // Its action when it has one (Undo), else its close button.
     toast.querySelector<HTMLElement>(".cp-toast__action, .cp-toast__close")?.focus();
     return true;
@@ -244,6 +267,8 @@ function ToastItem({
       className={`cp-toast cp-toast--${toast.variant}`}
       role={toast.variant === "error" ? "alert" : "status"}
       data-leaving={presence.leaving ? "" : undefined}
+      data-toast-id={toast.id}
+      data-toast-key={toast.dedupeKey}
       inert={presence.leaving}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
