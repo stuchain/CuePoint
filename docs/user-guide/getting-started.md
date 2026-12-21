@@ -20,6 +20,19 @@ Download the installer for your system from [GitHub Releases](https://github.com
 - **Windows**: run the installer and follow the steps. Start CuePoint from the Start menu.
 - **Linux**: make the AppImage executable with `chmod +x <file>.AppImage`, then run it. The Linux build is experimental and has no bundled player.
 
+**Linux on Ubuntu 24.04 or later:** the AppImage may close at once with a message about the sandbox or a "setuid sandbox", because Ubuntu blocks the user namespaces that Chromium's sandbox needs. Either give CuePoint an AppArmor profile that allows them, or, at your own risk, start it without the sandbox. For the profile, save the text below as `/etc/apparmor.d/cuepoint` (use the real path of your AppImage), then run `sudo apparmor_parser -r /etc/apparmor.d/cuepoint`:
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+profile cuepoint /home/you/Applications/CuePoint-*.AppImage flags=(unconfined) {
+  userns,
+  include if exists <local/cuepoint>
+}
+```
+
+To start without the sandbox instead, run the AppImage with `--no-sandbox`. That removes an operating system protection, so prefer the profile.
+
 If macOS says the app is damaged or cannot be opened, the build is unsigned. Run `xattr -cr /Applications/CuePoint.app` in Terminal and open it again. You do this for the first download only. Windows builds are unsigned too, so SmartScreen may warn you: choose **More info**, then **Run anyway**.
 
 This is the only time you need to do that. After the first install, CuePoint finds and installs new versions itself on Windows and Mac, and your library stays where it is. See [Updates](updates.md). On Linux, you download new versions yourself.
