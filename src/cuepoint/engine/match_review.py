@@ -107,6 +107,11 @@ def status_of(
         if match.state == "accepted":
             return STATUS_MATCHED
         if match.state == "rejected" and candidate is not None:
+            # A track the person unticked is decided, so it is not left to check
+            # (the Playlists row's count leaves it out too, B2). A refusal the
+            # matcher made keeps reading as it did before.
+            if decided_by_user(match):
+                return STATUS_MATCHED
             return STATUS_MATCHED if is_sure(candidate) else STATUS_TO_CHECK
     if search_failed(attempt):
         return STATUS_SEARCH_FAILED

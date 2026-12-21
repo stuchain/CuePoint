@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Repeat-All queue of files that fail slowly (an offline network drive) now stops after one lap instead of looping for ever (Q2).**
 - **The playhead, level meter, volume changes and artist pictures no longer freeze when the computer's clock jumps backwards (L1).** Timing now uses a clock that does not jump. The same goes for the loading spinner, job updates, notes in the status strip, the zoomed waveform and Plays well next.
 - **Pressing Play/Pause on the keyboard before anything has played no longer sends an error report (M4).**
+- **The Playlists row's "N to check" and the Review now agree.** A proposal you unticked counted as To check in the Review but not on the playlist row, so the row showed 0 and hid its Review link. It now reads as decided in both places. (B2)
 - A library with playlist folders nested more than 1000 levels deep can be imported or refreshed again after the first import. (U2)
 - **Exporting from a library file saved as UTF-16 or UTF-32 is refused with a clear message** instead of writing a broken file. Save the file again from Rekordbox as UTF-8. Your source file was never changed. (T3)
 - **The save preview no longer counts, or rewrites, a BPM or comment the file already holds in another spelling.** A BPM of "128.00" already holds 128, and the same comment under another language code is not rewritten, so its hidden iTunes data is left alone. (T4)

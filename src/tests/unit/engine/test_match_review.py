@@ -40,13 +40,19 @@ class TestStatusOf:
     def test_a_refusal_reads_as_the_match_it_refused(self):
         sure = candidate(99.0)
         unsure = candidate(80.0)
-        refused = state("rejected", "user")
+        refused = state("rejected", "auto")
         assert review.status_of(refused, None, sure) == "matched"
         assert review.status_of(refused, None, unsure) == "to_check"
         assert (
             review.status_of(refused, None, candidate(99.0, guard_ok=False))
             == "to_check"
         )
+
+    def test_a_proposal_the_person_unticked_is_decided_not_to_check(self):
+        """B2: the Playlists row's count leaves it out, so the Review does too."""
+        unticked = state("rejected", "user")
+        assert review.status_of(unticked, None, candidate(80.0)) == "matched"
+        assert review.status_of(unticked, None, candidate(99.0)) == "matched"
 
     def test_a_refusal_with_no_match_behind_it_falls_back_to_the_search(self):
         refused = state("rejected", "user")
