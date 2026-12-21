@@ -12,7 +12,6 @@ Service for managing configuration settings with support for multiple sources:
 """
 
 import os
-import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -248,9 +247,9 @@ class ConfigService(IConfigService):
     def _keep_bad_copy(self) -> bool:
         """Keep the settings file as ``config.yaml.bad`` (best effort); True if kept."""
         try:
-            shutil.copy2(
-                self.config_file,
+            write_atomic(
                 self.config_file.with_name(self.config_file.name + ".bad"),
+                self.config_file.read_bytes(),
             )
         except Exception as e:  # noqa: BLE001
             print(f"Warning: could not keep a copy of {self.config_file}: {e}")
