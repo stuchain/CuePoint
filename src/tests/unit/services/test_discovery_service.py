@@ -622,7 +622,7 @@ class TestIdentity:
         assert why[1] == [("chart", 11, "Kiko")]  # by id, whatever it is called
         assert 2 not in why  # another artist called Kiko
         assert why[3] == [("chart", 13, "Mara Veil")]  # by name: no id known
-        assert why[4] == [("chart", 14, "Kiko")]  # an account, by its name
+        assert 4 not in why  # an account named like an artist known by id: not matched by name (Z3)
         assert run.params["artists"]["linked_ids"] == 1
 
 
@@ -1363,3 +1363,38 @@ def test_a_briefly_locked_flush_loses_no_tracks(db, library, world, monkeypatch)
     assert calls["n"] >= 2
     assert not run.is_running
     assert found(db, run.id)
+
+
+# ----------------------------------------------------------- Z3 chart_curator by account
+
+
+def _owned_chart(artist, owner):
+    from cuepoint.services.beatport_api_models import CatalogChart
+
+    return CatalogChart(
+        id=1,
+        name="My Faves",
+        url="https://www.beatport.com/chart/x/1",
+        publish_date="2026-12-10",
+        artist=artist,
+        owner_name=owner,
+        genre_ids=(5,),
+        track_count=10,
+    )
+
+
+def test_an_account_with_an_artists_name_does_not_count_for_an_artist_known_by_id():
+    from cuepoint.core.entity_names import name_key
+    from cuepoint.services.discovery_service import chart_curator
+
+    library = {name_key("Mike"): "Mike"}
+    linked = {4242: name_key("Mike")}
+    assert chart_curator(_owned_chart(None, "Mike"), library, linked) is None
+
+
+def test_an_account_with_the_name_of_an_artist_known_by_no_id_still_counts():
+    from cuepoint.core.entity_names import name_key
+    from cuepoint.services.discovery_service import chart_curator
+
+    library = {name_key("Mike"): "Mike"}
+    assert chart_curator(_owned_chart(None, "Mike"), library, {}) == "Mike"

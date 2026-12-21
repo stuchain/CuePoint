@@ -1870,7 +1870,8 @@ def chart_curator(
       a chart by someone else of the same name does not count.
 
     A chart no artist made counts by the name of the account that published
-    it, the only signal it carries. None when it counts for nobody.
+    it, the only signal it carries, and only for a library artist known by no
+    id (the rule above). None when it counts for nobody.
     """
     if chart.artist is not None:
         key = linked.get(chart.artist.id)
@@ -1880,7 +1881,12 @@ def chart_curator(
                 key = candidate
         return artist_names[key] if key is not None else None
     if chart.owner_name:
-        return artist_names.get(name_key(chart.owner_name))
+        candidate = name_key(chart.owner_name)
+        # The same rule as an artist's chart: an artist known by id is not
+        # matched by an account's name (Z3).
+        if candidate in set(linked.values()):
+            return None
+        return artist_names.get(candidate)
     return None
 
 
