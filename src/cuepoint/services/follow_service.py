@@ -579,19 +579,20 @@ class FollowService(IFollowService):
         never earlier than the follow's own ``seen_through``: a track Beatport
         lists later, or one the list had not read yet because the last check
         failed, is dated after the cutoff and its id is not recorded, so it is
-        new. The module docstring has the rule. ``changed`` counts the follows
+        new. A follow with no list at all (every check failed) keeps its day.
+        The module docstring has the rule. ``changed`` counts the follows
         whose day or stored ids changed; ``seen_through`` is the latest cutoff.
         """
         which = _check_which(kind, beatport_id)
         today = local_date(self._clock())
         moved: List[Follow] = []
-        latest = (today - timedelta(days=MARK_SEEN_SLACK_DAYS)).isoformat()
+        latest: Optional[str] = None
         with self._db.transaction():
             for follow in self._follows.list():
                 if which != (None, None) and (follow.kind, follow.beatport_id) != which:
                     continue
                 through = max(self._cutoff_for(follow, today), follow.seen_through)
-                latest = max(latest, through)
+                latest = through if latest is None else max(latest, through)
                 moved.extend(
                     self._follows.mark_seen(
                         through,
@@ -615,18 +616,21 @@ class FollowService(IFollowService):
                         "seen_through": latest,
                     },
                 )
+        if latest is None:
+            latest = (today - timedelta(days=MARK_SEEN_SLACK_DAYS)).isoformat()
         return {"changed": len(moved), "seen_through": latest}
 
     def _cutoff_for(self, follow: Follow, today: date) -> str:
         """The day a mark moves one follow's ``seen_through`` to (see :meth:`mark_seen`)."""
-        read_on = today
         listing = self._catalog.listing(follow.kind, follow.beatport_id)
-        if listing is not None:
-            try:
-                fetched = local_date(datetime.fromisoformat(listing.fetched_at))
-            except ValueError:
-                fetched = today
-            read_on = min(today, fetched)
+        if listing is None:
+            # Nothing was ever read, so nothing was shown: do not move the day.
+            return follow.seen_through
+        try:
+            fetched = local_date(datetime.fromisoformat(listing.fetched_at))
+        except ValueError:
+            fetched = today
+        read_on = min(today, fetched)
         return (read_on - timedelta(days=MARK_SEEN_SLACK_DAYS)).isoformat()
 
     # ----------------------------------------------------------------- check

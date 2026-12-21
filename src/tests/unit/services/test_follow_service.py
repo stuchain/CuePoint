@@ -228,6 +228,7 @@ class TestFollowing:
 
     def test_every_write_records_an_activity_event(self, db, service):
         service.add("label", 900, "Innervisions")
+        service.check()  # a follow nothing was read for has nothing to mark seen
         service.mark_seen()
         service.remove("label", 900)
         assert [
@@ -1254,3 +1255,15 @@ class TestMarkSeenDoesNotBuryUnseenReleases:
         service.mark_seen()
         service.check(refresh=True)
         assert titles(service.feed()) == ["Track 42"]
+
+    def test_mark_seen_with_no_list_at_all_keeps_the_day_and_the_releases(
+        self, service, world
+    ):
+        service.add("artist", 100, "Âme")
+        token = world.access_token
+        world.access_token = ""
+        assert service.check()["outcome"] == "no_token"
+        service.mark_seen()
+        world.access_token = token
+        service.check(refresh=True)
+        assert titles(service.feed()) == ["Track 11"]
