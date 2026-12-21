@@ -460,6 +460,13 @@ class MatchStateService(IMatchStateService):
     def accept_proposed(self, track_id: int, batch_id: Optional[str] = None) -> bool:
         """Accept what the matcher proposed, unless a user already decided.
 
+        A person's own decision is kept (DEC-067), with one exception: a track
+        they ticked that a newer search disagrees with is listed as To check, and
+        confirming it in a batch (Confirm N ticked, Sync) has to clear that, as
+        confirming it one at a time does. It is decided again, the same
+        candidate, which ends the dispute (B4). An untick, and a tick nothing
+        disagrees with, are left alone.
+
         Returns:
             True when the track's state changed. A track never matched, with
             nothing proposed, or already decided by a user is left alone.
@@ -470,10 +477,11 @@ class MatchStateService(IMatchStateService):
         track_id = self._require_track(track_id)
         with self._db.transaction(join_existing=True):
             existing = self._matches.get_match(track_id)
-            if (
-                existing is None
-                or existing.is_user_decision
-                or existing.candidate_id is None
+            if existing is None or existing.candidate_id is None:
+                return False
+            if existing.is_user_decision and not (
+                existing.state == STATE_ACCEPTED
+                and existing.newer_attempt_id is not None
             ):
                 return False
             self.accept(track_id, existing.candidate_id, batch_id)
