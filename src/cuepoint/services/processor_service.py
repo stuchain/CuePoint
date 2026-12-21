@@ -295,9 +295,21 @@ class ProcessorService(IProcessorService):
         # Execute matching
         min_accept_score = effective_settings.get("MIN_ACCEPT_SCORE", 70)
 
+        # Settings this call was given that differ from the global ones reach the
+        # matcher for this track only (C9); the global settings are never changed.
+        matcher_settings = {
+            key: value
+            for key, value in effective_settings.items()
+            if key in SETTINGS and SETTINGS[key] != value
+        }
+        extra_kwargs: Dict[str, Any] = (
+            {"settings": matcher_settings} if matcher_settings else {}
+        )
+
         with search_health.collect() as search_failures:
             best, all_candidates, queries_audit, last_qidx = (
                 self.matcher_service.find_best_match(
+                    **extra_kwargs,
                     idx=idx,
                     track_title=title_for_search,
                     track_artists_for_scoring=artists_for_scoring,

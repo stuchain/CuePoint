@@ -542,6 +542,7 @@ class IMatcherService(ABC):
         input_mix: Optional[Dict[str, object]] = None,
         input_generic_phrases: Optional[List[str]] = None,
         original_title: Optional[str] = None,
+        settings: Optional[Dict[str, Any]] = None,
     ) -> Tuple[Any, List[Any], List[Any], int]:
         """Find best Beatport match for a track.
 
@@ -560,6 +561,7 @@ class IMatcherService(ABC):
             input_generic_phrases: Optional list of generic phrases from title.
             original_title: Optional title as written (with its brackets), for the
                 review of same-title candidates.
+            settings: Optional settings for this search only (over the global ones).
 
         Returns:
             Tuple containing:

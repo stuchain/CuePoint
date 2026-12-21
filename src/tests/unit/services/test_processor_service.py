@@ -1461,3 +1461,35 @@ class TestProcessorService:
         assert result.beatport_key is None
         assert result.beatport_year is None
         assert result.beatport_bpm is None
+
+
+class TestPerTrackSettings:
+    """C9: settings given for one track reach the matcher, and only for that track."""
+
+    def test_enhanced_settings_reach_the_matcher_without_touching_the_globals(self):
+        from cuepoint.core import matcher
+        from cuepoint.models.config import SETTINGS
+        from cuepoint.services.matcher_service import MatcherService
+
+        seen = {}
+
+        def fake_search(**kwargs):
+            seen["cap"] = matcher._settings.get("MAX_QUERIES_PER_TRACK")
+            seen["global_cap"] = SETTINGS.get("MAX_QUERIES_PER_TRACK")
+            return (None, [], [], 0)
+
+        config = Mock()
+        config.get.side_effect = lambda key, default=None: default
+        service = ProcessorService(
+            beatport_service=Mock(),
+            matcher_service=MatcherService(),
+            logging_service=Mock(),
+            config_service=config,
+        )
+        base = SETTINGS["MAX_QUERIES_PER_TRACK"]
+        enhanced = {**SETTINGS, "MAX_QUERIES_PER_TRACK": base + 20}
+        with patch.object(matcher, "_best_beatport_match", fake_search):
+            service.process_track(1, Track(title="Cola", artist="CamelPhat"), enhanced)
+        assert seen == {"cap": base + 20, "global_cap": base}
+        assert SETTINGS["MAX_QUERIES_PER_TRACK"] == base
+        assert matcher._settings.get("MAX_QUERIES_PER_TRACK") == base

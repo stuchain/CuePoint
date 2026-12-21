@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from concurrent.futures import as_completed
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from cuepoint.core.mix_parser import (
     _any_phrase_token_set_in_title,
@@ -56,6 +56,31 @@ from cuepoint.models.beatport_candidate import BeatportCandidate
 from cuepoint.models.config import NEAR_KEYS, SETTINGS
 from cuepoint.utils.performance import performance_collector
 from cuepoint.utils.utils import tlog, vlog
+
+#: Settings one track's search uses in place of the global ones (C9). A context
+#: variable, not a change to ``SETTINGS``: tracks are matched in parallel.
+_overrides: contextvars.ContextVar[Optional[Dict[str, Any]]] = contextvars.ContextVar(
+    "cuepoint_matcher_settings", default=None
+)
+
+
+class _SettingsView:
+    """``SETTINGS`` as this search sees it: its own overrides first."""
+
+    def get(self, key: str, default: Any = None) -> Any:
+        override = _overrides.get()
+        if override is not None and key in override:
+            return override[key]
+        return SETTINGS.get(key, default)
+
+    def __getitem__(self, key: str) -> Any:
+        override = _overrides.get()
+        if override is not None and key in override:
+            return override[key]
+        return SETTINGS[key]
+
+
+_settings = _SettingsView()
 
 
 def _norm_key(k: Optional[str]) -> Optional[str]:
@@ -468,6 +493,47 @@ def best_beatport_match(
     input_mix: Optional[Dict[str, object]] = None,
     input_generic_phrases: Optional[List[str]] = None,
     original_title: Optional[str] = None,
+    settings: Optional[Dict[str, Any]] = None,
+) -> Tuple[
+    Optional[BeatportCandidate],
+    List[BeatportCandidate],
+    List[Tuple[int, str, int, int]],
+    int,
+]:
+    """Find the best Beatport match for a track (see ``_best_beatport_match``).
+
+    ``settings`` are used for this search only, over the global ``SETTINGS``,
+    which are never changed (C9).
+    """
+    token = _overrides.set(dict(settings) if settings else None)
+    try:
+        return _best_beatport_match(
+            idx=idx,
+            track_title=track_title,
+            track_artists_for_scoring=track_artists_for_scoring,
+            title_only_mode=title_only_mode,
+            queries=queries,
+            input_year=input_year,
+            input_key=input_key,
+            input_mix=input_mix,
+            input_generic_phrases=input_generic_phrases,
+            original_title=original_title,
+        )
+    finally:
+        _overrides.reset(token)
+
+
+def _best_beatport_match(
+    idx: int,
+    track_title: str,
+    track_artists_for_scoring: str,
+    title_only_mode: bool,
+    queries: List[str],
+    input_year: Optional[int] = None,
+    input_key: Optional[str] = None,
+    input_mix: Optional[Dict[str, object]] = None,
+    input_generic_phrases: Optional[List[str]] = None,
+    original_title: Optional[str] = None,
 ) -> Tuple[
     Optional[BeatportCandidate],
     List[BeatportCandidate],
@@ -610,8 +676,8 @@ def best_beatport_match(
         Returns:
             Maximum number of results to fetch for this query type.
         """
-        if not SETTINGS.get("ADAPTIVE_MAX_RESULTS", True):
-            return int(SETTINGS.get("MAX_SEARCH_RESULTS", 50))
+        if not _settings.get("ADAPTIVE_MAX_RESULTS", True):
+            return int(_settings.get("MAX_SEARCH_RESULTS", 50))
         ql = (q or "").lower()
         has_phrase = "(" in ql and ")" in ql
         has_mix = any(
@@ -630,14 +696,14 @@ def best_beatport_match(
         scarcity = len(visited_urls) < 6
 
         if "original mix" in ql:
-            return int(SETTINGS.get("MR_MED", 40))
+            return int(_settings.get("MR_MED", 40))
         if has_mix or has_phrase or family_full_plus_one:
             return (
-                int(SETTINGS.get("MR_HIGH", 100))
+                int(_settings.get("MR_HIGH", 100))
                 if scarcity
-                else int(SETTINGS.get("MR_MED", 40))
+                else int(_settings.get("MR_MED", 40))
             )
-        return int(SETTINGS.get("MR_LOW", 10))
+        return int(_settings.get("MR_LOW", 10))
 
     effective_input_mix = dict(input_mix or {})
     if input_generic_phrases:
@@ -818,11 +884,11 @@ def best_beatport_match(
                     input_generic_phrases, title or ""
                 )
                 if matched_generic:
-                    gen_bonus += SETTINGS.get("GENERIC_PHRASE_MATCH_BONUS", 24)
+                    gen_bonus += _settings.get("GENERIC_PHRASE_MATCH_BONUS", 24)
                 else:
                     # Penalty when searching for special phrase but only found generic mix
                     if cand_mix.get("is_original") or cand_mix.get("is_extended"):
-                        gen_bonus -= SETTINGS.get("GENERIC_PHRASE_PLAIN_PENALTY", 14)
+                        gen_bonus -= _settings.get("GENERIC_PHRASE_PLAIN_PENALTY", 14)
             except Exception:
                 pass
 
@@ -1025,7 +1091,7 @@ def best_beatport_match(
         if input_generic_phrases and matched_generic:
             seen_generic_match = True
 
-        if SETTINGS["TRACE"]:
+        if _settings["TRACE"]:
             tlog(idx, f"[scored] {u} score={final:.1f} ok={ok}")
 
     # ========================================================================
@@ -1037,19 +1103,19 @@ def best_beatport_match(
         last_q_processed = i
 
         # Check query cap (hard limit on number of queries)
-        cap = SETTINGS.get("MAX_QUERIES_PER_TRACK")
+        cap = _settings.get("MAX_QUERIES_PER_TRACK")
         if cap and i > int(cap):
             vlog(idx, f"[cap] stopping at {cap} queries")
             break
 
         # Check time budget (max time to spend on this track)
-        budget = SETTINGS.get("PER_TRACK_TIME_BUDGET_SEC")
+        budget = _settings.get("PER_TRACK_TIME_BUDGET_SEC")
         elapsed = time.perf_counter() - start
         # Always allow at least the first 5 priority queries to complete
         # Priority queries are the most important (full title + artist)
         min_priority_queries = 5
         if (
-            not SETTINGS.get("RUN_ALL_QUERIES")
+            not _settings.get("RUN_ALL_QUERIES")
             and budget
             and elapsed > budget
             and i > min_priority_queries
@@ -1061,11 +1127,11 @@ def best_beatport_match(
             (input_mix and input_mix.get("is_remix")) or (input_generic_phrases)
         )
         if remix_like_intent:
-            min_q_for_exit = SETTINGS.get("EARLY_EXIT_MIN_QUERIES_REMIX", 6)
+            min_q_for_exit = _settings.get("EARLY_EXIT_MIN_QUERIES_REMIX", 6)
         elif input_mix and input_mix.get("is_original"):
-            min_q_for_exit = SETTINGS.get("EARLY_EXIT_MIN_QUERIES_ORIGINAL", 8)
+            min_q_for_exit = _settings.get("EARLY_EXIT_MIN_QUERIES_ORIGINAL", 8)
         else:
-            min_q_for_exit = SETTINGS.get("EARLY_EXIT_MIN_QUERIES", 12)
+            min_q_for_exit = _settings.get("EARLY_EXIT_MIN_QUERIES", 12)
 
         # Execute query to find candidate URLs
         query_start_time = time.perf_counter()
@@ -1089,7 +1155,7 @@ def best_beatport_match(
         query_execution_time = time.perf_counter() - query_start_time
         q_elapsed = int(query_execution_time * 1000)
 
-        cap = SETTINGS.get("PER_QUERY_CANDIDATE_CAP")
+        cap = _settings.get("PER_QUERY_CANDIDATE_CAP")
         cap_i = (
             int(cap)
             if (isinstance(cap, (int, str)) and str(cap).isdigit())
@@ -1121,7 +1187,7 @@ def best_beatport_match(
             f"[{idx}]   q{i} -> {len(urls)} candidates (raw={len(urls_all)}, MR={mr})",
             flush=True,
         )
-        if SETTINGS.get("TRACE") or SETTINGS.get("VERBOSE"):
+        if _settings.get("TRACE") or _settings.get("VERBOSE"):
             try:
                 # Shorten for readability in console; full query is stored in queries_audit/queries_data.
                 q_disp = q if len(q) <= 200 else (q[:197] + "...")
@@ -1132,7 +1198,7 @@ def best_beatport_match(
 
         # If we ended up with 0 candidates but had raw results, it usually means
         # downstream filtering/deduplication/capping removed them. Print a hint in TRACE mode.
-        if SETTINGS.get("TRACE") and len(urls) == 0 and len(urls_all) > 0:
+        if _settings.get("TRACE") and len(urls) == 0 and len(urls_all) > 0:
             try:
                 print(
                     f"[{idx}]     note: raw results existed but 0 remained after cap/filter/dedupe",
@@ -1287,7 +1353,7 @@ def best_beatport_match(
                 elapsed_ms,
             )
 
-        with ThreadPoolExecutor(max_workers=SETTINGS["CANDIDATE_WORKERS"]) as ex:
+        with ThreadPoolExecutor(max_workers=_settings["CANDIDATE_WORKERS"]) as ex:
             try:
                 # Each fetch runs in a copy of this thread's context, so a page
                 # that cannot be fetched is recorded against this track
@@ -1300,7 +1366,7 @@ def best_beatport_match(
                 # Interpreter shutting down (e.g. "cannot schedule new futures after interpreter shutdown")
                 return (None, [], queries_audit, last_q_processed)
 
-            if SETTINGS.get("RUN_ALL_QUERIES"):
+            if _settings.get("RUN_ALL_QUERIES"):
                 for fut in as_completed(futures) if futures else []:
                     try:
                         (
@@ -1547,7 +1613,7 @@ def best_beatport_match(
         # Stop searching if we found an excellent match (saves time)
         # Only applies if RUN_ALL_QUERIES is False and we have a guard-passing candidate
 
-        if (not SETTINGS.get("RUN_ALL_QUERIES")) and best and best.guard_ok:
+        if (not _settings.get("RUN_ALL_QUERIES")) and best and best.guard_ok:
             # Check if special phrase requirement is met
             generic_ok = True
             if input_generic_phrases:
@@ -1557,8 +1623,8 @@ def best_beatport_match(
 
             # Check if score meets early exit threshold
             if (
-                SETTINGS.get("EARLY_EXIT_SCORE")
-                and best.score >= SETTINGS["EARLY_EXIT_SCORE"]
+                _settings.get("EARLY_EXIT_SCORE")
+                and best.score >= _settings["EARLY_EXIT_SCORE"]
                 # A candidate held for review is not "excellent": keep looking.
                 and not (best.reject_reason or "").startswith(REVIEW_REASON_PREFIX)
             ):
@@ -1566,7 +1632,7 @@ def best_beatport_match(
                 if i >= int(min_q_for_exit or 0):
                     # Check mix type compatibility (unless disabled)
                     mix_ok = (
-                        not SETTINGS.get("EARLY_EXIT_REQUIRE_MIX_OK", True)
+                        not _settings.get("EARLY_EXIT_REQUIRE_MIX_OK", True)
                     ) or _mix_ok_for_early_exit(
                         effective_input_mix, _parse_mix_flags(best.title), best.artists
                     )

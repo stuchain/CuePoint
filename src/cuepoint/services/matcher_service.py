@@ -7,7 +7,7 @@ Matcher Service Implementation
 Service for finding best Beatport matches for tracks.
 """
 
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from cuepoint.core.matcher import best_beatport_match
 from cuepoint.models.beatport_candidate import BeatportCandidate
@@ -36,6 +36,7 @@ class MatcherService(IMatcherService):
         input_mix: Optional[Dict[str, object]] = None,
         input_generic_phrases: Optional[List[str]] = None,
         original_title: Optional[str] = None,
+        settings: Optional[Dict[str, Any]] = None,
     ) -> Tuple[
         Optional[BeatportCandidate],
         List[BeatportCandidate],
@@ -59,6 +60,7 @@ class MatcherService(IMatcherService):
             input_generic_phrases: Optional list of generic phrases from title.
             original_title: Optional title as written (with its brackets), for the
                 review of same-title candidates.
+            settings: Optional settings for this search only (over the global ones).
 
         Returns:
             Tuple containing:
@@ -90,4 +92,5 @@ class MatcherService(IMatcherService):
             input_mix=input_mix,
             input_generic_phrases=input_generic_phrases,
             original_title=original_title,
+            settings=settings,
         )
