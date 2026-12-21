@@ -12,6 +12,7 @@ Service for managing configuration settings with support for multiple sources:
 """
 
 import os
+import shutil
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -199,7 +200,17 @@ class ConfigService(IConfigService):
                 print(f"Error in config change callback: {e}")
 
     def save(self) -> None:
-        """Save configuration to persistent storage (YAML file)."""
+        """Save configuration to persistent storage (YAML file).
+
+        Does nothing after a failed load: the file on disk is the user's, and
+        writing the defaults over it would lose their settings for good.
+        """
+        if getattr(self, "_load_failed", False):
+            print(
+                f"Warning: not saving {self.config_file}: it could not be read "
+                "at startup (a copy is kept as config.yaml.bad)"
+            )
+            return
         try:
             self.config_file.parent.mkdir(parents=True, exist_ok=True)
             text = yaml.dump(
@@ -213,6 +224,16 @@ class ConfigService(IConfigService):
                 context={"config_file": str(self.config_file)},
             ) from e
 
+    def _keep_bad_copy(self) -> None:
+        """Keep the unreadable settings file as ``config.yaml.bad`` (best effort)."""
+        try:
+            shutil.copy2(
+                self.config_file,
+                self.config_file.with_name(self.config_file.name + ".bad"),
+            )
+        except Exception as e:  # noqa: BLE001
+            print(f"Warning: could not keep a copy of {self.config_file}: {e}")
+
     def load(self) -> None:
         """Load configuration from multiple sources in priority order.
 
@@ -224,6 +245,7 @@ class ConfigService(IConfigService):
         """
         # Start with defaults
         self.config = AppConfig.default()
+        self._load_failed = False
 
         # Load from file if exists
         if self.config_file.exists():
@@ -232,8 +254,9 @@ class ConfigService(IConfigService):
                     file_data = yaml.safe_load(f) or {}
                     self.config = AppConfig.from_dict(file_data)
             except Exception as e:
-                # Log warning but continue with defaults
-                # Don't raise - allow app to start with defaults
+                # Continue with defaults, but never save over the unreadable file.
+                self._load_failed = True
+                self._keep_bad_copy()
                 print(f"Warning: Failed to load config file {self.config_file}: {e}")
 
         # Override with environment variables

@@ -8,9 +8,13 @@ Structured configuration models using dataclasses for type safety and validation
 These models work alongside the existing SETTINGS dictionary for backward compatibility.
 """
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+
+_logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -423,7 +427,28 @@ class AppConfig:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "AppConfig":
-        """Create configuration from dictionary.
+        """Create configuration from a dictionary, one section at a time.
+
+        A section that is empty, not a mapping, or holds a value of the wrong type
+        keeps its defaults; the other sections are still read.
+        """
+        config = cls.default()
+        if not isinstance(data, dict):
+            return config
+        for name, section in data.items():
+            if not isinstance(name, str) or not hasattr(config, name):
+                continue
+            try:
+                loaded = cls._from_dict_strict({name: section})
+            except Exception as error:  # noqa: BLE001 - skip only the bad section
+                _logger.warning("Ignoring config section %r: %s", name, error)
+                continue
+            setattr(config, name, getattr(loaded, name))
+        return config
+
+    @classmethod
+    def _from_dict_strict(cls, data: Dict[str, Any]) -> "AppConfig":
+        """Create configuration from dictionary (raises on a malformed section).
 
         Args:
             data: Dictionary with configuration values.
