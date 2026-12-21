@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Windows updates install again.** Since 1.0.5 the update downloaded but its installer never started, so Restart now left the old version in place (ELECTRON-F): PowerShell, which the updater used to start the installer and record how it ended, quits without doing anything when started straight from the app. It is now started through `cmd.exe`, and if it still ends without starting the installer, the app starts the installer itself. Copies on 1.0.5 or 1.0.6 still carry the old updater: their first try at the next update fails and they offer **Download**; from the next version on, updates install by themselves again.
+- **Matching the same song twice picks the same Beatport track.** When two Beatport tracks scored exactly the same, the one that loaded first won, so a second match of the same playlist could choose a different link. A tie now goes to the closer title, then to the track Beatport listed first.
 
 ## [1.0.6] - 2026-12-18
 

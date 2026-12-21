@@ -306,6 +306,24 @@ def _confidence_label(score: float) -> str:
     return "high" if score >= 95 else "medium" if score >= 85 else "low"
 
 
+def _outranks(cand: BeatportCandidate, best: BeatportCandidate) -> bool:
+    """Whether ``cand`` beats the current best (C7).
+
+    Candidates are scored in the order their pages finish loading, which is
+    timing, not Beatport's ranking. A higher score always wins; an exact tie
+    goes to the higher title similarity, then the earlier query, then the
+    earlier position in that query's results, so the same input always picks
+    the same track.
+    """
+    if cand.score != best.score:
+        return cand.score > best.score
+    return (cand.title_sim, -cand.query_index, -cand.candidate_index) > (
+        best.title_sim,
+        -best.query_index,
+        -best.candidate_index,
+    )
+
+
 def _classify_query_type(query: str, query_index: int) -> str:
     """Classify query type for metrics tracking.
 
@@ -859,7 +877,7 @@ def best_beatport_match(
         )
         candidates_log.append(cand)
 
-        if ok and (best is None or final > best.score):
+        if ok and (best is None or _outranks(cand, best)):
             best = cand
             best_is_family_shape = _is_full_title_plus_one_artist_query(qtext)
 
@@ -1419,6 +1437,10 @@ def best_beatport_match(
                         track_metrics.early_exit = True
                         track_metrics.early_exit_query_index = i
                         break
+
+    # Pages finish in timing order; keep the log in the order Beatport ranked
+    # them (query, then position) so ranks of tied candidates are stable too.
+    candidates_log.sort(key=lambda c: (c.query_index, c.candidate_index))
 
     if best:
         for c in candidates_log:
