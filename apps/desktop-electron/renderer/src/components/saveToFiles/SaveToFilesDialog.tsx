@@ -130,11 +130,20 @@ function useJobProgress(jobId: string | null): { done: number; total: number } |
     };
     let stop: (() => void) | undefined;
     let timer: number | undefined;
+    const poll = () => {
+      const read = bridge?.getJob;
+      if (read && timer === undefined) {
+        timer = window.setInterval(() => void read(jobId).then(take, () => undefined), PROGRESS_POLL_MS);
+      }
+    };
     if (bridge?.subscribeJobEvents) {
-      stop = bridge.subscribeJobEvents(jobId, (event) => take(event as Partial<EngineJobSummary>));
-    } else if (bridge?.getJob) {
-      const read = bridge.getJob;
-      timer = window.setInterval(() => void read(jobId).then(take, () => undefined), PROGRESS_POLL_MS);
+      stop = bridge.subscribeJobEvents(jobId, (event) => {
+        take(event as Partial<EngineJobSummary>);
+        // A frame with no state is the engine ending the stream (it stops after 5 minutes): carry on by asking (J4).
+        if ((event as Partial<EngineJobSummary>).state == null) poll();
+      });
+    } else {
+      poll();
     }
     return () => {
       stop?.();

@@ -215,6 +215,32 @@ describe("opening", () => {
     expect(within(row("Key")).getByText("31 files")).toBeInTheDocument();
   });
 
+  it("keeps the progress moving after the engine ends the event stream without a final state (J4)", async () => {
+    bridge.previewTagWrite.mockResolvedValue({ preview_id: "j-9", job_id: "j-9", id: "j-9", state: "queued" });
+    let finish: (value: unknown) => void = () => undefined;
+    let polled = 0;
+    bridge.getJob.mockImplementation(
+      (id: string) =>
+        new Promise((resolve) => {
+          if (id !== "j-9") return resolve({ id, state: "succeeded" });
+          polled += 1;
+          if (polled === 1) finish = resolve;
+          else resolve({ id, state: "running", progress: { completed_tracks: 900, total_tracks: 1200 } });
+        }),
+    );
+    bridge.subscribeJobEvents = vi.fn((id: string, listener: (event: unknown) => void) => {
+      listener({ id, state: "running", progress: { completed_tracks: 412, total_tracks: 1200 } });
+      // The engine's stream limit: an error frame with no state.
+      listener({ type: "error", code: "TIMEOUT", message: "Job event stream timed out" });
+      return () => undefined;
+    });
+    results["j-9"] = preview({ preview_id: "j-9" });
+    open({ count: 1200 });
+    expect(await screen.findByText("Loading 900 of 1,200 files…", undefined, { timeout: 4000 })).toBeInTheDocument();
+    finish({ id: "j-9", state: "succeeded" });
+    await ready();
+  });
+
   it("says why when the preview is refused, and offers nothing to save", async () => {
     bridge.previewTagWrite.mockRejectedValue(new Error("A file check is running; wait for it"));
     open();
