@@ -36,13 +36,20 @@ class TestAppPaths:
         assert cache_dir.exists()
         assert cache_dir.is_dir()
 
-    def test_logs_dir(self):
+    def test_logs_dir(self, monkeypatch):
         """Test logs directory."""
+        monkeypatch.delenv("CUEPOINT_HOME", raising=False)
         logs_dir = AppPaths.logs_dir()
         assert logs_dir.exists()
         assert logs_dir.is_dir()
         # Should be subdirectory of data_dir
         assert logs_dir.parent == AppPaths.data_dir()
+
+    def test_logs_dir_follows_cuepoint_home(self, tmp_path, monkeypatch):
+        """An explicit CUEPOINT_HOME (it crosses processes) holds the logs too."""
+        monkeypatch.setenv("CUEPOINT_HOME", str(tmp_path))
+        assert AppPaths.logs_dir() == tmp_path / "Logs"
+        assert (tmp_path / "Logs").is_dir()
 
     def test_exports_dir(self):
         """Test exports directory."""

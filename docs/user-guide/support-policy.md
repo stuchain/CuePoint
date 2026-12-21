@@ -75,6 +75,6 @@ When reporting issues, include a **help file** for faster resolution. **Help > G
 
 ## Log Locations
 
-- **Logs**: `~/.cuepoint/logs/cuepoint.log` (CLI) or app data `Logs/` (GUI)
+- **Logs**: `cuepoint.log` in the app data `Logs/` folder (CLI and desktop app)
 - **Crash logs**: `Logs/crashes/crash-YYYYMMDD-HHMMSS.log`
 - **Retention**: 5 log files (5MB each), 10 crash files

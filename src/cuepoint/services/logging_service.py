@@ -9,6 +9,7 @@ Design 7.1, 7.15: 5MB max, 5 backup files.
 """
 
 import logging
+import os
 import logging.handlers
 import sys
 from pathlib import Path
@@ -34,7 +35,8 @@ def _remove_legacy_log_dir(current: Path) -> None:
     """
     try:
         legacy = cuepoint_home() / "logs"
-        if not legacy.is_dir() or legacy.resolve() == current.resolve():
+        # samefile: "logs" and "Logs" are one folder on a case-insensitive disk.
+        if not legacy.exists() or os.path.samefile(legacy, current):
             return
         for old in legacy.glob("cuepoint.log*"):
             try:

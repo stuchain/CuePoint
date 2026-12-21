@@ -13,6 +13,7 @@ CuePoint v1.0 is privacy-first:
 
 from __future__ import annotations
 
+import logging
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -133,8 +134,42 @@ class DataDeletionManager:
         cache_dir.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
+    def _release_log_handlers(logs_dir: Path) -> None:
+        """Close the open stream of every file handler writing under ``logs_dir``.
+
+        The running engine holds ``cuepoint.log`` open: Windows cannot delete it, and
+        elsewhere the handler would keep writing to the deleted file. ``FileHandler.emit``
+        reopens the file on the next record when ``stream`` is ``None``.
+        """
+        try:
+            root = logs_dir.resolve()
+        except OSError:
+            return
+        loggers = [logging.getLogger("cuepoint"), logging.getLogger()]
+        for lg in loggers:
+            for h in list(lg.handlers):
+                if not isinstance(h, logging.FileHandler):
+                    continue
+                try:
+                    base = Path(h.baseFilename).resolve()
+                    if root != base and root not in base.parents:
+                        continue
+                    h.acquire()
+                    try:
+                        if h.stream is not None:
+                            try:
+                                h.stream.close()
+                            finally:
+                                h.stream = None  # type: ignore[assignment]
+                    finally:
+                        h.release()
+                except Exception:  # noqa: BLE001 - best effort
+                    pass
+
+    @staticmethod
     def clear_logs(logs_dir: Optional[Path] = None) -> None:
         logs_dir = logs_dir or AppPaths.logs_dir()
+        DataDeletionManager._release_log_handlers(logs_dir)
         if logs_dir.exists():
             # Remove all log files + crash logs (if present)
             for p in logs_dir.rglob("*"):

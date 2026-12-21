@@ -58,9 +58,33 @@ def test_clear_logs_removes_the_engine_log(engine_log):
     logs, added = engine_log
     logging.getLogger("cuepoint.engine.server").warning("MARKER-THREE")
     _flush(added)
-    DataDeletionManager.clear_logs()
     path = logs / "cuepoint.log"
+    assert "MARKER-THREE" in path.read_text("utf-8")
+    DataDeletionManager.clear_logs()
     assert not (path.exists() and "MARKER-THREE" in path.read_text("utf-8"))
+    # The engine keeps running: its next line lands in a fresh log, not a deleted file.
+    logging.getLogger("cuepoint.engine.server").warning("MARKER-AFTER")
+    _flush(added)
+    text = path.read_text("utf-8")
+    assert "MARKER-AFTER" in text and "MARKER-THREE" not in text
+
+
+def test_clear_logs_closes_the_open_handler_stream_first(engine_log, monkeypatch):
+    """Windows cannot delete a file the engine holds open: the stream must be closed first."""
+    logs, added = engine_log
+    logging.getLogger("cuepoint.engine.server").warning("MARKER-WIN")
+    _flush(added)
+    open_at_unlink: list[bool] = []
+    real_unlink = Path.unlink
+
+    def strict_unlink(self, *a, **k):
+        if self.name == "cuepoint.log":
+            open_at_unlink.extend(h.stream is not None for h in added)
+        return real_unlink(self, *a, **k)
+
+    monkeypatch.setattr(Path, "unlink", strict_unlink)
+    DataDeletionManager.clear_logs()
+    assert open_at_unlink and not any(open_at_unlink)
 
 
 def test_old_log_folder_is_deleted_once(engine_log, tmp_path):

@@ -188,9 +188,14 @@ class AppPaths:
         """Get logs directory.
 
         Returns:
-            Path to logs directory (subdirectory of data_dir).
+            ``$CUEPOINT_HOME/Logs`` when ``CUEPOINT_HOME`` is set (it crosses
+            into subprocesses and the E2E engine, so their log stays inside the
+            sandbox), otherwise ``Logs`` under data_dir.
         """
-        path = AppPaths.data_dir() / "Logs"
+        if os.environ.get(CUEPOINT_HOME_ENV, "").strip():
+            path = cuepoint_home() / "Logs"
+        else:
+            path = AppPaths.data_dir() / "Logs"
         return AppPaths._ensure_dir(path)
 
     @staticmethod
