@@ -177,7 +177,7 @@ export function PlayerBar({
   const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
   const volumeWrite = useRef<{ timer: ReturnType<typeof setTimeout> | null; last: number; value: number | null }>({
     timer: null,
-    last: 0,
+    last: Number.NEGATIVE_INFINITY,
     value: null,
   });
   const volumeHold = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -192,10 +192,10 @@ export function PlayerBar({
       if (write.value === null) return;
       const next = write.value;
       write.value = null;
-      write.last = Date.now();
+      write.last = performance.now();
       Promise.resolve(bridge()?.setVolume(next)).catch(() => setVolumeDraft(null));
     };
-    const wait = VOLUME_WRITE_MS - (Date.now() - write.last);
+    const wait = VOLUME_WRITE_MS - (performance.now() - write.last);
     if (wait <= 0) flush();
     else if (write.timer === null) write.timer = setTimeout(flush, wait);
   }, []);

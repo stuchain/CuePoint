@@ -264,14 +264,14 @@ function ToastItem({
   }, [duration, revision]);
   useEffect(() => {
     if (duration === null || closing || paused || remaining.current === null) return;
-    const startedAt = Date.now();
+    const startedAt = performance.now();
     const timer = window.setTimeout(() => {
       remaining.current = 0;
       onDismiss(id);
     }, remaining.current);
     return () => {
       window.clearTimeout(timer);
-      if (remaining.current !== null) remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt));
+      if (remaining.current !== null) remaining.current = Math.max(0, remaining.current - (performance.now() - startedAt));
     };
   }, [duration, revision, closing, paused, id, onDismiss]);
   // Gone once it has been dismissed and has left: a leaving toast takes no clicks (inert).

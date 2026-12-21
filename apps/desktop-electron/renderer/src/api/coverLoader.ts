@@ -127,7 +127,7 @@ export function createCoverLoader(options: CoverLoaderOptions = {}): CoverLoader
   function pump(): void {
     while (inFlight < maxInFlight && waiting.length > 0) {
       if (minInterval > 0) {
-        const wait = lastSent + minInterval - Date.now();
+        const wait = lastSent + minInterval - performance.now();
         if (wait > 0) {
           // Too soon after the last one: the next waits its turn, then pumps again.
           timer ??= setTimeout(() => {
@@ -136,7 +136,7 @@ export function createCoverLoader(options: CoverLoaderOptions = {}): CoverLoader
           }, wait);
           return;
         }
-        lastSent = Date.now();
+        lastSent = performance.now();
       }
       const job = waiting.shift()!;
       job.sent = true;

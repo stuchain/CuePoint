@@ -960,8 +960,8 @@ describe("seeking", () => {
 
   it("takes a far value again once the settle window has passed", async () => {
     const { supervisor, client, release } = await withDeferredSeek();
-    const now = vi.spyOn(Date, "now");
-    const t0 = Date.now();
+    const now = vi.spyOn(performance, "now");
+    const t0 = performance.now();
     now.mockReturnValue(t0);
     const seeking = supervisor.seek(42);
     release();

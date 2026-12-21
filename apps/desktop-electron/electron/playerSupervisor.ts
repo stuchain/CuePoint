@@ -304,7 +304,7 @@ export class PlayerSupervisor {
   private lastBinaryPath: string | null = null;
 
   private playback: PlaybackState = { ...IDLE_PLAYBACK };
-  private lastPushAt = 0;
+  private lastPushAt = Number.NEGATIVE_INFINITY;
   private pushTimer: NodeJS.Timeout | null = null;
 
   private readonly snapshotListeners = new Set<SnapshotListener>();
@@ -315,7 +315,7 @@ export class PlayerSupervisor {
   private levelsOk = false;
   /** Clients the meter has been tried on; one try per mpv process. */
   private meteredClients = new WeakSet<MpvClient>();
-  private lastLevelsAt = 0;
+  private lastLevelsAt = Number.NEGATIVE_INFINITY;
   private pendingLevels: { rmsDb: number; peakDb: number } | null = null;
   private levelsTimer: NodeJS.Timeout | null = null;
   /** mpv's own `idle-active`: it has nothing loaded and is playing nothing. */
@@ -910,7 +910,7 @@ export class PlayerSupervisor {
       peakDb: parseDb(map["lavfi.astats.Overall.Peak_level"]),
     };
     if (this.levelsTimer) return; // the latest reading replaces the one waiting; nothing queues
-    const wait = LEVELS_PUSH_INTERVAL_MS - (Date.now() - this.lastLevelsAt);
+    const wait = LEVELS_PUSH_INTERVAL_MS - (performance.now() - this.lastLevelsAt);
     if (wait <= 0) {
       this.flushLevels();
       return;
@@ -926,7 +926,7 @@ export class PlayerSupervisor {
     const pending = this.pendingLevels;
     this.pendingLevels = null;
     if (!pending || this.levelsListeners.size === 0) return;
-    this.lastLevelsAt = Date.now();
+    this.lastLevelsAt = performance.now();
     const reading: PlayerLevels = { ...pending, position: this.playback.positionSeconds };
     for (const listener of this.levelsListeners) listener(reading);
   }
@@ -1047,7 +1047,7 @@ export class PlayerSupervisor {
         if (target) {
           // mpv reports null while a file opens, which is no arrival either.
           if (
-            Date.now() < target.until &&
+            performance.now() < target.until &&
             (typeof value !== "number" || Math.abs(value - target.seconds) > SEEK_NEAR_S)
           ) {
             return;
@@ -1485,7 +1485,7 @@ export class PlayerSupervisor {
       }
     }
     // A newer seek or a stop has replaced or cleared the target; leave that alone.
-    if (this.seekTarget === target) target.until = Date.now() + SEEK_SETTLE_MS;
+    if (this.seekTarget === target) target.until = performance.now() + SEEK_SETTLE_MS;
     this.push(true);
   }
 
@@ -1545,7 +1545,7 @@ export class PlayerSupervisor {
     // A pause is reading its settled position: its own push carries everything.
     if (this.pauseSettling) return;
     const interval = this.options.positionPushIntervalMs ?? POSITION_PUSH_INTERVAL_MS;
-    const now = Date.now();
+    const now = performance.now();
 
     if (significant || now - this.lastPushAt >= interval) {
       if (this.pushTimer) {
@@ -1562,7 +1562,7 @@ export class PlayerSupervisor {
     this.pushTimer = setTimeout(() => {
       this.pushTimer = null;
       if (this.pauseSettling) return;
-      this.lastPushAt = Date.now();
+      this.lastPushAt = performance.now();
       const snapshot = this.getSnapshot();
       for (const listener of this.snapshotListeners) listener(snapshot);
     }, interval - (now - this.lastPushAt));
