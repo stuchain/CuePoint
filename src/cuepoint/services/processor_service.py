@@ -318,9 +318,6 @@ class ProcessorService(IProcessorService):
                 f"[{idx}] Match found: {best.title!r} - {best.artists!r} (score: {best.score:.1f})"
             )
 
-            # Fetch full track data if needed (for future use)
-            _ = self.beatport_service.fetch_track_data(best.url)
-
             # Build candidates_data list (for backward compatibility with export and UI)
             # This format matches what CandidateDialog and export functions expect
             from cuepoint.core.matcher import _camelot_key

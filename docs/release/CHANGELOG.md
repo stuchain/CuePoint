@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A queued match no longer starts while a Rekordbox refresh is being applied**; it stays queued until the refresh ends (J2).
 - **The engine no longer keeps every finished job in memory for the whole session.** Only the 200 jobs that finished most recently stay in the live list, and a job that has just ended always stays for a minute, so a long job never shows as lost when it finishes; the history stays in the database (J5).
 - **A Discover dig no longer stays "running" after a "database is locked" error.** The dig waits for a busy library, keeps what it found until it can be saved, and always ends the run (J1).
+- **A new match no longer fetches the same Beatport page twice (P2).** The extra request only added to the rate-limit load when signed out.
 - **A search cut short by a rate limit or a lost connection is no longer saved as "No match found" (N4).** The track is marked as a failed search, so "match the rest" tries it again. A blocked page keeps its old rule.
 - **Settings "Test" no longer blames your token when a network check blocks it (N3).** A Cloudflare or proxy block now says the request was blocked and to try another network.
 - **A Beatport rate limit is waited out once per search, not three times (N1).** A search told to slow down used to wait three times and send four requests, which stretched the limit; it now waits once and tries once more.

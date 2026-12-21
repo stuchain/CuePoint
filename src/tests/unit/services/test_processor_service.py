@@ -1023,14 +1023,14 @@ class TestProcessorService:
         finally:
             Path(xml_path).unlink(missing_ok=True)
 
-    def test_process_track_beatport_service_error(
+    def test_process_track_does_not_fetch_the_matched_page_again(
         self,
         mock_beatport_service,
         mock_logging_service,
         mock_config_service,
         sample_track,
     ):
-        """Test track processing when beatport service raises an error."""
+        """P2: a match asks the Beatport service for nothing more (one page, not two)."""
         from cuepoint.models.config import SETTINGS
 
         def config_get(key, default=None):
@@ -1076,9 +1076,10 @@ class TestProcessorService:
             config_service=mock_config_service,
         )
 
-        # fetch_track_data exception propagates (not caught in current implementation)
-        with pytest.raises(Exception, match="Network error"):
-            service.process_track(1, sample_track)
+        result = service.process_track(1, sample_track)
+
+        assert result.matched
+        mock_beatport_service.fetch_track_data.assert_not_called()
 
     def test_process_track_with_remix_in_title(
         self,
