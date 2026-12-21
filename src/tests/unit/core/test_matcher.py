@@ -1897,3 +1897,12 @@ class TestCandidatePreview:
         assert with_preview.score == without.score
         assert with_preview.base_score == without.base_score
         assert with_preview.guard_ok == without.guard_ok
+
+
+@pytest.mark.parametrize(
+    "key,camelot",
+    [("Am", "8A"), ("F#m", "11A"), ("Db", "3B"), ("A min", "8A"), ("8A", "8A")],
+)
+def test_camelot_key_reads_every_notation(key, camelot):
+    """C8: the signed-in catalog hands over "Am", not "A Minor"."""
+    assert _camelot_key(key) == camelot

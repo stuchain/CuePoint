@@ -199,81 +199,24 @@ def _camelot_key(key: Optional[str]) -> str:
         "A Minor" → "8A"
 
     Args:
-        key: Musical key string (e.g., "E Major", "A# Minor")
+        key: Musical key string in any notation: "E Major", "A# Minor",
+            "Am", "F#m" or a Camelot code such as "8A"
 
     Returns:
         Camelot notation (e.g., "12B", "9A") or empty string if invalid
     """
-    if not key:
+    if not key or not key.strip():
         return ""
-    s = (key or "").strip()
-    if not s:
+    from cuepoint.services.override_values import (
+        NOTATION_CAMELOT,
+        format_key,
+        parse_key,
+    )
+
+    parsed = parse_key(key.replace("♭", "b").replace("♯", "#"))
+    if parsed is None:
         return ""
-    # Normalize Unicode characters (flat/sharp symbols)
-    s = s.replace("♭", "b").replace("♯", "#")
-    s = re.sub(r"\s+", " ", s)
-    s = s.replace("–", "-").replace("—", "-").strip()
-    s = re.sub(r"(?i)\bmaj(?:or)?\b", "Major", s)
-    s = re.sub(r"(?i)\bmin(?:or)?\b", "Minor", s)
-
-    # Parse key format: "E Major", "A# Minor", etc.
-    m = re.match(r"^\s*([A-G])\s*(#|b)?\s*(major|minor)\s*$", s, flags=re.I)
-    if m:
-        letter = m.group(1).upper()
-        acc = m.group(2) or ""
-        qual = "Major" if m.group(3).lower() == "major" else "Minor"
-        note = letter + acc
-    else:
-        note, qual = None, None
-
-    # Camelot wheel mapping: (Note, Quality) -> Camelot Notation
-    cam = {
-        ("A", "Major"): "11B",
-        ("Ab", "Major"): "4B",
-        ("G#", "Major"): "4B",
-        ("B", "Major"): "1B",
-        ("Bb", "Major"): "6B",
-        ("A#", "Major"): "6B",
-        ("C", "Major"): "8B",
-        ("C#", "Major"): "3B",
-        ("Db", "Major"): "3B",
-        ("D", "Major"): "10B",
-        ("Eb", "Major"): "5B",
-        ("D#", "Major"): "5B",
-        ("E", "Major"): "12B",
-        ("F", "Major"): "7B",
-        ("F#", "Major"): "2B",
-        ("Gb", "Major"): "2B",
-        ("G", "Major"): "9B",
-        ("A", "Minor"): "8A",
-        ("Ab", "Minor"): "1A",
-        ("G#", "Minor"): "1A",
-        ("B", "Minor"): "10A",
-        ("Bb", "Minor"): "3A",
-        ("A#", "Minor"): "3A",
-        ("C", "Minor"): "5A",
-        ("C#", "Minor"): "12A",
-        ("Db", "Minor"): "12A",
-        ("D", "Minor"): "7A",
-        ("Eb", "Minor"): "2A",
-        ("D#", "Minor"): "2A",
-        ("E", "Minor"): "9A",
-        ("F", "Minor"): "4A",
-        ("F#", "Minor"): "11A",
-        ("Gb", "Minor"): "11A",
-        ("G", "Minor"): "6A",
-    }
-
-    if note and qual:
-        return cam.get((note, qual), "")
-    try:
-        parts = s.split()
-        if len(parts) == 2:
-            n, q = parts[0], parts[1].title()
-            return cam.get((n, q), "")
-    except Exception:
-        pass
-    return ""
+    return format_key(parsed[0], parsed[1], NOTATION_CAMELOT)
 
 
 @dataclass
