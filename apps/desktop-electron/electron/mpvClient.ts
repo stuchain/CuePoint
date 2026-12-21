@@ -3,6 +3,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 
+import { isLocalFilePath } from "./localFilePath";
 import { osPath } from "./longPath";
 
 /**
@@ -163,6 +164,10 @@ export const MPV_BASE_ARGS: readonly string[] = [
   "--input-default-bindings=no",
   "--input-media-keys=no",
   "--no-config",
+  // The sidecar plays files on this computer and nothing else: no YouTube helper (yt-dlp, if
+  // installed) and no scripts, as the analysis decode does (K4).
+  "--ytdl=no",
+  "--load-scripts=no",
   "--gapless-audio=yes",
   "--audio-client-name=CuePoint",
   ...MPV_RESAMPLER_ARGS,
@@ -576,6 +581,11 @@ export class MpvClient extends EventEmitter<MpvClientEventMap> {
     /** Where to start, as a per-file option. Never `pause`: mpv restores it when the file ends. */
     start?: { seconds: number },
   ): Promise<number | null> {
+    // An empty path is let through: mpv fails it at once, which is how an item with no file is
+    // reported. Any other location must be a local file, never an address (K4).
+    if (file !== "" && !isLocalFilePath(file)) {
+      throw new Error("The location is not a file on this computer");
+    }
     // A path past Windows' 259 characters is opened through the long-path prefix (HARDEN-06).
     const base = ["loadfile", osPath(file), mode];
     const load = (...rest: unknown[]) =>

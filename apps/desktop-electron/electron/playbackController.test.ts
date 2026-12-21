@@ -682,6 +682,43 @@ describe("recovering from a failure (PLAYER-10)", () => {
     goIdle();
   });
 
+  it("never hands mpv a web address: it fails the item as not a file (K4)", async () => {
+    const { player, calls, goIdle } = fakePlayer();
+    const controller = new PlaybackController(player, { failureWindowMs: 5 });
+    const notices = watch(controller);
+
+    await controller.playQueue(
+      [
+        { filePath: "https://example.com/a.mp3", title: "web" },
+        { filePath: "/music/b.flac", title: "b" },
+      ],
+      0,
+    );
+
+    expect(played(calls)).toEqual(["/music/b.flac"]);
+    const statuses = controller.queueWindow(0, 1_000).items.map((item) => item.status);
+    expect(statuses[0]).toBe("failed");
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    expect(notices[0]!.message).toBe("Could not play “web” (not a file)");
+    goIdle();
+  });
+
+  it("preloads nothing but a local file, even when the next item is an address (K4)", async () => {
+    const { player, calls, goIdle } = fakePlayer();
+    const controller = new PlaybackController(player, { failureWindowMs: 5 });
+
+    await controller.playQueue(
+      [
+        { filePath: "/music/a.flac", title: "a" },
+        { filePath: "https://example.com/b.mp3", title: "web" },
+      ],
+      0,
+    );
+
+    expect(enqueued(calls)).toEqual([""]);
+    goIdle();
+  });
+
   it("stops when every item has no path, without recursing through the queue", async () => {
     const { player, calls } = fakePlayer();
     const controller = new PlaybackController(player, { failureWindowMs: 5 });

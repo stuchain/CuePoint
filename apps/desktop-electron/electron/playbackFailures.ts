@@ -67,6 +67,8 @@ export function failureWords(reason: string | null): string {
   switch (reason) {
     case "no file path":
       return "the track has no file";
+    case "not a file":
+      return "the location is not a file on this computer";
     case "no audio output":
       return "no audio output is available";
     case "loading failed":

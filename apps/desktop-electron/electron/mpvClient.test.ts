@@ -234,6 +234,12 @@ describe("mpv arguments", () => {
     expect(args.some((a) => /crossfade|--af=|--lavfi/.test(a))).toBe(false);
   });
 
+  it("turns off the YouTube helper and scripts, so only files play (K4)", () => {
+    const args = buildMpvArgs("/tmp/x.sock");
+    expect(args).toContain("--ytdl=no");
+    expect(args).toContain("--load-scripts=no");
+  });
+
   it("appends caller-supplied arguments after the defaults", () => {
     const args = buildMpvArgs("/tmp/x.sock", ["--audio-device=foo"]);
     expect(args.at(-1)).toBe("--audio-device=foo");
@@ -878,6 +884,14 @@ describe("command wrappers", () => {
     const { server, client } = await capture();
     await client.loadFile("C:/music/track.flac");
     expect(server.received[0].command).toEqual(["loadfile", "C:/music/track.flac", "replace"]);
+  });
+
+  it("refuses a web address or other non-file location, sending mpv nothing (K4)", async () => {
+    const { server, client } = await capture();
+    for (const location of ["https://example.com/a.mp3", "ytdl://abc", "av://lavfi:sine", "edl://a;b"]) {
+      await expect(client.loadFile(location)).rejects.toThrow("not a file");
+    }
+    expect(server.received).toHaveLength(0);
   });
 
   it("can append instead, for Play Next and Add to Queue", async () => {

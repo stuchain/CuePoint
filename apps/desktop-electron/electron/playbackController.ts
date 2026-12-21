@@ -1,6 +1,7 @@
 import path from "node:path";
 
 import type { MpvEndFile, MpvStartFile } from "./mpvClient";
+import { isLocalFilePath } from "./localFilePath";
 
 type PlayerEvent =
   | { kind: "start"; info: MpvStartFile }
@@ -276,9 +277,10 @@ export class PlaybackController {
     // rather than there (PLAYER-10). A loop rather than recursion: a queue of
     // fifty thousand such items would otherwise be fifty thousand stack frames.
     let current = this.queue.current;
-    while (current && current.filePath.trim() === "") {
-      this.queue.markFailed(current.id, failureWords("no file path"));
-      this.failures.record({ title: current.title, reason: "no file path" });
+    while (current && !isLocalFilePath(current.filePath)) {
+      const reason = current.filePath.trim() === "" ? "no file path" : "not a file";
+      this.queue.markFailed(current.id, failureWords(reason));
+      this.failures.record({ title: current.title, reason });
       this.failuresInARow += 1;
       const upcoming = this.stillWorthTrying() ? this.queue.next() : null;
       if (!upcoming) {
@@ -385,7 +387,11 @@ export class PlaybackController {
     this.unnamed ??= [];
     let entryId: number | null;
     try {
-      entryId = await this.player.enqueue(upcoming.filePath);
+      // A location that is not a local file is handed over empty: mpv fails it at once and the
+      // item is reported failed, where the address itself would be fetched (K4).
+      entryId = await this.player.enqueue(
+        isLocalFilePath(upcoming.filePath) ? upcoming.filePath : "",
+      );
     } catch (error) {
       this.appendsInFlight -= 1;
       this.replayUnnamed();

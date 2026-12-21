@@ -236,6 +236,7 @@ describe("coalescing", () => {
 describe("failureWords", () => {
   it("writes each known reason as a plain sentence fragment", () => {
     expect(failureWords("no file path")).toBe("the track has no file");
+    expect(failureWords("not a file")).toBe("the location is not a file on this computer");
     expect(failureWords("no audio output")).toBe("no audio output is available");
     expect(failureWords("loading failed")).toBe("the file is missing or could not be opened");
   });
