@@ -1550,11 +1550,35 @@ def handle_get(path: str, params: Dict[str, List[str]]) -> Tuple[int, Dict[str, 
     raise not_found("NOT_FOUND", "Unknown path")
 
 
+#: The writes that are one database transaction and nothing before it but reads,
+#: so a "library busy" answer wrote nothing and the handler can run again while an
+#: import or match holds the lock. Not ``wantlist/add`` (it may read Beatport
+#: first) and not the two jobs that start Beatport work.
+_WAITING_ROUTES = frozenset(
+    {
+        WANTLIST_REMOVE_PATH,
+        WANTLIST_NOTE_PATH,
+        WANTLIST_BOUGHT_PATH,
+        FOLLOWS_ADD_PATH,
+        FOLLOWS_REMOVE_PATH,
+        FOLLOWS_SEEN_PATH,
+    }
+)
+
+
 def handle_post(path: str, raw: bytes, *, job_store: Any) -> Tuple[int, Dict[str, Any]]:
     """Answer a POST, or raise."""
     data = _body(raw)
     handler = _POST_ROUTES.get(path)
     if handler is not None:
+        if path in _WAITING_ROUTES:
+            from cuepoint.services import busy_wait
+
+            return busy_wait.retry_while_busy(
+                lambda: handler(data, job_store),
+                patience_seconds=busy_wait.REQUEST_PATIENCE_SECONDS,
+                interval_seconds=busy_wait.REQUEST_INTERVAL_SECONDS,
+            )
         return handler(data, job_store)
     again = _RUN_CONTINUE_ROUTE.match(path)
     if again:
@@ -1577,6 +1601,7 @@ def status_for(exc: BaseException) -> Tuple[int, Dict[str, Any]]:
         BeatportAPIError,
         ValidationError,
     )
+    from cuepoint.services import busy_wait
     from cuepoint.services.beatport_api_client import classify_beatport_error
 
     if isinstance(exc, ApiError):
@@ -1596,6 +1621,13 @@ def status_for(exc: BaseException) -> Tuple[int, Dict[str, Any]]:
         return 400, error_payload(INVALID_REQUEST, exc.message)
     if isinstance(exc, (DiscoverUnavailableError, LibraryUnavailableError)):
         return 503, error_payload("LIBRARY_UNAVAILABLE", str(exc))
+    if busy_wait.database_busy(exc):
+        from cuepoint.engine.sets_api import LIBRARY_BUSY, LIBRARY_BUSY_MESSAGE
+
+        # Another writer (an import, a match) held the lock longer than the
+        # request waited: a refusal to try again, not a reported bug.
+        _logger.warning("[discover] library busy: %s", exc)
+        return 503, error_payload(LIBRARY_BUSY, LIBRARY_BUSY_MESSAGE)
     _logger.warning("[discover] request failed: %s", exc, exc_info=exc)
     return 500, error_payload("DISCOVER_FAILED", str(exc))
 

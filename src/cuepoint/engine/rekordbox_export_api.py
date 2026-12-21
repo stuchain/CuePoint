@@ -54,6 +54,7 @@ EXPORT-07 can offer the right next step rather than pattern-match a sentence:
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable, Dict, List, Sequence, Tuple
 
 from cuepoint.engine.api_errors import ApiError, bad_request, error_payload, not_found
@@ -66,6 +67,7 @@ HISTORY_LIMIT_DEFAULT = 20
 #: client, so the renderer's copy can be compared with this one.
 SOURCE_REFUSED = "REKORDBOX_EXPORT_SOURCE_REFUSED"
 DESTINATION_REFUSED = "REKORDBOX_EXPORT_DESTINATION_REFUSED"
+_logger = logging.getLogger(__name__)
 LIBRARY_BUSY = "LIBRARY_BUSY"
 #: A newer preview stopped this one (PYTHON-1P); the dialog has already dropped it.
 PREVIEW_SUPERSEDED = "REKORDBOX_EXPORT_PREVIEW_SUPERSEDED"
@@ -386,6 +388,13 @@ def status_for(exc: BaseException) -> Tuple[int, Dict[str, Any]]:
         return 400, error_payload("INVALID_REQUEST", exc.message)
     if isinstance(exc, RekordboxExportUnavailableError):
         return 503, error_payload("LIBRARY_UNAVAILABLE", str(exc))
+    from cuepoint.services import busy_wait
+
+    if busy_wait.database_busy(exc):
+        from cuepoint.engine import sets_api
+
+        _logger.warning("[export] library busy: %s", exc)
+        return 503, error_payload(sets_api.LIBRARY_BUSY, sets_api.LIBRARY_BUSY_MESSAGE)
     return 500, error_payload("REKORDBOX_EXPORT_FAILED", str(exc))
 
 

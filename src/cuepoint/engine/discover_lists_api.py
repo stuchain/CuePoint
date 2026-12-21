@@ -166,7 +166,17 @@ def handle_get(path: str, params: Dict[str, List[str]]) -> Tuple[int, Dict[str, 
 
 
 def handle_post(path: str, raw: bytes) -> Tuple[int, Dict[str, Any]]:
-    """Answer a POST, or raise."""
+    """Answer a POST, or raise; a busy library is waited for (each is one write)."""
+    from cuepoint.services import busy_wait
+
+    return busy_wait.retry_while_busy(
+        lambda: _post(path, raw),
+        patience_seconds=busy_wait.REQUEST_PATIENCE_SECONDS,
+        interval_seconds=busy_wait.REQUEST_INTERVAL_SECONDS,
+    )
+
+
+def _post(path: str, raw: bytes) -> Tuple[int, Dict[str, Any]]:
     data = _body(raw)
     if path == LIST_CREATE_PATH:
         return 200, list_create(data)

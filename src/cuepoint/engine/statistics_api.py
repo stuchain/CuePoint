@@ -282,6 +282,13 @@ def status_for(exc: BaseException) -> Tuple[int, Dict[str, Any]]:
     if isinstance(exc, StatisticsUnavailableError):
         _logger.warning("[statistics] the library is unavailable: %s", exc)
         return 503, error_payload(UNAVAILABLE, "The library is not available")
+    from cuepoint.services import busy_wait
+
+    if busy_wait.database_busy(exc):
+        from cuepoint.engine import sets_api
+
+        _logger.warning("[statistics] library busy: %s", exc)
+        return 503, error_payload(sets_api.LIBRARY_BUSY, sets_api.LIBRARY_BUSY_MESSAGE)
     _logger.warning("[statistics] request failed: %s", exc, exc_info=exc)
     return 500, error_payload(FAILED, str(exc))
 
