@@ -384,13 +384,53 @@ def written_values(
     return values, missing
 
 
+#: The slots that hold a BPM: written as text in ID3 and Vorbis, a whole number in MP4.
+_BPM_SLOTS = frozenset({"TBPM", "BPM", "tmpo"})
+
+
+def _same_number(held: Any, wanted: Any) -> bool:
+    try:
+        return float(str(held).strip()) == float(str(wanted).strip())
+    except ValueError:
+        return False
+
+
+def _same_value(before: FieldValue, after: FieldValue) -> bool:
+    """Whether a file already holds what a write would leave there (T4).
+
+    Equal, or equal in meaning: a BPM is compared as a number (``128.00`` holds
+    128), and a comment by its text alone, whatever its language and description
+    (a file's hidden comments, such as iTunSMPB, are not a reason to rewrite the
+    one that reads the same). Anything else must match exactly.
+    """
+    if before == after:
+        return True
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return False
+    if set(before) != set(after):
+        return False
+    for slot, held in before.items():
+        wanted = after[slot]
+        if held == wanted:
+            continue
+        if slot == "COMM":
+            held_texts = {tuple(entry[2]) for entry in held}
+            if all(tuple(entry[2]) in held_texts for entry in wanted):
+                continue
+        elif slot in _BPM_SLOTS and len(held) == len(wanted):
+            if all(_same_number(a, b) for a, b in zip(held, wanted)):
+                continue
+        return False
+    return True
+
+
 def _held(before: FieldValue, after: FieldValue, keep_existing: bool) -> Optional[str]:
     """Why a field is left alone, or None to write it.
 
     A file already holding the value is ``unchanged``; with ``keep_existing`` a
     file holding any other value is ``file_has_value``.
     """
-    if before == after:
+    if _same_value(before, after):
         return FIELD_UNCHANGED
     if keep_existing and display_value(before) is not None:
         return FIELD_FILE_HAS_VALUE

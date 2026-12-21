@@ -2262,3 +2262,33 @@ class TestMigratedAtomsAreNotWrittenFields:
         restored = world.service().restore("restore-1", job_id="job-1")
         assert restored.failed == 0 and restored.restored == len(rows)
         assert tag_dump(path) == dumped
+
+
+# --- T4: a value the file holds in another spelling is not a change ----------
+
+
+def test_the_same_bpm_spelled_128_00_is_not_planned_as_a_change():
+    from cuepoint.data.tag_fields import FORMAT_ID3, predicted_value
+    from cuepoint.services.tag_write_service import _held, bpm_text
+
+    before = {"TBPM": ["128.00"]}
+    after = predicted_value(FORMAT_ID3, "bpm", bpm_text(128.0), before)
+    assert _held(before, after, keep_existing=False) == "unchanged"
+    other = predicted_value(FORMAT_ID3, "bpm", bpm_text(128.5), before)
+    assert _held(before, other, keep_existing=False) is None
+
+
+def test_the_same_comment_text_in_another_language_is_not_planned_as_a_change():
+    from cuepoint.data.tag_fields import FORMAT_ID3, predicted_value
+    from cuepoint.services.tag_write_service import _held
+
+    before = {
+        "COMM": [
+            ["eng", "", ["Great track"]],
+            ["eng", "iTunSMPB", [" 00000000 00000210 000007E8"]],
+        ]
+    }
+    after = predicted_value(FORMAT_ID3, "comment", "Great track", before)
+    assert _held(before, after, keep_existing=False) == "unchanged"
+    other = predicted_value(FORMAT_ID3, "comment", "Another", before)
+    assert _held(before, other, keep_existing=False) is None
