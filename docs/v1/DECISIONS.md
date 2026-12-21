@@ -7252,7 +7252,7 @@ it decided.
 - **Windows are destroyed, not closed**, so a page's `beforeunload` cannot keep one open.
 - **The log.** `beatport-signin.log`, next to `cuepoint.log` (Windows
   `%LOCALAPPDATA%\CuePoint\Logs`, macOS `~/Library/Application Support/CuePoint/Logs`; the
-  Electron logs folder, Windows `%APPDATA%\CuePoint\logs` and macOS `~/Library/Logs/CuePoint`, if
+  Electron logs folder, Windows `%APPDATA%\@cuepoint\desktop-electron\logs` and macOS `~/Library/Logs/@cuepoint/desktop-electron`, if
   the engine has not said where in 30 s; lines are kept until then, and the engine is asked again
   every 5 s afterwards, so later lines move to its folder with one line saying the earlier ones
   went to the fallback folder), always on, one line per event, 256 KB then rotated once to

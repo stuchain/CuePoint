@@ -345,7 +345,7 @@ signed in. If you are not, CuePoint wrote what happened to `beatport-signin.log`
 - macOS: `~/Library/Application Support/CuePoint/Logs/beatport-signin.log`
 
 If CuePoint was slow to start, the first lines may be in
-`%APPDATA%\CuePoint\logs` (Windows) or `~/Library/Logs/CuePoint` (macOS) instead.
+`%APPDATA%\@cuepoint\desktop-electron\logs` (Windows) or `~/Library/Logs/@cuepoint/desktop-electron` (macOS) instead.
 
 **Help → Get help → Open logs folder** opens that folder. The
 log has no password or sign-in in it, so you can send it as it is when you report

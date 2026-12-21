@@ -88,8 +88,11 @@ describe("the menus on each platform", () => {
   it("gives macOS its CuePoint menu: About, Settings (Cmd+,), Quit", () => {
     const { items } = template("darwin");
     const app = submenu(top(items, "CuePoint")).filter((item) => item.type !== "separator");
-    expect(app.map(labelOf)).toEqual(["About CuePoint", "Settings", "hide", "hideOthers", "unhide", "quit"]);
+    expect(app.map(labelOf)).toEqual(["About CuePoint", "Settings", "Hide CuePoint", "hideOthers", "unhide", "Quit CuePoint"]);
     expect(app[1]!.accelerator).toBe("CmdOrCtrl+,");
+    // Named, not left to Electron's role label, which uses the package name (V1).
+    expect(app.find((item) => item.role === "hide")!.label).toBe("Hide CuePoint");
+    expect(app.find((item) => item.role === "quit")!.label).toBe("Quit CuePoint");
   });
 
   it("puts Settings in File with Ctrl+, on Windows and Linux, About in Help", () => {

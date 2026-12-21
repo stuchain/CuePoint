@@ -180,11 +180,12 @@ export function buildMenuTemplate({
         about,
         settings,
         { type: "separator" },
-        { role: "hide" },
+        // Named here: a bare role is labelled with the app's package name in an unpackaged-name build (V1).
+        { role: "hide", label: "Hide CuePoint" },
         { role: "hideOthers" },
         { role: "unhide" },
         { type: "separator" },
-        { role: "quit" },
+        { role: "quit", label: "Quit CuePoint" },
       ],
     });
   }
