@@ -109,6 +109,8 @@ export interface BeatportAuthOptions {
   breadcrumb?: (message: string) => void;
   /** The token-free sign-in log (`beatport-signin.log`); the log itself keeps secrets out. */
   log?: SignInLogFn;
+  /** Whether the computer has a network (`net.isOnline()`); a failed renewal waits for it, then retries at once. */
+  isOnline?: () => boolean;
   now?: () => number;
   pollMs?: number;
   refreshWaitMs?: number;
@@ -147,6 +149,9 @@ type Verdict =
  * first failure, the second and the third; the last repeats.
  */
 export const VERIFY_BACKOFF_MS: readonly number[] = [2_000, 5_000, 15_000, 30_000];
+
+/** While the computer is offline after a failed renewal: how often to look for the network. */
+export const OFFLINE_POLL_MS = 15_000;
 
 /** After a failed renewal: how long to wait before the next try (the last one repeats). */
 export const RENEW_BACKOFF_MS: readonly number[] = [60_000, 5 * 60_000, 15 * 60_000];
@@ -565,6 +570,13 @@ export class BeatportAuth {
       this.options.breadcrumb?.("beatport sign-in could not be renewed");
       this.options.broadcast(this.status());
     }
+    if (this.options.isOnline && !this.options.isOnline()) {
+      // Offline: a long backoff would outlast the outage. Look for the network cheaply, and renew
+      // at once on the first online reading; the backoff step is not used up meanwhile.
+      this.note("renew", { outcome: "offline" });
+      this.watchForNetwork();
+      return;
+    }
     const wait = RENEW_BACKOFF_MS[Math.min(this.retry, RENEW_BACKOFF_MS.length - 1)]!;
     this.note("renew", { outcome: "failed", backoff_s: Math.round(wait / 1000) });
     this.scheduleRetry(wait);
@@ -705,6 +717,28 @@ export class BeatportAuth {
       },
       Math.min(delay, 2 ** 31 - 1),
     );
+    this.refreshTimer.unref?.();
+  }
+
+  /** Poll `isOnline` until the network is back, then renew at once. */
+  private watchForNetwork(): void {
+    this.cancelRefreshTimer();
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null;
+      if (this.options.isOnline && !this.options.isOnline()) {
+        // The token's end may pass while offline: say so, as a failed renewal would.
+        const stored = this.options.store.load();
+        const end = stored ? expiryMs(stored.expires_at) : null;
+        if (end !== null && end <= this.now() && !this.expired) {
+          this.expired = true;
+          this.options.breadcrumb?.("beatport sign-in could not be renewed");
+          this.options.broadcast(this.status());
+        }
+        this.watchForNetwork();
+        return;
+      }
+      void this.refreshNow();
+    }, OFFLINE_POLL_MS);
     this.refreshTimer.unref?.();
   }
 

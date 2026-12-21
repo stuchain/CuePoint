@@ -357,6 +357,7 @@ function beatportAuth(): BeatportAuth {
     fetch: netFetch,
     apiBase: endpoints.apiBase,
     envTokenSet: () => (process.env.BEATPORT_ACCESS_TOKEN ?? "").trim() !== "",
+    isOnline: () => net.isOnline(),
     broadcast: (status) => {
       // Only the main window has the bridge; the sign-in windows have no preload.
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("beatport:authChanged", status);

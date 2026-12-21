@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The engine started by hand refuses to run without CUEPOINT_TOKEN unless CUEPOINT_DEV_NO_AUTH=1 is set, refuses requests whose Host is not this computer, and answers unsupported methods and oversized headers in its usual JSON error (K5, I4).**
 - **Exporting the review list to CSV or Excel, and the command line's result CSVs, no longer turn a title that starts with = + - or @ into a spreadsheet formula (K2).**
 - **An error that keeps repeating is reported once per launch instead of on every retry (Y2).**
+- After being offline for a while, the Beatport sign-in renews as soon as the network is back instead of staying expired for up to 15 minutes. (N5)
 - Two quick Play requests: a slow one on a big list no longer replaces the track you picked after it. (Q3)
 - Pressing Reload twice on the recovery page opens one window, and closing a stray extra window no longer stops Beatport sign-in renewal. (Y4)
 - Shutting down or logging off Windows with CuePoint open no longer makes the next start say it did not close properly. (L2)

@@ -4,6 +4,7 @@ import {
   BeatportAuth,
   type BeatportAuthOptions,
   REFRESH_WAIT_MS,
+  OFFLINE_POLL_MS,
   RENEW_BACKOFF_MS,
   SESSION_READ_TIMEOUT_MS,
   SITE_SIGNED_OUT_RETRY_MS,
@@ -1198,6 +1199,40 @@ describe("renewing", () => {
     await vi.advanceTimersByTimeAsync(RENEW_BACKOFF_MS[2]!);
     expect(t.host.sessionReads).toBe(reads + 3);
     expect(t.host.opened).toHaveLength(1);
+  });
+
+  it("while offline after a failed renewal, looks for the network every 15 s and renews at once when it is back (N5)", async () => {
+    let online = false;
+    const t = setup(
+      {
+        "first-token-aaaa": user(T0 + 10 * MIN),
+        "second-token-bbbb": { body: { active: true, username: "anna", exp: null } },
+      },
+      { isOnline: () => online },
+    );
+    t.host.onOpen = (surface) => surface.sendBearer("first-token-aaaa");
+    t.host.session = sessionJson("first-token-aaaa", T0 + 10 * MIN);
+    await t.auth.signIn();
+    t.host.opened.length = 0;
+    t.host.onOpen = () => undefined;
+    t.host.session = new Error("offline");
+    t.host.sessionReads = 0;
+
+    // The first read fails, one hidden window finds nothing, and the token then ends offline.
+    await vi.advanceTimersByTimeAsync(10 * MIN + REFRESH_WAIT_MS + 5000);
+    expect(t.auth.status().state).toBe("expired");
+    const readsOffline = t.host.sessionReads;
+
+    // Offline: only cheap looks, no reads, however long it lasts (far past the 1/5/15-minute steps).
+    await vi.advanceTimersByTimeAsync(20 * MIN);
+    expect(t.host.sessionReads).toBe(readsOffline);
+
+    // The network returns: the next look renews at once, not up to 15 minutes later.
+    online = true;
+    t.host.session = sessionJson("second-token-bbbb", T0 + 60 * MIN);
+    await vi.advanceTimersByTimeAsync(OFFLINE_POLL_MS + 1000);
+    expect(t.store.value?.token).toBe("second-token-bbbb");
+    expect(t.auth.status().state).toBe("signed_in");
   });
 
   it("recovers from expired when the endpoint serves a new token again", async () => {
