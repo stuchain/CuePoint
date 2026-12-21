@@ -29,7 +29,7 @@ describe("ConfirmDialog", () => {
     );
     const act = screen.getByRole("button", { name: "Delete Set" });
     expect(act).toHaveAttribute("aria-busy", "true");
-    expect(act).toBeDisabled();
+    expect(act).toHaveAttribute("aria-disabled", "true");
     const header = screen.getByRole("dialog").querySelector<HTMLElement>(".cp-modal__header")!;
     expect(within(header).getByRole("button", { name: "Close" })).toHaveAttribute("aria-disabled", "true");
   });

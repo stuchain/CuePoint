@@ -945,7 +945,7 @@ describe("Sign in to Beatport (F4 B)", () => {
     );
     const button = await screen.findByRole("button", { name: "Sign in to Beatport" });
     fireEvent.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
+    await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "true"));
     expect(beatportSignIn).toHaveBeenCalledTimes(1);
     await act(async () => finish());
     await waitFor(() => expect(button).toBeEnabled());

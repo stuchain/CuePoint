@@ -786,7 +786,7 @@ describe("the pictures of the follow list", () => {
     running = true;
     fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
     await waitFor(() => expect(bridge.startFollowsCheck).toHaveBeenCalledTimes(2), LOADED);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toBeDisabled(), LOADED);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check again" })).toHaveAttribute("aria-disabled", "true"), LOADED);
     expect(nav.querySelectorAll("img")).toHaveLength(3);
   });
 

@@ -49,7 +49,38 @@ describe("Button", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it("is disabled while loading, so a job cannot be started twice", async () => {
+  it("keeps keyboard focus while loading, and still ignores clicks (A6)", async () => {
+    const onClick = vi.fn();
+    const { rerender } = render(<Button onClick={onClick}>Match</Button>);
+    const button = screen.getByRole("button");
+    button.focus();
+    rerender(
+      <Button loading onClick={onClick}>
+        Match
+      </Button>,
+    );
+    expect(document.activeElement).toBe(button);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(button);
+    await userEvent.keyboard("{Enter}");
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("keeps focus while soft-disabled, and ignores clicks (A6)", async () => {
+    const onClick = vi.fn();
+    render(
+      <Button softDisabled onClick={onClick}>
+        Follow
+      </Button>,
+    );
+    const button = screen.getByRole("button");
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("is aria-disabled while loading, so a job cannot be started twice", async () => {
     const onClick = vi.fn();
     render(
       <Button loading onClick={onClick}>
@@ -58,7 +89,7 @@ describe("Button", () => {
     );
 
     const button = screen.getByRole("button");
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
 
     await userEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();

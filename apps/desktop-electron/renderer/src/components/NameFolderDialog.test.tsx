@@ -100,7 +100,7 @@ describe("working and greyed", () => {
 
   it("shows the button working while it works", () => {
     show({ busy: true });
-    expect(screen.getByRole("button", { name: "Create the Set" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create the Set" })).toHaveAttribute("aria-disabled", "true");
   });
 });
 

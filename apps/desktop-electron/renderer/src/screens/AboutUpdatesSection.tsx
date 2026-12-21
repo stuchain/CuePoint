@@ -183,7 +183,7 @@ export function AboutUpdatesSection({ actions }: { actions?: ReactNode } = {}) {
       {status === "ready" && <ReadyActions />}
       <SettingsActions>
         {checkable && (
-          <Button variant="secondary" disabled={busy} onClick={() => void bridge?.check().catch(() => undefined)}>
+          <Button variant="secondary" softDisabled={busy} onClick={() => void bridge?.check().catch(() => undefined)}>
             Check for updates
           </Button>
         )}

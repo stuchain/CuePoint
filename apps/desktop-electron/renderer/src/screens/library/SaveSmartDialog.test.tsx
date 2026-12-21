@@ -171,7 +171,7 @@ describe("when the engine refuses", () => {
   it("says it is working while it works", () => {
     show({ busy: true });
     const save = screen.getByRole("button", { name: "Save" });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute("aria-disabled", "true");
     expect(save).toHaveAttribute("aria-busy", "true");
   });
 });

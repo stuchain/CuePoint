@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A job's progress no longer stops updating when one follower of it leaves and another joins in the same moment. (M1)
 - Stopping the engine no longer leaves a late force-kill aimed at its old process number. (M2)
 - A computer that sleeps while CuePoint is starting no longer makes it give up on the engine when it wakes. (L3)
+- A button that is working (Match, Save, Follow, Sign in, Check for updates) no longer drops keyboard focus to the page while it works; it looks disabled and ignores clicks but stays in the Tab order. (A6)
 - Name filters in Clean's playlists, the pickers, Discover's scope dialog and genre list, and suggestions now ignore accents, so "cafe" finds "Café" and "ame" finds "Âme". (A5)
 - Pressing Reset to defaults in Settings no longer drops keyboard focus when the button goes away; focus moves to the notification's Undo. (A3)
 - After jumping into a notification with Alt+T, pressing Undo or the close button now puts keyboard focus back where it was instead of dropping it to the page. (A2)

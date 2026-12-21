@@ -52,7 +52,7 @@ export function BeatportSignInButton({ label, hint, onDone }: BeatportSignInButt
     <>
       {problem ? <span role="alert">{problem}</span> : null}
       <Hint text={hint}>
-        <Button variant="primary" disabled={busy} onClick={() => void signIn()}>
+        <Button variant="primary" softDisabled={busy} onClick={() => void signIn()}>
           {label}
         </Button>
       </Hint>

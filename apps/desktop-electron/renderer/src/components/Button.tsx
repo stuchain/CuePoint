@@ -26,6 +26,12 @@ export type ButtonVariant =
 interface ButtonBaseProps extends Omit<ComponentPropsWithRef<"button">, "children"> {
     variant?: ButtonVariant;
     loading?: boolean;
+    /**
+     * Looks and acts disabled but stays a focus stop (aria-disabled, with a click guard). For the
+     * button that was just pressed and is waiting on its own work: a real `disabled` makes Chromium
+     * drop focus to the page (A6).
+     */
+    softDisabled?: boolean;
     /** `"sm"` is for rows and chips (T12): 80% of the control height. */
     size?: "sm";
     /**
@@ -72,6 +78,7 @@ export function Button(props: ButtonProps) {
     const {
         variant = "secondary",
         loading = false,
+        softDisabled = false,
         size,
         icon,
         iconEnd,
@@ -80,9 +87,13 @@ export function Button(props: ButtonProps) {
         children,
         className = "",
         disabled,
+        onClick,
         ...rest
     } = props;
-    const isDisabled = disabled || loading;
+    // A loading button is aria-disabled with a click guard, not `disabled`: Chromium takes focus
+    // off a button that becomes disabled, which dropped a keyboard user (and a screen reader)
+    // to the page while their action ran (A6).
+    const isDisabled = disabled;
     const look = variant === "standard" ? "secondary" : variant;
     const classes = [
         "cp-btn",
@@ -100,6 +111,14 @@ export function Button(props: ButtonProps) {
             type="button"
             className={classes}
             disabled={isDisabled}
+            aria-disabled={(loading || softDisabled) && !disabled ? true : undefined}
+            onClick={
+                loading || softDisabled
+                    ? (event) => {
+                          event.preventDefault();
+                      }
+                    : onClick
+            }
             aria-busy={loading ? true : undefined}
             aria-haspopup={menu ? "menu" : undefined}
             {...rest}

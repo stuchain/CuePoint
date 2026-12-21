@@ -183,7 +183,7 @@ describe("Check for updates", () => {
   it.each(["checking", "downloading"] as const)("is disabled while %s", async (status) => {
     setup({ status, version: "1.0.0-test.2", progress: 5 });
     await screen.findByText(/\(build abc1234\)/);
-    expect(screen.getByRole("button", { name: "Check for updates" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Check for updates" })).toHaveAttribute("aria-disabled", "true");
   });
 });
 

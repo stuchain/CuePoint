@@ -179,7 +179,7 @@ function SignInButton() {
           {problem}
         </span>
       ) : null}
-      <Button variant="primary" size="sm" className="cp-status__sign-in" disabled={busy} onClick={() => void start()}>
+      <Button variant="primary" size="sm" className="cp-status__sign-in" softDisabled={busy} onClick={() => void start()}>
         Sign in to Beatport
       </Button>
     </>

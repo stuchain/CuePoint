@@ -56,7 +56,7 @@ export function FollowButton({ kind, beatportId, name, followed: initial }: Foll
     <Button
       variant="secondary"
       icon={followed ? "check" : "plus"}
-      disabled={busy}
+      softDisabled={busy}
       onClick={() => void toggle()}
     >
       {followed ? "Following" : "Follow"}
