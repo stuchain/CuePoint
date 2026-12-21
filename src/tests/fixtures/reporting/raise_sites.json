@@ -336,10 +336,6 @@
     "holds": "a file path (it can name the user's folders and files); exception or error text from the OS or a library; an OSError quotes its filename",
     "verdict": "corpus"
   },
-  "cuepoint/data/playlist_file.py::parse_m3u::Playlist file not found: {quoted(playlist_path)}": {
-    "holds": "a file path (it can name the user's folders and files)",
-    "verdict": "corpus"
-  },
   "cuepoint/data/providers.py::get_active_provider::{F001_PROVIDER_MISSING}: Provider '{name}' not found. Available: {available}": {
     "holds": "a playlist, collection, tag, chapter or Set name",
     "verdict": "corpus"
@@ -3326,16 +3322,6 @@
     "verdict": "corpus"
   },
   "log::cuepoint/services/processor_service.py::ProcessorService.process_playlist::Processing track {idx}/{total}": {
-    "holds": "exception text",
-    "reason": "values are our own constants, numbers and names",
-    "verdict": "exempt"
-  },
-  "log::cuepoint/services/processor_service.py::ProcessorService.process_playlist_from_m3u::[m3u] Using parallel processing with {track_workers} workers for {len(inputs)} tracks": {
-    "holds": "a length, exception text",
-    "reason": "integers: ids, counts and lengths the code has already checked as numbers",
-    "verdict": "exempt"
-  },
-  "log::cuepoint/services/processor_service.py::ProcessorService.process_playlist_from_m3u::[m3u] Using sequential processing (TRACK_WORKERS={track_workers})": {
     "holds": "exception text",
     "reason": "values are our own constants, numbers and names",
     "verdict": "exempt"

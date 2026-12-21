@@ -99,7 +99,6 @@ class TestMypyValidation:
                 "beatport_api.py",
                 "beatport_api_client.py",
                 "tag_writer.py",
-                "playlist_file.py",
                 "playlist_writer.py",
                 "inventory_service.py",
             ]

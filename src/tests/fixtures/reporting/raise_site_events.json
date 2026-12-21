@@ -1102,35 +1102,6 @@
     }
   },
   {
-    "name": "cuepoint/data/playlist_file.py::parse_m3u::Playlist file not found: {quoted(playlist_path)}",
-    "ctx": {
-      "home": "/Users/anna",
-      "user_name": "anna",
-      "app_roots": [],
-      "tokens": []
-    },
-    "input": {
-      "exception": {
-        "values": [
-          {
-            "type": "FileNotFoundError",
-            "value": "Playlist file not found: \"/Users/anna/Music/Lovin' You (Ol' Skool Mix).m3u\""
-          }
-        ]
-      }
-    },
-    "expected": {
-      "exception": {
-        "values": [
-          {
-            "type": "FileNotFoundError",
-            "value": "Playlist file not found: \"<home>/<dir>/<file>.m3u\""
-          }
-        ]
-      }
-    }
-  },
-  {
     "name": "cuepoint/data/providers.py::get_active_provider::{F001_PROVIDER_MISSING}: Provider '{name}' not found. Available: {available}",
     "ctx": {
       "home": "/Users/anna",

@@ -299,7 +299,7 @@ def test_the_phase_journey(engine, library_db, tmp_path):  # noqa: F811
         written[extension] = destination
     copied = get(engine, "/api/v1/sets/set-list/text", set_id=set_id)["text"]
     assert written["txt"].read_text(encoding="utf-8") == copied
-    from cuepoint.data.playlist_file import parse_m3u
+    from tests.fixtures.m3u_reader import parse_m3u
 
     listed = [
         Path(path).name for path, _title, _artist in parse_m3u(str(written["m3u8"]))

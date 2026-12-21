@@ -32,7 +32,7 @@ from typing import List
 
 import pytest
 
-from cuepoint.data.playlist_file import parse_m3u
+from tests.fixtures.m3u_reader import parse_m3u
 from cuepoint.data.set_list_file import (
     CSV_COLUMNS,
     EXTENSIONS,

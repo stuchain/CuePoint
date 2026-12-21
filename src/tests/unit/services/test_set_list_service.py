@@ -322,7 +322,7 @@ class TestSave:
     def test_the_m3u8_lists_a_missing_file_and_every_repeat(
         self, lib, friday, tmp_path
     ):
-        from cuepoint.data.playlist_file import parse_m3u
+        from tests.fixtures.m3u_reader import parse_m3u
 
         set_id, _ = friday
         target = tmp_path / "friday.m3u8"
@@ -453,7 +453,6 @@ def test_nothing_on_this_path_imports_an_audio_reader():
             "mutagen",
             "tag_writer",
             "tag_fields",
-            "read_title_artist_from_file",
         ):
             assert reader not in text, f"{module} mentions {reader}"
 

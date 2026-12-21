@@ -278,16 +278,3 @@ def test_the_embedded_picture_read_opens_the_prefixed_path_on_windows(
     artwork.inspect_embedded(LONG)
 
     assert opened == ["\\\\?\\" + LONG]
-
-
-def test_the_playlist_tag_read_opens_the_prefixed_path_on_windows(windows, monkeypatch):
-    import mutagen
-
-    from cuepoint.data import playlist_file
-
-    opened = []
-    monkeypatch.setattr(mutagen, "File", lambda path, *a, **k: opened.append(path))
-
-    playlist_file._read_mutagen_auto_title_artist(LONG)
-
-    assert opened == ["\\\\?\\" + LONG]
