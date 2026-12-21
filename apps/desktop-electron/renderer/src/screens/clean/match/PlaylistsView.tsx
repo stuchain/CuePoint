@@ -42,6 +42,7 @@ import { SyncPlaylistDialog } from "./SyncPlaylistDialog";
 import { WHOLE_LIBRARY_NAME } from "./useCleanPlaylists";
 import type { ReviewSource } from "./useMatchReview";
 import "./playlists.css";
+import { foldForSearch } from "../../../format/foldForSearch";
 
 interface PlaylistsViewProps {
   data: CleanPlaylists | null;
@@ -109,7 +110,7 @@ function folderPrefix(path: string): string {
 
 function matches(playlist: CleanPlaylistStatus, text: string): boolean {
   if (!text) return true;
-  return `${displayFolderPath(playlist.path)} ${playlist.name}`.toLowerCase().includes(text);
+  return foldForSearch(`${displayFolderPath(playlist.path)} ${playlist.name}`).includes(text);
 }
 
 /** The one mark the list makes: this playlist's values have been written to the files. */
@@ -160,7 +161,7 @@ export function PlaylistsView({
     tickedFor.current = tickRequest.token;
     setTicked(new Set([tickRequest.playlistId === null ? WHOLE : tickRequest.playlistId]));
   }, [tickRequest]);
-  const text = filter.trim().toLowerCase();
+  const text = foldForSearch(filter.trim());
   const shown = useMemo(
     () => (data ? data.playlists.filter((playlist) => matches(playlist, text)) : []),
     [data, text],

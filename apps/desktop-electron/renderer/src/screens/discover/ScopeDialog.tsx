@@ -27,6 +27,7 @@ import { deleteLabel, deleteLead, deleteTitle, nothingMatches } from "../../form
 import { TextField } from "../../components/TextField";
 import { countNoun } from "../../format/counts";
 import { formatCount } from "../library/libraryFormat";
+import { foldForSearch } from "../../format/foldForSearch";
 
 interface ScopeDialogProps {
   open: boolean;
@@ -84,9 +85,9 @@ export function ScopeDialog({
     }
     return entries;
   }, [facet.values, list]);
-  const needle = text.trim().toLocaleLowerCase();
+  const needle = foldForSearch(text.trim());
   const shown = needle
-    ? names.filter((entry) => entry.label.toLocaleLowerCase().includes(needle))
+    ? names.filter((entry) => foldForSearch(entry.label).includes(needle))
     : names;
 
   const flip = (member: string) =>

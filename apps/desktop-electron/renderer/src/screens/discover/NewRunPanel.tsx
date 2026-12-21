@@ -46,6 +46,7 @@ import {
 import { useDiscoverLists } from "./useDiscoverLists";
 import { reportUnexpected } from "../../reporting/reporting";
 import { userMessage } from "../../api/userMessage";
+import { foldForSearch } from "../../format/foldForSearch";
 
 interface NewRunPanelProps {
   options: DiscoverOptions;
@@ -163,9 +164,9 @@ export function NewRunPanel({
     closeEditor();
   };
 
-  const needle = genreFilter.trim().toLocaleLowerCase();
+  const needle = foldForSearch(genreFilter.trim());
   const genres = needle
-    ? options.genres.filter((genre) => genre.name.toLocaleLowerCase().includes(needle))
+    ? options.genres.filter((genre) => foldForSearch(genre.name).includes(needle))
     : options.genres;
   const chosenGenres = new Set(form.genreIds);
   const flipGenre = (id: number) =>

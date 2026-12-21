@@ -21,6 +21,7 @@ import type { PixelIconName } from "../../components/pixelIcons";
 import { SearchField } from "../../components/SearchField";
 import { nothingMatches } from "../../format/words";
 import "./PickerDialog.css";
+import { foldForSearch } from "../../format/foldForSearch";
 
 export interface PickerItem {
   id: number;
@@ -58,9 +59,9 @@ interface PickerDialogProps {
   emptyText?: string;
 }
 
-/** Matches on a substring, ignoring case — what a filter box is expected to do. */
+/** Matches on a substring, ignoring case and accents — what a filter box is expected to do. */
 function matches(item: PickerItem, needle: string): boolean {
-  return item.label.toLocaleLowerCase().includes(needle);
+  return foldForSearch(item.label).includes(needle);
 }
 
 export function PickerDialog({
@@ -85,7 +86,7 @@ export function PickerDialog({
   }, [open]);
 
   const shown = useMemo(() => {
-    const needle = text.trim().toLocaleLowerCase();
+    const needle = foldForSearch(text.trim());
     if (needle === "") return [...items];
     return items.filter((item) => matches(item, needle));
   }, [items, text]);
