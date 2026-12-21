@@ -374,7 +374,9 @@ export function LibraryScreen({
     { previousDefaultOrder: LIBRARY_PREVIOUS_DEFAULT_ORDER },
   );
   const window_ = useTrackWindow(query);
-  const selection = useTrackSelection(query, window_.total, window_.source.getRow);
+  // Stable handles: a handler that holds `window_` itself holds that render's loaded pages (E3).
+  const { reload: reloadWindow, patch: patchWindow, unpatch: unpatchWindow, getRowNow } = window_;
+  const selection = useTrackSelection(query, window_.total, getRowNow);
   const libraryIdentity = libraryIdentityOf(window_.identity, summary);
   const scopeTotal = useScopeTotal(query, window_.total, libraryIdentity);
   const playback = useLibraryPlayback({
@@ -627,7 +629,7 @@ export function LibraryScreen({
       // The table and the pane agree about what happened without a manual
       // refresh: the rows are re-read and the tree's counts with them — and
       // the Inspector, whose values a Clean batch changes (CLEAN-13).
-      window_.reload();
+      reloadWindow();
       collections.reload();
       detail.reload();
     },
@@ -636,7 +638,7 @@ export function LibraryScreen({
   const clean = useLibraryClean({
     batch,
     onChanged: () => {
-      window_.reload();
+      reloadWindow();
       detail.reload();
     },
   });
@@ -651,7 +653,7 @@ export function LibraryScreen({
 
   // A revert or a restore started from Activity changed what this page shows.
   useLibraryChanges(() => {
-    window_.reload();
+    reloadWindow();
     detail.reload();
   });
 
@@ -798,7 +800,7 @@ export function LibraryScreen({
       onOpenInPrepare={onOpenInPrepare ? (set) => onOpenInPrepare(set.id) : undefined}
       onError={(message) => push(message, "warning")}
       onTrackChanged={() => {
-        window_.reload();
+        reloadWindow();
         detail.reload();
       }}
       onOpenInClean={onOpenInClean}
@@ -905,7 +907,7 @@ export function LibraryScreen({
     (action: BatchAction, target: BatchTarget, onFailed?: () => void) => {
       const ids = target.selection.track_ids ? new Set(target.selection.track_ids) : null;
       const excluded = new Set(target.selection.exclude_track_ids ?? []);
-      const patchId = window_.patch(
+      const patchId = patchWindow(
         (row) => row.id != null && (ids ? ids.has(row.id) : !excluded.has(row.id)),
         (row) => savedRow(row, action),
         SAVED_SHOWN_MS,
@@ -916,14 +918,14 @@ export function LibraryScreen({
           // Said by the tick, not a toast (M382).
           onResult: () => undefined,
           onRefused: (message) => {
-            window_.unpatch(patchId);
+            unpatchWindow(patchId);
             onFailed?.();
             push(message, "warning");
           },
         },
       );
     },
-    [batch, push, window_],
+    [batch, push, patchWindow, unpatchWindow],
   );
 
   /**
@@ -974,7 +976,7 @@ export function LibraryScreen({
                     else if (outcome === "appended" && positions) {
                       push(couldNot("keep the original order of", collection.name), "warning");
                     }
-                    if (outcome !== "failed" && mounted.current) window_.reload();
+                    if (outcome !== "failed" && mounted.current) reloadWindow();
                   });
                 },
               },
@@ -983,7 +985,7 @@ export function LibraryScreen({
         },
       );
     },
-    [batch, collections, push, selection, window_],
+    [batch, collections, push, selection, reloadWindow],
   );
 
   // ------------------------------------------------- rules, saved and edited
@@ -1103,7 +1105,7 @@ export function LibraryScreen({
       try {
         const said = await run();
         loadTags();
-        window_.reload();
+        reloadWindow();
         collections.reload();
         detail.reload();
         push(said, "success");
@@ -1112,7 +1114,7 @@ export function LibraryScreen({
         setTagError(userMessage(error, "That change did not go through."));
       }
     },
-    [collections, detail, loadTags, push, window_],
+    [collections, detail, loadTags, push, reloadWindow],
   );
 
   /**
@@ -1433,7 +1435,7 @@ export function LibraryScreen({
         // One selected track plays the view behind it, as a click on it does.
         index:
           selection.count === 1
-            ? selectedRowIndex(selection.selection, window_.total, (at) => window_.source.getRow(at)?.id)
+            ? selectedRowIndex(selection.selection, window_.total, (at) => getRowNow(at)?.id)
             : -1,
         target,
         kind: "selection",
@@ -1444,7 +1446,7 @@ export function LibraryScreen({
         fold,
       });
     },
-    [barTarget, discoverCredits, selection, window_.source, window_.total],
+    [barTarget, discoverCredits, selection, getRowNow, window_.total],
   );
 
   /**
@@ -1516,16 +1518,16 @@ export function LibraryScreen({
         const entry = page.entries[0];
         if (!entry) return false;
         await write({ entry_id: entry.id, position });
-        window_.reload();
+        reloadWindow();
         collections.reload();
         return true;
       } catch (error) {
         reportUnexpected(error);
-        push(userMessage(error, couldNot("move", window_.source.getRow(from)?.title ?? undefined)), "warning");
+        push(userMessage(error, couldNot("move", getRowNow(from)?.title ?? undefined)), "warning");
         return false;
       }
     },
-    [collections, push, query.collectionId, window_],
+    [collections, push, query.collectionId, getRowNow, reloadWindow],
   );
 
   const reorderTo = useCallback(
@@ -1729,7 +1731,7 @@ export function LibraryScreen({
       if (!remove) return;
       try {
         const { removed } = await remove({ entry_ids: entryIds });
-        window_.reload();
+        reloadWindow();
         collections.reload();
         push(removedFrom(removed, name), "info");
       } catch (error) {
@@ -1737,7 +1739,7 @@ export function LibraryScreen({
         push(userMessage(error, couldNot("take back the add to", name)), "warning");
       }
     },
-    [collections, push, window_],
+    [collections, push, reloadWindow],
   );
 
   const choosePicked = useCallback(
@@ -1887,10 +1889,10 @@ export function LibraryScreen({
     // comparing questions.
     playlists.reload();
     setQuery({ ...DEFAULT_LIBRARY_QUERY });
-    window_.reload();
+    reloadWindow();
     setImportedAt(rememberImport());
     push("Rekordbox file imported", "success");
-  }, [loadSummary, pickFile, playlists, push, run, window_]);
+  }, [loadSummary, pickFile, playlists, push, run, reloadWindow]);
 
   const handleCheck = useCallback(async () => {
     const start = window.cuepoint?.startLibraryRefreshPreview;
@@ -1979,7 +1981,7 @@ export function LibraryScreen({
       playlists.reload();
       // M516: the search, the filters, the scope and the selection stay as they were; only what
       // they show is asked for again (a different file, below, is a different library and starts over).
-      window_.reload();
+      reloadWindow();
       // A refresh can delete tracks a Collection holds (DEC-011), so the
       // counts beside its name are stale the moment it lands.
       collections.reload();
@@ -1997,7 +1999,7 @@ export function LibraryScreen({
           : undefined,
       );
     },
-    [collections, diff, loadSummary, onOpenMatch, playlists, push, run, window_],
+    [collections, diff, loadSummary, onOpenMatch, playlists, push, run, reloadWindow],
   );
 
   // --------------------------------------------------------- Rekordbox export

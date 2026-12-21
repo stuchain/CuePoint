@@ -66,6 +66,12 @@ const PREFETCH_ROWS = 100;
 interface TrackWindow {
   /** What the table renders from. */
   source: TrackTableSource<LibraryTrackRow>;
+  /**
+   * The row at an index, from the latest pages. Unlike `source.getRow` its
+   * identity never changes, so a long-lived handler can hold it without
+   * holding the render's loaded pages with it (E3).
+   */
+  getRowNow: (index: number) => LibraryTrackRow | undefined;
   /** Rows matching the query, from the engine — never counted from loaded rows. */
   total: number;
   status: TrackTableStatus;
@@ -398,6 +404,19 @@ export function useTrackWindow(query: LibraryQuery): TrackWindow {
     [patches, shownPages],
   );
 
+  // The latest pages and patches, for a reader that must not change identity
+  // with them (E3).
+  const shownPagesRef = useRef(shownPages);
+  const patchesRef = useRef(patches);
+  shownPagesRef.current = shownPages;
+  patchesRef.current = patches;
+  const getRowNow = useCallback((index: number) => {
+    const row = shownPagesRef.current.get(pageOf(index))?.[index % PAGE_SIZE];
+    const list = patchesRef.current;
+    if (!row || list.length === 0) return row;
+    return list.reduce((current, entry) => (entry.match(current) ? entry.change(current) : current), row);
+  }, []);
+
   const unpatch = useCallback((id: number) => {
     window.clearTimeout(patchTimers.current.get(id));
     patchTimers.current.delete(id);
@@ -435,6 +454,7 @@ export function useTrackWindow(query: LibraryQuery): TrackWindow {
 
   return {
     source,
+    getRowNow,
     total: shownTotal,
     status,
     error,

@@ -732,3 +732,16 @@ describe("a failure that arrives after the question changed (Q5)", () => {
     await waitFor(() => expect(result.current.source.getRow(PAGE_SIZE * 6)).toBeTruthy());
   });
 });
+
+describe("getRowNow (E3)", () => {
+  it("keeps one identity while pages load, and always reads the latest rows", async () => {
+    const { result } = renderHook(() => useTrackWindow(query()));
+    const before = result.current.getRowNow;
+    expect(before(0)).toBeUndefined();
+    await waitFor(() => expect(result.current.total).toBe(TOTAL));
+    expect(result.current.getRowNow).toBe(before);
+    expect(before(0)?.title).toBe("Track 1");
+    // The table's own getRow still changes with the pages, so it redraws.
+    expect(result.current.source.getRow(0)?.title).toBe("Track 1");
+  });
+});
