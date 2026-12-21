@@ -114,16 +114,23 @@ export function useTrackMetadata({
   const waiting = useRef<string | null>(null);
   /** The track the pending note belongs to, which is not always the one shown. */
   const trackRef = useRef(trackId);
+  /** The track whose note write is on its way to the engine, or null (W1). */
+  const savingNotesFor = useRef<number | null>(null);
 
   // A fresh read replaces everything: the panel is showing a different track,
   // or the same one re-read, and either way the engine's answer is newer than
-  // anything held here.
+  // anything held here. The one exception is the note box (W1): a note still
+  // waiting for its timer, or on its way to the engine, is newer than any read,
+  // so the box keeps it and the next save does not overwrite it with the old one.
   useEffect(() => {
     confirmed.current = metadata;
     setShown(metadata);
-    setNotes(metadata.notes ?? "");
-    setNotesState("idle");
-  }, [metadata]);
+    const typing = waiting.current !== null || savingNotesFor.current === trackId;
+    if (!typing) {
+      setNotes(metadata.notes ?? "");
+      setNotesState("idle");
+    }
+  }, [metadata, trackId]);
 
   // "Saved" says the note stuck, then goes (M387), as the rating's tick does: it is not a lasting state.
   useEffect(() => {
@@ -224,11 +231,18 @@ export function useTrackMetadata({
       if (text === null || id == null) return;
       const value = normalizeNotes(text);
       if (showing && alive.current) setNotesState("saving");
+      savingNotesFor.current = id;
       void send({ notes: value }, { ...shown, notes: value }, id, showing)
         .then(() => {
-          if (showing && alive.current) setNotesState("saved");
+          if (savingNotesFor.current === id) savingNotesFor.current = null;
+          if (showing && alive.current) {
+            // Nothing newer is waiting: the box takes the note the engine now holds (W1).
+            if (waiting.current === null) setNotes(value ?? "");
+            setNotesState("saved");
+          }
         })
         .catch(() => {
+          if (savingNotesFor.current === id) savingNotesFor.current = null;
           if (showing && alive.current) setNotesState("idle");
         });
     },
