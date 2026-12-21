@@ -41,3 +41,37 @@ def test_same_result_as_the_event_rule() -> None:
     via_event = scrub_event({"breadcrumbs": [crumb]}, CTX)["breadcrumbs"][0]
     assert scrub_breadcrumb(crumb, CTX) == via_event
     assert "tok-abcdef" not in str(scrub_breadcrumb(crumb, CTX))
+
+
+def test_log_record_values_go_through_the_per_value_rule() -> None:
+    """Y1: an unquoted path with spaces in a log line must not keep the artist and title."""
+    import logging
+
+    path = "/Volumes/DJ USB/Techno/Quartz Hollow - Midnight Zebra Anthem.flac"
+    record = logging.LogRecord(
+        "cuepoint",
+        logging.INFO,
+        __file__,
+        1,
+        "[tags] %s: %s",
+        (path, "unreadable"),
+        None,
+    )
+    crumb = {"category": "cuepoint", "level": "info", "message": record.getMessage()}
+    out = scrub_breadcrumb(crumb, CTX, record)
+    assert out is not None
+    assert "Midnight Zebra" not in out["message"]
+    assert "Quartz Hollow" not in out["message"]
+    assert out["message"].startswith("[tags] ")
+
+
+def test_log_record_that_cannot_be_rebuilt_keeps_only_the_template() -> None:
+    import logging
+
+    record = logging.LogRecord(
+        "cuepoint", logging.INFO, __file__, 1, "x %-10s", ("/a b/c d.flac",), None
+    )
+    crumb = {"category": "cuepoint", "message": record.getMessage()}
+    out = scrub_breadcrumb(crumb, CTX, record)
+    assert out is not None
+    assert "d.flac" not in out["message"] and "c d" not in out["message"]

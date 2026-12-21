@@ -123,10 +123,17 @@ describe("scrub helpers", () => {
       expect(leaks(player("Failed to open '/Volumes/DJ USB/Daft Punk.flac' (broken)"))).toEqual([]);
     });
 
-    it("does not change the engine's output", () => {
+    it("takes the engine's output the same way, so an unquoted track path loses its title", () => {
+      const line = "INFO - [tags] /Volumes/DJ USB/Techno/Quartz Hollow - Midnight Zebra Anthem.flac: unreadable";
+      const out = scrubAttachment("engine-output.txt", line, ctx) ?? "";
+      expect(out).not.toContain("Midnight Zebra Anthem");
+      expect(out).not.toContain("Quartz Hollow");
+      expect(out.startsWith("INFO - [tags] ")).toBe(true);
+    });
+
+    it("leaves the engine stall dump on the text rules", () => {
       const line = "Failed to open /Volumes/DJ USB/Daft Punk.flac.";
-      expect(scrubAttachment("engine-output.txt", line, ctx)).toBe(scrubText(line, ctx));
-      expect(scrubAttachment("engine-output.txt", line, ctx)).toContain("USB");
+      expect(scrubAttachment("engine-stall.txt", line, ctx)).toBe(scrubText(line, ctx));
     });
   });
 

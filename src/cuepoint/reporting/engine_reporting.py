@@ -347,7 +347,7 @@ def before_breadcrumb(
         _ring.clear()
         return None
     try:
-        scrubbed = scrub_breadcrumb(crumb, _context())
+        scrubbed = scrub_breadcrumb(crumb, _context(), (hint or {}).get("log_record"))
         if scrubbed is not None:
             stamp = scrubbed.get("timestamp")
             if isinstance(stamp, datetime):

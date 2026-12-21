@@ -1038,11 +1038,28 @@ def scrub_attachment(name: str, text: str, ctx: ScrubContext) -> str | None:
 
 
 def scrub_breadcrumb(
-    crumb: Mapping[str, Any], ctx: ScrubContext
+    crumb: Mapping[str, Any],
+    ctx: ScrubContext,
+    log_record: Any = None,
 ) -> dict[str, Any] | None:
     """Scrub one breadcrumb as ``scrub_event`` would, or None when its category is dropped.
 
     For an SDK's ``before_breadcrumb`` hook, which sees breadcrumbs one at a time.
+
+    ``log_record`` is the ``logging.LogRecord`` a log breadcrumb came from. Its line is rebuilt
+    from the template and the values, each value through the per-value rule (a path keeps its
+    shape, anything else is replaced), as an event's log entry is. The plain-text rules cannot
+    do this alone: they end an unquoted path at its first space, so "<dir> USB/Artist - Title.flac"
+    would keep the artist and title. When the line cannot be rebuilt the template alone is kept,
+    with no values.
     """
     scrubbed = _scrub_breadcrumb_list([crumb], ctx)
-    return scrubbed[0] if scrubbed else None
+    if not scrubbed:
+        return None
+    entry = scrubbed[0]
+    template = getattr(log_record, "msg", None)
+    args = getattr(log_record, "args", None)
+    if isinstance(template, str) and args and "message" in entry:
+        rebuilt = _format_message(template, _scrub_param(args, ctx))
+        entry["message"] = scrub_text(rebuilt if rebuilt is not None else template, ctx)
+    return entry

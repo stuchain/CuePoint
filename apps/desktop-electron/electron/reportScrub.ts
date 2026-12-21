@@ -893,10 +893,11 @@ function scrubPlayerLine(line: string, ctx: ScrubContext): string {
 
 /**
  * Scrub a process-output tail line by line. Any other attachment is dropped (null). The player's
- * output takes whole paths with spaces (`scrubPlayerLine`); the engine's goes by the text rules.
+ * output and the engine's own log lines take whole paths with spaces (`scrubPlayerLine`: the engine
+ * logs some paths unquoted); the stall dump goes by the text rules.
  */
 export function scrubAttachment(name: string, text: string, ctx: ScrubContext): string | null {
   if (!(OUTPUT_TAIL_ATTACHMENTS as readonly string[]).includes(name)) return null;
-  const scrub = name === "player-output.txt" ? scrubPlayerLine : scrubText;
+  const scrub = name === "player-output.txt" || name === "engine-output.txt" ? scrubPlayerLine : scrubText;
   return text.split("\n").map((line) => scrub(line, ctx)).join("\n");
 }
