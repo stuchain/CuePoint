@@ -693,6 +693,22 @@ class TestTheTextThatGetsWritten:
                 str(odd), {"1": TrackExportValues(key="Cm")}, str(tmp_path / "o.xml")
             )
 
+    @pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be", "utf-32"])
+    def test_a_utf16_or_utf32_file_is_refused_by_name(
+        self, tmp_path: Path, encoding: str
+    ):
+        """T3: the real encoding is read from the bytes, not from the declaration."""
+        text = (
+            '<?xml version="1.0" encoding="UTF-16"?>\n'
+            '<DJ_PLAYLISTS><COLLECTION><TRACK TrackID="1"/></COLLECTION></DJ_PLAYLISTS>'
+        )
+        source = tmp_path / "wide.xml"
+        source.write_bytes(text.encode(encoding))
+        with pytest.raises(ValidationError, match="UTF-16 or UTF-32"):
+            patch_collection_xml(
+                str(source), {"1": TrackExportValues(key="Cm")}, str(tmp_path / "o.xml")
+            )
+
     def test_an_ascii_document_gets_numeric_references_not_utf8_bytes(
         self, tmp_path: Path
     ):

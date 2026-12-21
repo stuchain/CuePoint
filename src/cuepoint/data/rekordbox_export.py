@@ -725,6 +725,25 @@ def _count_playlists(nodes: Sequence[ExportNode]) -> int:
 # ------------------------------------------------------------------- internals
 
 
+#: How a UTF-16 or UTF-32 document starts: its byte-order mark, or "<" in two or
+#: four bytes when it has none. The declaration is not readable as ASCII there, so
+#: the document is refused before it is looked for (T3).
+_WIDE_STARTS = (
+    b"\xff\xfe",
+    b"\xfe\xff",
+    b"\x00\x00\xfe\xff",
+    b"<\x00",
+    b"\x00<",
+    b"\x00\x00\x00<",
+)
+
+_WIDE_ENCODING_MESSAGE = (
+    "This Rekordbox file is saved as UTF-16 or UTF-32: CuePoint can export only "
+    "UTF-8 or ASCII Rekordbox files. Save the file again from Rekordbox and "
+    "import it again."
+)
+
+
 def _document_encoding(data: _Source) -> str:
     """The encoding the document declares, or raise when it cannot be spliced.
 
@@ -740,6 +759,8 @@ def _document_encoding(data: _Source) -> str:
     instead (:func:`_escape`).
     """
     head = data[:256]
+    if head.startswith(_WIDE_STARTS):
+        raise ValidationError(_WIDE_ENCODING_MESSAGE)
     if head.startswith(_BOM):
         head = head[len(_BOM) :]
     if not head.startswith(b"<?xml"):
