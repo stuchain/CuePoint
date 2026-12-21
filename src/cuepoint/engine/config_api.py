@@ -218,6 +218,14 @@ def test_beatport_token(token: Optional[str] = None) -> Tuple[bool, str, Optiona
     if response.status_code == 401:
         return False, "The token is invalid or has expired.", "rejected"
     if response.status_code == 403:
+        from cuepoint.services.beatport_api_client import _is_challenge
+
+        if _is_challenge(response):
+            return (
+                False,
+                "A network check blocked the request. Try another network.",
+                "unreachable",
+            )
         return False, "The token is not allowed to use this service.", "rejected"
     return (
         False,

@@ -43,6 +43,16 @@ def _clean_token_sources(monkeypatch):
     set_session_token(None)
 
 
+def _answer(status: int, body: bytes, headers: dict):
+    import requests
+
+    resp = requests.Response()
+    resp.status_code = status
+    resp._content = body
+    resp.headers.update(headers)
+    return resp
+
+
 def test_beatport_token_get_set_and_test(tmp_path: Path):
     config_file = tmp_path / "config.yaml"
     port = _free_port()
@@ -103,9 +113,11 @@ def test_beatport_token_get_set_and_test(tmp_path: Path):
             with patch("requests.get") as mock_get:
                 mock_get.return_value.status_code = 401
                 assert _test_answer()["reason"] == "rejected"
-                mock_get.return_value.status_code = 403
+                mock_get.return_value = _answer(
+                    403, b"{}", {"Content-Type": "application/json"}
+                )
                 assert _test_answer()["reason"] == "rejected"
-                mock_get.return_value.status_code = 500
+                mock_get.return_value = _answer(500, b"{}", {})
                 answer = _test_answer()
                 assert answer["ok"] is False and answer["reason"] == "unreachable"
             with patch("requests.get", side_effect=OSError("boom")):
@@ -351,3 +363,24 @@ def test_session_put_ignores_an_unreadable_expiry(tmp_path: Path):
             assert status == 200
             assert beatport_token.get_session_token() == "tok-abcd"
             assert beatport_token.get_session_expiry() is None
+
+
+def test_token_test_does_not_blame_the_token_for_a_network_challenge():
+    from cuepoint.engine import config_api
+
+    challenge = _answer(
+        403, b"<html>Just a moment...</html>", {"Content-Type": "text/html"}
+    )
+    with patch("requests.get", return_value=challenge):
+        ok, message, reason = config_api.test_beatport_token("good-token")
+    assert (ok, reason) == (False, "unreachable")
+    assert "token" not in message.lower()
+
+
+def test_token_test_still_reports_a_token_beatport_refuses():
+    from cuepoint.engine import config_api
+
+    refused = _answer(403, b'{"detail":"no"}', {"Content-Type": "application/json"})
+    with patch("requests.get", return_value=refused):
+        _, _, reason = config_api.test_beatport_token("bad-token")
+    assert reason == "rejected"
