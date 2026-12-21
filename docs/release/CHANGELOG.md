@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The engine started by hand refuses to run without CUEPOINT_TOKEN unless CUEPOINT_DEV_NO_AUTH=1 is set, refuses requests whose Host is not this computer, and answers unsupported methods and oversized headers in its usual JSON error (K5, I4).**
 - **Exporting the review list to CSV or Excel, and the command line's result CSVs, no longer turn a title that starts with = + - or @ into a spreadsheet formula (K2).**
 - **An error that keeps repeating is reported once per launch instead of on every retry (Y2).**
+- On Windows, a pinned CuePoint shortcut and the open window should now show as one taskbar button. (V2)
 - On a Mac the app menu says "Hide CuePoint" and "Quit CuePoint" (not the package name), and two docs name the right fallback log folder. (V1)
 - After being offline for a while, the Beatport sign-in renews as soon as the network is back instead of staying expired for up to 15 minutes. (N5)
 - Two quick Play requests: a slow one on a big list no longer replaces the track you picked after it. (Q3)

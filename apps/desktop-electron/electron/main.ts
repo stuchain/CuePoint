@@ -20,6 +20,7 @@ import { BEATPORT_TOKEN_FILE, BeatportTokenStore } from "./beatportTokenStore";
 import { resolveAppIconPath } from "./appIcon";
 import { installAppMenu, type MenuPlatform } from "./appMenu";
 import { saveLogText } from "./logTextDialog";
+import { applyAppUserModelId } from "./appUserModelId";
 import { createLatestWins } from "./latestWins";
 import { singleFlight } from "./singleFlight";
 import { createSessionEnd } from "./sessionEnd";
@@ -112,6 +113,9 @@ import { DEFAULT_WINDOW_THEME, applyWindowTheme } from "./windowTheme";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = process.env.NODE_ENV === "development";
 const DEV_URL = process.env.CUEPOINT_RENDERER_URL ?? "http://localhost:5173";
+
+// Windows: the running window joins the installer's taskbar shortcut as one button (V2).
+applyAppUserModelId(app);
 
 /**
  * One copy of CuePoint at a time (DIST-06, fact 8), asked for before anything else here
