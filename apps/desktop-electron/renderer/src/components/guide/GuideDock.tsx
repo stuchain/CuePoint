@@ -11,11 +11,11 @@ import { useNavigate } from "react-router-dom";
 
 import { useActiveJob } from "../shell/useActiveJob";
 import { useBeatportSignIn } from "../shell/useBeatportSignIn";
+import { useStartBeatportSignIn } from "../shell/useStartBeatportSignIn";
 import { libraryExportState, libraryImportState } from "../../screens/library/libraryLink";
 import { cleanPlaylistsState, cleanReviewState } from "../../screens/clean/cleanLink";
 import { startPlaylistMatch } from "../../screens/clean/useCleanMatch";
 import { matchRequest } from "../../screens/clean/match/matchPlaylists";
-import { settingsFocusState } from "../../screens/settingsLink";
 import { useToast } from "../Toast";
 import type { GuideStepId } from "./guideSteps";
 import { GuidePanel, type GuideTry } from "./GuidePanel";
@@ -44,16 +44,9 @@ export function GuideDock() {
   const signedIn = useBeatportSignIn();
   const matching = useActiveJob().jobs.some((job) => job.type === "clean_match");
 
-  const signIn = () => {
-    // The guide stays open and ticks through the sign-in's own announcement. Without the bridge,
-    // Settings is where to go instead.
-    const start = window.cuepoint?.beatportSignIn;
-    if (start) {
-      start().catch(() => {});
-      return;
-    }
-    navigate("/settings", { state: settingsFocusState("beatport-token") });
-  };
+  // The shared hook: it opens the sign-in once at a time, and falls back to Settings without the bridge.
+  const beatportSignIn = useStartBeatportSignIn();
+  const signIn = () => void beatportSignIn.start();
 
   // The panel's Hide button goes with it, so focus goes to the entry that brings it back.
   const hide = () => {

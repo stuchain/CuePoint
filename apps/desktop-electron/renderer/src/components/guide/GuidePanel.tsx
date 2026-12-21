@@ -8,6 +8,7 @@
 import { useId, useState, type DragEvent } from "react";
 
 import { countNoun } from "../../format/counts";
+import { SIGN_IN_TO_MATCH_LABEL } from "../../screens/clean/match/matchPlaylists";
 import { Button } from "../Button";
 import { LinkButton } from "../LinkButton";
 import { PixelIcon } from "../PixelIcon";
@@ -199,7 +200,7 @@ function MatchBody({ chosen, playlists, matching, signedIn, onSignIn, onChoosePl
           disabled={matching}
           title={matching ? "A match is running" : undefined}
         >
-          {signedIn === false ? "Sign in to match" : "Match this playlist"}
+          {signedIn === false ? SIGN_IN_TO_MATCH_LABEL : "Match this playlist"}
         </Button>
         <Button variant="secondary" aria-expanded={picking} onClick={() => setPicking((was) => !was)}>
           Pick another
