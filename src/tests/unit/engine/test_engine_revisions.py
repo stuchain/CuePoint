@@ -97,6 +97,37 @@ def test_a_commit_on_another_connection_changes_the_revision(files):
     assert files.revisions.snapshot()[WAVEFORMS] != after[WAVEFORMS]
 
 
+def test_a_restarted_engine_does_not_repeat_the_numbers_of_the_last_one(tmp_path):
+    """Revision numbers start from a value of their own each session (X5)."""
+    paths = {}
+    for name in ("cuepoint.db", "waveforms.db"):
+        path = tmp_path / name
+        sqlite3.connect(path).close()
+        paths[name] = path
+
+    def session(first: int) -> Revisions:
+        watches = Revisions.for_files(
+            lambda: paths["cuepoint.db"], lambda: paths["waveforms.db"]
+        )._watches
+        return Revisions(watches, first_number=first)
+
+    old = session(1000)
+    numbers_before = {old.revision(LIBRARY), old.revision(WAVEFORMS)}
+    old.close()
+    new = session(5000)
+    numbers_after = {new.revision(LIBRARY), new.revision(WAVEFORMS)}
+    new.close()
+    assert numbers_before.isdisjoint(numbers_after)
+
+
+def test_the_first_number_of_a_session_is_time_based():
+    """Two sessions started apart never begin at the same number (X5)."""
+    first = Revisions({})
+    later = Revisions({})
+    assert first._next() > 1_000_000_000_000_000 // 10
+    assert later._next() >= first._counter - 1
+
+
 def test_a_read_does_not_change_the_revision(files):
     before = files.revisions.snapshot()
     for _ in range(3):

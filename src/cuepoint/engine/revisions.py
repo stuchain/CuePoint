@@ -231,10 +231,17 @@ class _Watch:
 class Revisions:
     """The revision of each domain, read from its dedicated connection."""
 
-    def __init__(self, watches: Dict[str, _Watch]) -> None:
+    def __init__(
+        self, watches: Dict[str, _Watch], first_number: Optional[int] = None
+    ) -> None:
         self._watches = watches
         self._counter_lock = threading.Lock()
-        self._counter = 0
+        # Numbers start from this session's own value, so a restarted engine never
+        # repeats a number the renderer saw from the last one (X5). Microseconds
+        # since 1970 stay far below JavaScript's exact integer limit.
+        self._counter = (
+            time.time_ns() // 1000 if first_number is None else int(first_number)
+        )
         self._seen: Dict[str, Optional[_State]] = {name: None for name in watches}
         self._numbers: Dict[str, int] = {name: 0 for name in watches}
         # A file about to be moved must be let go of (Windows keeps it locked).
