@@ -16,7 +16,6 @@ from typing import Any, Dict, List, Optional, Set
 from tqdm import tqdm
 
 from cuepoint.core.text_processing import _artist_token_overlap
-from cuepoint.exceptions.cuepoint_exceptions import ProcessingError
 from cuepoint.models.result import TrackResult
 from cuepoint.models.run_summary import RunSummary
 from cuepoint.services.checkpoint_service import CheckpointService, get_checkpoint_dir
@@ -31,7 +30,12 @@ from cuepoint.services.output_writer import (
     write_review_candidates_csv,
     write_review_queries_csv,
 )
-from cuepoint.compat.gui_types import ErrorType, ProcessingController, ProgressInfo
+from cuepoint.compat.gui_types import (
+    ErrorType,
+    ProcessingController,
+    ProcessingError,
+    ProgressInfo,
+)
 from cuepoint.utils.errors import (
     error_file_not_found,
     error_playlist_not_found,
@@ -653,20 +657,20 @@ class CLIProcessor:
             elif error.error_type == ErrorType.PLAYLIST_NOT_FOUND:
                 print_error(error_playlist_not_found(playlist_name, []))
             elif error.error_type == ErrorType.XML_PARSE_ERROR:
-                print_error(error.message, exit_code=None)
+                print_error(error.message, exit_code=1)
             else:
-                print_error(f"Processing error: {error.message}", exit_code=None)
+                print_error(f"Processing error: {error.message}", exit_code=1)
         else:
             # Handle unexpected errors
             self.logging_service.error(f"Unexpected error: {error}", exc_info=error)
             error_msg = str(error)
             if error_msg.startswith("="):
-                print_error(error_msg, exit_code=None)
+                print_error(error_msg, exit_code=1)
             else:
                 # Use generic error message for unexpected errors
                 from cuepoint.utils.errors import error_xml_parsing
 
                 print_error(
                     error_xml_parsing(xml_path, error, None),
-                    exit_code=None,
+                    exit_code=1,
                 )
