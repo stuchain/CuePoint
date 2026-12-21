@@ -68,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A Repeat-All queue of files that fail slowly (an offline network drive) now stops after one lap instead of looping for ever (Q2).**
 - **The playhead, level meter, volume changes and artist pictures no longer freeze when the computer's clock jumps backwards (L1).** Timing now uses a clock that does not jump. The same goes for the loading spinner, job updates, notes in the status strip, the zoomed waveform and Plays well next.
 - **Pressing Play/Pause on the keyboard before anything has played no longer sends an error report (M4).**
+- **Saving tags to an older-style (ID3v2.3) MP3 keeps its extra tag data, and Undo puts the file back as v2.3.** Frames such as RGAD, XSOP and RVAD are no longer dropped. Saving a Year also keeps a full release date in the same year (2019-05-04 stays when Year 2019 is saved) in MP3, AIFF, FLAC and Ogg files, as it already did in M4A. (T1, T2)
 - **One odd number or a repeated track ID no longer makes a whole library import fail.** A value too large to store is left blank, and a track that repeats an earlier TrackID is skipped (the first one is kept, and the log says how many). (D4)
 - **A library file that writes tempos with a decimal comma ("124,50") now imports its tempo, beat grid and cue times.** One comma with no dot is read as the decimal point. (P1)
 - The unused M3U playlist reader and its processing path are gone. (D5)

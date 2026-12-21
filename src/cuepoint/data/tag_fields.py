@@ -253,6 +253,15 @@ def predicted_value(
     slots = _slots_for(tag_format)[require_field(field)]
     if not isinstance(text, str) or not text.strip():
         raise ValueError(f"A {field} to write cannot be blank")
+    if (
+        field == FIELD_YEAR
+        and before
+        and tag_format in (FORMAT_ID3, FORMAT_FLAC, FORMAT_VORBIS)
+    ):
+        # A full date in the year written is kept, as in M4A (T2).
+        held = before.get(slots[0]) or []
+        if held and isinstance(held[0], str) and _same_year(held[0], text):
+            return {slots[0]: list(held)}
     if tag_format == FORMAT_ID3 and field == FIELD_COMMENT:
         return {"COMM": [[WRITER_COMMENT_LANGUAGE, WRITER_COMMENT_DESCRIPTION, [text]]]}
     if tag_format == FORMAT_MP4:
@@ -403,7 +412,7 @@ def restore_tag_fields(path: PathLike, values: Mapping[str, FieldValue]) -> None
 
     def apply(work: Path) -> None:
         if tag_format == FORMAT_ID3:
-            audio, tags = _load_id3(work, suffix)
+            audio, tags = _load_id3(work, suffix, as_stored=True)
             for field, value in wanted.items():
                 for slot in slots_by_field[field]:
                     _set_id3_slot(tags, slot, (value or {}).get(slot))
@@ -627,17 +636,21 @@ def _os(path: PathLike) -> str:
     return os_path(str(path), reserve=64) or ""
 
 
-def _load_id3(path: PathLike, suffix: Optional[str] = None) -> Tuple[Any, Any]:
+def _load_id3(
+    path: PathLike, suffix: Optional[str] = None, as_stored: bool = False
+) -> Tuple[Any, Any]:
     """``(container, ID3 tags)``: the container is None for an MP3's bare tag.
 
     ``suffix`` says what the file is when its name does not (a copy beside it).
+    ``as_stored`` reads an MP3's tag without upgrading it to v2.4, for a write
+    that saves it in the version it had (:func:`_save_id3`, T1).
     """
     from mutagen.aiff import AIFF
     from mutagen.id3 import ID3, ID3NoHeaderError
 
     if (suffix or Path(str(path)).suffix).lower() == ".mp3":
         try:
-            return None, ID3(_os(path))
+            return None, ID3(_os(path), translate=not as_stored)
         except ID3NoHeaderError:
             if not Path(_os(path)).is_file():
                 raise TagFieldsError(f"{quoted(path)} is not a file") from None
@@ -650,7 +663,9 @@ def _load_id3(path: PathLike, suffix: Optional[str] = None) -> Tuple[Any, Any]:
 
 def _save_id3(path: PathLike, audio: Any, tags: Any) -> None:
     if audio is None:
-        tags.save(_os(path))
+        # An MP3 read as stored goes back in its own version (v2.3 stays v2.3).
+        version = tags.version[1] if tags.version[1] in (3, 4) else 4
+        tags.save(_os(path), v2_version=version)
     else:
         audio.save()
 
@@ -772,8 +787,10 @@ def _set_id3_slot(tags: Any, slot: str, contents: Any) -> None:
 
     tags.delall(slot)
     if slot == "TDRC":
-        # A v2.3 year the save would otherwise translate over this one.
-        tags.delall("TYER")
+        # A v2.3 year (and its date parts) the save would otherwise translate over
+        # this one.
+        for stale in ("TYER", "TDAT", "TIME"):
+            tags.delall(stale)
     if contents is None:
         return
     if slot == "COMM":

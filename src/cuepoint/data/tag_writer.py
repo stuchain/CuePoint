@@ -71,20 +71,31 @@ def _normalize_year(value: Optional[str]) -> Optional[str]:
     return None
 
 
-def _set_id3_year(tags, year: str, encoding: int) -> None:
+def _set_id3_year(tags, year: str, encoding: int, version: int = 4) -> None:
     """Set an ID3 tag's year so that the save keeps it.
 
-    mutagen reads a year as the v2.4 ``TDRC`` frame, translating a v2.3 ``TYER``
-    into one, and on saving translates between the two for the version written.
-    A ``TYER`` added beside a ``TDRC`` the file already had was therefore dropped
-    by every save, whichever version it wrote: the write reported success and the
-    file kept its old year. So the year is set as ``TDRC``, and any ``TYER`` is
-    removed.
-    """
-    from mutagen.id3 import TDRC
+    A full date in the same year (``2019-05-04`` for 2019) is more than the year
+    says, so it stays, as the M4A writer does (T2). A v2.3 date is ``TYER`` with
+    ``TDAT``, a v2.4 date is ``TDRC``; both are looked at.
 
-    tags.delall("TYER")
-    tags["TDRC"] = TDRC(encoding=encoding, text=[year])
+    Otherwise the year is written in the form the file is saved in: ``TDRC`` for
+    v2.4, ``TYER`` for v2.3 (the tag is read without translating, so a v2.3 file
+    keeps its own frames). The other date frames are removed, since they would
+    contradict the new year. A ``TYER`` left beside a ``TDRC`` was once dropped
+    by the save while the write reported success, so exactly one form remains.
+    """
+    from mutagen.id3 import TDRC, TYER
+
+    for frame_id in ("TDRC", "TYER"):
+        held = [str(item) for frame in tags.getall(frame_id) for item in frame.text]
+        if held and _same_year(held[0], year):
+            return
+    for frame_id in ("TDRC", "TYER", "TDAT", "TIME"):
+        tags.delall(frame_id)
+    if version >= 4:
+        tags["TDRC"] = TDRC(encoding=encoding, text=[year])
+    else:
+        tags["TYER"] = TYER(encoding=encoding, text=[year])
 
 
 def write_key_comment_year_to_file(
@@ -367,7 +378,12 @@ def _verify_id3(tags: Any, expected: "dict[str, Optional[str]]") -> bool:
         if wanted is None:
             continue
         frames = tags.getall(frame_id)
-        if not frames or _texts(frames[0])[0] != wanted:
+        if not frames:
+            return False
+        held = _texts(frames[0])[0]
+        if field == "year" and _same_year(held, wanted):
+            continue  # a full date in the year written is kept (T2)
+        if held != wanted:
             return False
     comment = expected.get("comment")
     if comment is not None:
@@ -391,7 +407,10 @@ def _verify_comments(
         wanted = expected.get(field)
         if wanted is None:
             continue
-        if [str(v) for v in (audio.get(name) or [])] != [wanted]:
+        held_values = [str(v) for v in (audio.get(name) or [])]
+        if field == "year" and held_values and _same_year(held_values[0], wanted):
+            continue  # a full date in the year written is kept (T2)
+        if held_values != [wanted]:
             return False
         if field == "key" and flac:
             if [str(v) for v in (audio.get("INITIALKEY") or [])] != [wanted]:
@@ -491,10 +510,15 @@ def _write_id3(
     from mutagen.id3 import ID3, COMM, TKEY, TBPM, TCON, TPUB
     from mutagen.id3 import ID3NoHeaderError
 
+    # Read as stored (translate=False) and saved in the version the file had, so a
+    # v2.3 file stays v2.3 and keeps frames v2.4 has no name for (RGAD, XSOP,
+    # RVAD, EQUA); the default read upgrades the tag and the save drops them (T1).
     try:
-        audio = ID3(str(path))
+        audio = ID3(str(path), translate=False)
+        version = audio.version[1] if audio.version[1] in (3, 4) else 4
     except ID3NoHeaderError:
         audio = ID3()
+        version = 4
     encoding = 3
     if key:
         audio["TKEY"] = TKEY(encoding=encoding, text=[key])
@@ -503,14 +527,14 @@ def _write_id3(
         audio.add(COMM(encoding=encoding, lang="XXX", desc="", text=[comment]))
     year_norm = _normalize_year(year)
     if year_norm:
-        _set_id3_year(audio, year_norm, encoding)
+        _set_id3_year(audio, year_norm, encoding, version)
     if label:
         audio["TPUB"] = TPUB(encoding=encoding, text=[label])
     if bpm:
         audio["TBPM"] = TBPM(encoding=encoding, text=[str(bpm).strip()])
     if genre:
         audio["TCON"] = TCON(encoding=encoding, text=[str(genre).strip()])
-    audio.save(str(path))
+    audio.save(str(path), v2_version=version)
     return (STATUS_OK, None)
 
 
@@ -657,6 +681,12 @@ def _write_wav(
     return (STATUS_OK, None)
 
 
+def _vorbis_keeps_date(audio: Any, year: str) -> bool:
+    """Whether DATE already holds ``year`` or a full date within it (T2)."""
+    held = [str(value) for value in (audio.get("DATE") or [])]
+    return bool(held) and _same_year(held[0], year)
+
+
 def _write_flac(
     path: Path,
     key: Optional[str],
@@ -681,7 +711,7 @@ def _write_flac(
     if comment:
         audio["COMMENT"] = [comment]
     year_norm = _normalize_year(year)
-    if year_norm:
+    if year_norm and not _vorbis_keeps_date(audio, year_norm):
         audio["DATE"] = [year_norm]
     if label:
         audio["LABEL"] = [label]
@@ -770,7 +800,7 @@ def _write_vorbis(
     if comment:
         audio["COMMENT"] = [comment]
     year_norm = _normalize_year(year)
-    if year_norm:
+    if year_norm and not _vorbis_keeps_date(audio, year_norm):
         audio["DATE"] = [year_norm]
     if label:
         audio["LABEL"] = [label]
