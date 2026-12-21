@@ -268,6 +268,7 @@ class BeatportCatalogSearch:
                 params={"q": text, "type": "tracks", "per_page": per_page},
                 timeout=SEARCH_TIMEOUT_SECONDS,
                 retry_on_timeout=False,
+                wait_on_rate_limit=False,
             )
             items = _track_objects(data)
         except BeatportAPIError as exc:
@@ -282,6 +283,7 @@ class BeatportCatalogSearch:
                 params={"name": text, "per_page": per_page},
                 timeout=SEARCH_TIMEOUT_SECONDS,
                 retry_on_timeout=False,
+                wait_on_rate_limit=False,
             )
         except BeatportAPIError as exc:
             if self._is_plain_client_error(exc):

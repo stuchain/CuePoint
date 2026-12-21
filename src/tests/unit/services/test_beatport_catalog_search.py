@@ -198,13 +198,21 @@ class TestFailures:
         assert len(session.requests) == 2
         assert session.slept == [pytest.approx(30.0, abs=0.1)]
 
+    def test_a_rate_limit_is_waited_out_by_one_layer_only(self, signed_in):
+        """N1: the client must not also wait; the catalog layer's wait is the one."""
+        provider, session = provider_for(*[reply(429, {}, {"Retry-After": "20"})] * 6)
+        with pytest.raises(catalog_search.CatalogSearchError):
+            provider.search("Glue", 10)
+        assert len(session.requests) == 2
+        assert session.slept == [pytest.approx(20.0, abs=0.1)]
+
     def test_a_rate_limit_that_lifts_does_not_fail_the_search(self, signed_in):
         provider, session = provider_for(
             reply(429, {}, {"Retry-After": "5"}),
             reply(200, {"tracks": [track_object()]}),
         )
         assert len(provider.search("Glue", 10)) == 1
-        assert session.slept == [5.0]
+        assert session.slept == [pytest.approx(5.0, abs=0.1)]
 
     def test_a_timeout_fails_once_without_retrying(self, signed_in):
         provider, session = provider_for(requests.ReadTimeout("slow"))
