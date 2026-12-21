@@ -4,6 +4,7 @@ import { MENU_COMMAND_IDS, sizeAfterCommand } from "../../api/menuCommands";
 import { useScale } from "../../tokens/ScaleContext";
 import { findDestinationById, findOwningDestination } from "./navRegistry";
 import { isDialogOpen } from "./shellKeyboard";
+import { cleanPlaylistsState } from "../../screens/clean/cleanLink";
 import { emitShellCommand } from "./shellCommands";
 
 type MenuCommandId = (typeof MENU_COMMAND_IDS)[number];
@@ -51,9 +52,10 @@ export function useMenuCommands(actions: Record<ActionCommandId, () => void>): v
       }
       if (id === "match-ticked" || id === "sync-to-files") {
         if (isDialogOpen()) return;
-        // Both are Clean's buttons: from another page the key opens Clean, where it can be pressed.
+        // Both are Clean's buttons: from another page the key opens Clean's Playlists, not whatever
+        // section Clean remembers, where the button can be pressed (H3).
         if (findOwningDestination(here)?.id === "clean") emitShellCommand(id);
-        else go("/clean");
+        else go("/clean", { state: cleanPlaylistsState() });
         return;
       }
       if (Object.prototype.hasOwnProperty.call(run, id)) {

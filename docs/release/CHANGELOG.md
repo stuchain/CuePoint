@@ -95,6 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A tick in the match review no longer vanishes or flips back when a slower re-read of the table lands just after it. (W3)
 - The Get started guide's Show me on the Match step points at "Sign in to match" when you are signed out, instead of saying to open Clean's Playlists while you are there. (G1)
 - The guide's "Sign in to Beatport" and "Sign in to match" buttons now wait while the sign-in opens and say when it could not open. (G3)
+- **Match ticked playlists** (Ctrl+M) and **Sync to files** (Ctrl+Shift+S) from another page now open Clean's Playlists, instead of whichever Clean section was last open, where they could do nothing. (H3)
 
 ## [1.0.6] - 2026-12-18
 

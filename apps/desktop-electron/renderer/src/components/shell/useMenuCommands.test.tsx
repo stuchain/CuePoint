@@ -5,6 +5,7 @@
  */
 import { act, render } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
+import { cleanReviewOpening } from "../../screens/clean/cleanLink";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ScaleProvider } from "../../tokens/ScaleContext";
@@ -14,10 +15,13 @@ import { useShellCommand } from "./shellCommands";
 
 let send: (id: string) => void = () => {};
 let seen = "";
+let seenState: unknown = null;
 
 function Harness({ actions }: { actions: Record<ActionCommandId, () => void> }) {
   useMenuCommands(actions);
-  seen = useLocation().pathname;
+  const location = useLocation();
+  seen = location.pathname;
+  seenState = location.state;
   return null;
 }
 
@@ -133,6 +137,8 @@ describe("Match ticked playlists", () => {
     const { onMatch } = setup("/library");
     press("match-ticked");
     expect(seen).toBe("/clean");
+    // On Clean's Playlists, not the section Clean remembers (H3).
+    expect(cleanReviewOpening({ state: seenState, key: "k" })).toEqual({ target: null, token: "k" });
     expect(onMatch).not.toHaveBeenCalled();
   });
 
@@ -157,6 +163,7 @@ describe("Sync to files", () => {
     const { onSync } = setup("/library");
     press("sync-to-files");
     expect(seen).toBe("/clean");
+    expect(cleanReviewOpening({ state: seenState, key: "k" })).toEqual({ target: null, token: "k" });
     expect(onSync).not.toHaveBeenCalled();
   });
 
