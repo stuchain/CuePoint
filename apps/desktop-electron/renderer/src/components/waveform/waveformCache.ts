@@ -159,6 +159,7 @@ export class WaveformCache {
   private flushScheduled = false;
   private poller: unknown = null;
   private lastFinished: number | null = null;
+  private polling = false;
   private lastRefresh = Number.NEGATIVE_INFINITY;
   private generation = 0;
 
@@ -352,6 +353,8 @@ export class WaveformCache {
       this.stopInterval(this.poller);
       this.poller = null;
       this.lastFinished = null;
+      // A read that never answered must not block the next time we follow.
+      this.polling = false;
     }
   }
 
@@ -362,6 +365,9 @@ export class WaveformCache {
   async poll(): Promise<void> {
     const analysis = this.bridge()?.analysis;
     if (!analysis) return;
+    // A slow engine must not collect a request per tick: skip while one is out.
+    if (this.polling) return;
+    this.polling = true;
     let status: WaveformAnalysisStatus;
     try {
       const answer = await analysis();
@@ -369,6 +375,8 @@ export class WaveformCache {
       status = answer.value;
     } catch {
       return;
+    } finally {
+      this.polling = false;
     }
     const finished = status.analysed + status.failed;
     const moved = this.lastFinished === null || finished !== this.lastFinished;

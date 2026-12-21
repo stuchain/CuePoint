@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A job's progress no longer stops updating when one follower of it leaves and another joins in the same moment. (M1)
 - Stopping the engine no longer leaves a late force-kill aimed at its old process number. (M2)
 - A computer that sleeps while CuePoint is starting no longer makes it give up on the engine when it wakes. (L3)
+- The waveform progress check no longer stacks requests while the engine is slow. (R3)
 - Each visit to the Library page no longer keeps a little memory that is never freed; long-lived handlers read rows through a stable reader instead of holding every loaded page. (E3)
 - After changing the sort or filter, rows could stay blank for good when a request from the old view failed late. The old request now leaves the new view's page lists alone. (Q5)
 - Shift-click and Shift+Arrow in the Library can now make a selection smaller as well as bigger (the selection from before the range is kept, so Ctrl picks stay), and a long range that loads late no longer joins a newer selection or a new filter. (R1, R2)
