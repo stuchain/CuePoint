@@ -20,6 +20,7 @@ import { BEATPORT_TOKEN_FILE, BeatportTokenStore } from "./beatportTokenStore";
 import { resolveAppIconPath } from "./appIcon";
 import { installAppMenu, type MenuPlatform } from "./appMenu";
 import { saveLogText } from "./logTextDialog";
+import { singleFlight } from "./singleFlight";
 import { createSessionEnd } from "./sessionEnd";
 import { installPermissionHandlers } from "./permissions";
 import { beatportPageUrl, revealablePath } from "./externalLinks";
@@ -507,14 +508,19 @@ function showRecoveryPage(): void {
 function registerRecoveryHandlers(): void {
   const fromRecoveryPage = (event: IpcMainInvokeEvent): boolean =>
     recoveryWindow !== null && !recoveryWindow.isDestroyed() && event.sender === recoveryWindow.webContents;
-  handle(RECOVERY_RELOAD_CHANNEL, (event) => {
-    if (!fromRecoveryPage(event)) return false;
-    const closing = recoveryWindow;
+  // A second press while the first window is still opening is ignored (Y4).
+  const reloadOnce = singleFlight(async (closing: BrowserWindow | null) => {
     rendererRecovery.reset();
     // The new window first, so the app is never without one; the engine is still running.
-    void createWindow({ startEngine: false }).finally(() => {
+    try {
+      await createWindow({ startEngine: false });
+    } finally {
       if (closing && !closing.isDestroyed()) closing.destroy();
-    });
+    }
+  }, undefined);
+  handle(RECOVERY_RELOAD_CHANNEL, (event) => {
+    if (!fromRecoveryPage(event)) return false;
+    void reloadOnce(recoveryWindow).catch(() => undefined);
     return true;
   });
   handle(RECOVERY_REPORT_CHANNEL, (event) => {
@@ -2042,7 +2048,9 @@ async function createWindow(options: { startEngine?: boolean } = {}): Promise<vo
   // macOS keeps the app running with no window; `dispose` stopped the renewal then, so restart it.
   beatportSignIn?.resume();
   win.on("closed", () => {
-    if (mainWindow === win) mainWindow = null;
+    // Only the main window closing ends the sign-in renewal: a stray extra window closing must not (Y4).
+    if (mainWindow !== win) return;
+    mainWindow = null;
     // A hidden renewal window would otherwise keep the app from quitting (no `window-all-closed`).
     beatportSignIn?.dispose();
   });
