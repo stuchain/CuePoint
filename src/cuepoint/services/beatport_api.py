@@ -44,6 +44,7 @@ from cuepoint.services.beatport_api_client import (
 )
 from cuepoint.services.beatport_catalog import (
     BEATPORT_WEB_BASE,
+    catalog_date,
     catalog_text,
     page_items,
     parse_catalog_artist,
@@ -889,8 +890,9 @@ class BeatportApi:
         """``catalog/tracks/`` filtered to one artist or label and a date window.
 
         The window is also applied here, and the listing stops at the first
-        page older than it, so the answer is right whether or not Beatport
-        applies the date filter itself.
+        page published before it, so the answer is right whether or not
+        Beatport applies the date filter itself. Tracks are kept by release
+        date; the paging stops by publish date, the date Beatport sorts by.
         """
         eid = positive_id(entity_id)
         if eid is None:
@@ -906,22 +908,25 @@ class BeatportApi:
         tracks: List[CatalogTrack] = []
         seen: set = set()
         for page in self._paginate_pages("/catalog/tracks/", params, max_pages):
-            dated_older = 0
-            dated = 0
+            published = 0
+            published_older = 0
             for item in page:
+                # Beatport sorts by publish date, so the paging stops by it; the
+                # tracks kept are still those released in the window (Z2).
+                pub = catalog_date(item.get("publish_date"))
+                if pub is not None:
+                    published += 1
+                    if pub < first:
+                        published_older += 1
                 track = parse_catalog_track(item)
                 if track is None or track.id in seen:
                     continue
                 if track.release_date is not None:
-                    dated += 1
-                    if track.release_date < first:
-                        dated_older += 1
-                        continue
-                    if track.release_date > last:
+                    if track.release_date < first or track.release_date > last:
                         continue
                 seen.add(track.id)
                 tracks.append(track)
-            if dated and dated_older == dated:
+            if published and published_older == published:
                 break
         return tracks
 

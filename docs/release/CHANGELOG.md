@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Following no longer misses a label's or artist's newer releases when Beatport lists older tracks again.** Recent tracks stop paging by the date Beatport sorts by (publish date), and are still kept by release date (Z2).
 - **The followed-artists check stops when Beatport says "slow down", refuses the sign-in, or cannot be reached.** It used to go on through every follow, sending two requests and waiting for each, and marked each one with what was really a general problem. The check now ends with that answer (N2).
 - **Screens no longer miss changes after the engine restarts.** The engine's change counters now start from a value of their own each session, so a number from before the restart is never reused (X5).
 - **"Mark seen" and "Unfollow" no longer make every library page re-read its data**, and Discover "new" counts update right away (D6).

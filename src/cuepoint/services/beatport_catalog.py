@@ -68,6 +68,11 @@ def _iso_date(value: Any) -> Optional[str]:
     return match.group(1) if match else None
 
 
+def catalog_date(value: Any) -> Optional[str]:
+    """``YYYY-MM-DD`` from a date or datetime a Beatport answer states, or None."""
+    return _iso_date(value)
+
+
 def _bpm(value: Any) -> Optional[float]:
     """A tempo Beatport stated, or None for a missing or impossible one."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
