@@ -116,14 +116,19 @@ export function useTrackTags({
         onError(needsDesktopApp("Editing tags"));
         return;
       }
-      const before = shown;
+      const removed = shown.find((tag) => tag.id === tagId);
       setShown((current) => current.filter((tag) => tag.id !== tagId));
       try {
         await unassign({ tag_id: tagId, track_ids: [trackId] });
         onSaved?.();
       } catch (cause) {
         reportUnexpected(cause);
-        if (alive.current) setShown(before);
+        // Only the refused tag comes back (W4); a tag removed meanwhile stays removed.
+        if (alive.current && removed) {
+          setShown((current) =>
+            current.some((tag) => tag.id === tagId) ? current : [...current, removed],
+          );
+        }
         onError(userMessage(cause));
       }
     },

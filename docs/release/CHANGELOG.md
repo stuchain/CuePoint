@@ -89,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Crash reporting looks at running processes every 15 minutes, and only while the window is shown, instead of every 3 minutes. (H2)
 - A settings file that could not be read once (a byte-order mark, a brief antivirus lock) or that is damaged no longer turns error reporting back on or wipes your other settings; if it cannot be read at start-up, no error reports are sent until it can. (M8)
 - **A note you type in the Inspector is no longer replaced while it is being saved.** When the track was read again as you typed, the box went back to the old note and your next key saved over the one you had just written. (W1)
+- Removing two tags quickly in the Inspector no longer brings one back when the other removal is refused; only the refused tag returns. (W4)
 
 ## [1.0.6] - 2026-12-18
 
