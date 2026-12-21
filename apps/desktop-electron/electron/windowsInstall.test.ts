@@ -127,10 +127,10 @@ describe("the installer's command line", () => {
 
 describe("the watched installer", () => {
   function fakeSpawn(pid: number | undefined, error?: Error) {
-    const calls: Array<{ command: string; args: string[]; env: NodeJS.ProcessEnv }> = [];
+    const calls: Array<{ command: string; args: string[]; env: NodeJS.ProcessEnv; detached?: boolean; windowsHide?: boolean }> = [];
     const exits: Array<(code: number | null) => void> = [];
     const spawnImpl: SpawnDetached = (command, args, options) => {
-      calls.push({ command, args, env: options.env as NodeJS.ProcessEnv });
+      calls.push({ command, args, env: options.env as NodeJS.ProcessEnv, detached: options.detached, windowsHide: options.windowsHide });
       return {
         pid,
         on: ((event: string, listener: (arg: never) => void) => {
@@ -169,6 +169,9 @@ describe("the watched installer", () => {
     expect(calls[0]!.command).toBe("cmd.exe");
     expect(calls[0]!.args.slice(0, 3)).toEqual(["/d", "/c", "powershell.exe"]);
     expect(calls[0]!.args.at(-1)).toBe(WATCH_SCRIPT);
+    // Attached and hidden: a detached cmd.exe has no console, so PowerShell opened a visible one.
+    expect(calls[0]!.detached).toBe(false);
+    expect(calls[0]!.windowsHide).toBe(true);
     expect(calls[0]!.env).toMatchObject({
       PATH: "x",
       CUEPOINT_INSTALL_LOG: "C:\\log\\install.log",

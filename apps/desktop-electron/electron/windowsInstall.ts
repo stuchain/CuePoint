@@ -20,6 +20,13 @@
  * windowless app with `detached` (no console) exits at once with code 0 and runs nothing,
  * so the 1.0.5 and 1.0.6 updaters never started an installer at all (ELECTRON-F, seen on
  * a Windows 11 PC 2026-12-21; through `cmd.exe /d /c` it ran and logged the exit code).
+ *
+ * `cmd.exe` is started attached (not `detached`) with `windowsHide`: it gets a hidden console
+ * that PowerShell shares, so no window shows (a detached `cmd.exe` has no console, and the
+ * PowerShell it starts opened a visible Terminal window for the whole install). The attached
+ * `cmd.exe` is in libuv's kill-on-close job and goes with the app, but the job lets the
+ * processes it starts break away, so PowerShell and the installer outlive the quit (tested
+ * on the same PC: no window, exit code logged after the app had gone).
  */
 import { spawn, spawnSync, type SpawnOptions } from "node:child_process";
 import fs from "node:fs";
@@ -264,7 +271,7 @@ export function spawnInstallerWatched(
     try {
       const watcher = watcherCommand();
       const child = spawnImpl(watcher.command, watcher.args, {
-        detached: true,
+        detached: false,
         stdio: "ignore",
         windowsHide: true,
         env: {
