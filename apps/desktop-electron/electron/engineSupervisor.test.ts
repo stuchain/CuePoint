@@ -128,7 +128,7 @@ const slow = () => incidents.filter((i) => i.outcome === "slow-start");
 const failed = () => incidents.filter((i) => i.outcome === "start-failed");
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
   spawned.length = 0;
   treeStops.length = 0;
   incidents.length = 0;

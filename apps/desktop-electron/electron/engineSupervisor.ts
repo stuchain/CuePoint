@@ -476,9 +476,10 @@ export class EngineSupervisor {
   private stdoutTail: string[] = [];
   private stderrTail: string[] = [];
   /** When the current child was spawned, for the uptime an incident reports. */
-  private spawnedAt = 0;
+  /** A clock that does not jump over sleep or a clock change (performance.now); -1 before the first spawn. */
+  private spawnedAt = -1;
   /** When `/health` first answered the engine now running; for `diagnosticsForTest`. */
-  private healthyAt = 0;
+  private healthyAt = -1;
   /** What the health asks of the launch in flight found; reset at each spawn. */
   private healthStats: HealthStats = { attempts: 0, refused: 0, timedOut: 0, other: 0 };
   /**
@@ -587,8 +588,8 @@ export class EngineSupervisor {
       lastExit: this.lastExit,
       heartbeatActive: this.heartbeat?.active ?? false,
       heartbeatMisses: this.heartbeat?.missed ?? 0,
-      sinceSpawnMs: this.spawnedAt ? Date.now() - this.spawnedAt : null,
-      sinceHealthyMs: this.healthyAt ? Date.now() - this.healthyAt : null,
+      sinceSpawnMs: this.spawnedAt >= 0 ? performance.now() - this.spawnedAt : null,
+      sinceHealthyMs: this.healthyAt >= 0 ? performance.now() - this.healthyAt : null,
       sinceHeartbeatMs: this.heartbeat?.lastAnsweredAt ? Date.now() - this.heartbeat.lastAnsweredAt : null,
       stopRequested: this.stopRequested,
       maintenance: this.maintenance,
@@ -874,11 +875,11 @@ export class EngineSupervisor {
       stdio: ["ignore", "pipe", "pipe"],
     });
 
-    this.spawnedAt = Date.now();
+    this.spawnedAt = performance.now();
     this.healthStats = { attempts: 0, refused: 0, timedOut: 0, other: 0 };
     this.lastPhase = null;
     this.retryingStart = false;
-    this.healthyAt = 0;
+    this.healthyAt = -1;
     this.spawnCount += 1;
     this.drain(this.child, "stdout");
     this.drain(this.child, "stderr");
@@ -923,10 +924,10 @@ export class EngineSupervisor {
           exit_code: null,
           signal: null,
           restarts: this.restartAttempts,
-          uptime_ms: Date.now() - this.spawnedAt,
+          uptime_ms: performance.now() - this.spawnedAt,
           exits: 0,
           reason: "the engine has not answered /health within its first budget; still waiting",
-          elapsed_ms: Date.now() - this.spawnedAt,
+          elapsed_ms: performance.now() - this.spawnedAt,
           health_attempts: this.healthStats.attempts,
           health_refused: this.healthStats.refused,
           health_timed_out: this.healthStats.timedOut,
@@ -938,7 +939,7 @@ export class EngineSupervisor {
       );
       const totalMs = Math.max(budgetMs, this.options.slowStartTotalMs ?? SLOW_START_TOTAL_MS);
       ok = await this.pollHealth(
-        Math.max(0, totalMs - (Date.now() - this.spawnedAt)),
+        Math.max(0, totalMs - (performance.now() - this.spawnedAt)),
         this.options.slowHealthPollMs ?? SLOW_HEALTH_POLL_MS,
         child,
         seq,
@@ -946,8 +947,8 @@ export class EngineSupervisor {
       stale = superseded();
       if (stale) return stale;
       if (ok) {
-        this.options.reporter?.breadcrumb("process", `engine slow start ${Math.round((Date.now() - this.spawnedAt) / 1000)} s`, {
-          elapsed_ms: Date.now() - this.spawnedAt,
+        this.options.reporter?.breadcrumb("process", `engine slow start ${Math.round((performance.now() - this.spawnedAt) / 1000)} s`, {
+          elapsed_ms: performance.now() - this.spawnedAt,
           health_attempts: this.healthStats.attempts,
         });
       } else if (!exited && this.child === child) {
@@ -956,7 +957,7 @@ export class EngineSupervisor {
         this.retryingStart = true;
         this.changed();
         this.options.reporter?.breadcrumb("process", "engine silent after the extended wait; killing it", {
-          elapsed_ms: Date.now() - this.spawnedAt,
+          elapsed_ms: performance.now() - this.spawnedAt,
           retry: retryAllowed,
         });
         // Read before the kill: a hung engine's watchdog has dumped its stacks by now (ELECTRON-3).
@@ -1028,7 +1029,7 @@ export class EngineSupervisor {
   private childGone(child: ChildProcess, code: number | null, signal: NodeJS.Signals | null): void {
     if (this.child === child) {
       this.exitCount += 1;
-      this.lastExit = { code, signal, uptimeMs: Date.now() - this.spawnedAt };
+      this.lastExit = { code, signal, uptimeMs: performance.now() - this.spawnedAt };
     }
     if (this.child === child) this.stopHeartbeat();
     // `stop()` and a newer launch let go of a child before it exits: that exit is ours, not a
@@ -1050,7 +1051,7 @@ export class EngineSupervisor {
         : stalled
           ? this.stallEvidence
           : undefined;
-    const uptimeMs = Date.now() - this.spawnedAt;
+    const uptimeMs = performance.now() - this.spawnedAt;
     if (stalled && this.stallRepeat) {
       // Already reported this session: a step on the trail, not another event.
       try {
@@ -1245,11 +1246,22 @@ export class EngineSupervisor {
     // whose child outlived it, holding the port and the database (CLEAN-14).
     stopProcessTree(proc);
     await new Promise<void>((resolve) => {
-      proc.once("exit", () => resolve());
-      setTimeout(() => {
-        stopProcessTree(proc, { force: true });
+      // The force-kill is for an engine still running after two seconds: once it exited, its
+      // process number may belong to another program (taskkill /T /F would kill that).
+      let exited = (proc.exitCode ?? null) !== null || (proc.signalCode ?? null) !== null;
+      if (exited) {
+        resolve();
+        return;
+      }
+      const timer = setTimeout(() => {
+        if (!exited) stopProcessTree(proc, { force: true });
         resolve();
       }, 2000);
+      proc.once("exit", () => {
+        exited = true;
+        clearTimeout(timer);
+        resolve();
+      });
     });
   }
 
@@ -2349,15 +2361,16 @@ export class EngineSupervisor {
   ): Promise<boolean> {
     if (!this.port) return false;
     const url = `http://127.0.0.1:${this.port}/health`;
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
+    // A clock that does not jump: the wall clock leaps over sleep and would end the wait at once.
+    const deadline = performance.now() + timeoutMs;
+    while (performance.now() < deadline) {
       // Also when a restart has replaced the child this launch spawned: this poll would be asking
       // the old port for the whole budget, and its caller would never be told it had failed.
       if (!this.child || this.child !== child || seq !== this.launchSeq) return false;
       // One ask never outlasts what is left of the budget (nor 10 s): an engine that accepts the
       // connection and never answers must not hold the wait, and so a restart, for good (HARDEN-05).
       const abort = new AbortController();
-      const askTimer = setTimeout(() => abort.abort(), Math.max(1, Math.min(HEARTBEAT_TIMEOUT_MS, deadline - Date.now())));
+      const askTimer = setTimeout(() => abort.abort(), Math.max(1, Math.min(HEARTBEAT_TIMEOUT_MS, deadline - performance.now())));
       askTimer.unref?.();
       this.healthStats.attempts += 1;
       try {
@@ -2368,7 +2381,7 @@ export class EngineSupervisor {
         if (body !== null) {
           this.version = body.version;
           this.healthy = true;
-          this.healthyAt = Date.now();
+          this.healthyAt = performance.now();
           return true;
         }
         this.healthStats.other += 1;
