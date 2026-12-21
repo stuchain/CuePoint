@@ -166,12 +166,23 @@ class TestFollowing:
 
     def test_a_refusal_for_one_follow_does_not_fail_the_job(self, engine, store, world):
         follow_label(engine)
+        world.failures.append(lambda path, params, n: 500)
+        done = check(engine, store)
+        assert done.state is JobState.SUCCEEDED
+        assert [f["state"] for f in done.result["failed"]] == ["unavailable"]
+        feed = ok(get(engine, api.FOLLOWS_FEED_PATH))
+        assert [s["state"] for s in feed["states"]] == ["unavailable"]
+
+    def test_a_general_refusal_ends_the_check_with_that_outcome(
+        self, engine, store, world
+    ):
+        follow_label(engine)
         world.failures.append(lambda path, params, n: 403)
         done = check(engine, store)
         assert done.state is JobState.SUCCEEDED
-        assert [f["state"] for f in done.result["failed"]] == ["forbidden"]
+        assert done.result["outcome"] == "forbidden"
         feed = ok(get(engine, api.FOLLOWS_FEED_PATH))
-        assert [s["state"] for s in feed["states"]] == ["forbidden"]
+        assert feed["states"] == []
 
     def test_refresh_reads_again(self, engine, store, world):
         follow_label(engine)

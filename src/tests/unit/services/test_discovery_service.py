@@ -622,7 +622,8 @@ class TestIdentity:
         assert why[1] == [("chart", 11, "Kiko")]  # by id, whatever it is called
         assert 2 not in why  # another artist called Kiko
         assert why[3] == [("chart", 13, "Mara Veil")]  # by name: no id known
-        assert 4 not in why  # an account named like an artist known by id: not matched by name (Z3)
+        # An account named like an artist known by id is not matched by name (Z3).
+        assert 4 not in why
         assert run.params["artists"]["linked_ids"] == 1
 
 

@@ -1120,7 +1120,7 @@
             "picked": null
           },
           "new_releases_days": 30,
-          "releases_from": "2026-08-21",
+          "releases_from": "2026-08-22",
           "releases_to": "2026-09-20"
         },
         "releases_read": 2,
@@ -1659,7 +1659,7 @@
               "picked": null
             },
             "new_releases_days": 30,
-            "releases_from": "2026-08-21",
+            "releases_from": "2026-08-22",
             "releases_to": "2026-09-20"
           },
           "releases_read": 0,
@@ -1697,7 +1697,7 @@
               "picked": null
             },
             "new_releases_days": 30,
-            "releases_from": "2026-08-21",
+            "releases_from": "2026-08-22",
             "releases_to": "2026-09-20"
           },
           "releases_read": 2,
