@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **"Mark seen" and "Unfollow" no longer make every library page re-read its data**, and Discover "new" counts update right away (D6).
 - **The Save to files progress bar keeps moving past five minutes.** When the engine ends the live progress feed, the window asks for progress instead of freezing (J4).
 - **The background rebuild after an update no longer fails when you start an import right away.** The credit-index rebuild and the cue-point read now wait for the library instead of stopping (X4).
 - **A queued match no longer starts while a Rekordbox refresh is being applied**; it stays queued until the refresh ends (J2).

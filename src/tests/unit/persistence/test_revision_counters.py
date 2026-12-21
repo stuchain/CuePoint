@@ -182,3 +182,21 @@ def test_a_busy_file_raises_rather_than_reading_as_bare():
 
     with pytest.raises(sqlite3.OperationalError):
         revision_counters.read(_Busy(), (LIBRARY,))  # type: ignore[arg-type]
+
+
+def test_following_seen_tracks_count_as_discover_changes(db):
+    """Mark seen and Unfollow must not make every library page re-read (D6)."""
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO follows (kind, beatport_id, name, followed_at, seen_through)"
+            " VALUES ('artist', 1, 'A', 'now', '2026-01-01')"
+        )
+    before = _counts(db)
+    with db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO follow_seen_tracks (kind, beatport_id, track_id)"
+            " VALUES ('artist', 1, 5)"
+        )
+    after = _counts(db)
+    assert after[LIBRARY] == before[LIBRARY]
+    assert after[DISCOVER] > before[DISCOVER]

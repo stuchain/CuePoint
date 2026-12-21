@@ -86,6 +86,7 @@ DISCOVER_TABLES = frozenset(
         "discover_list_members",
         "wantlist",
         "follows",
+        "follow_seen_tracks",
         # DEC-318: a picture arriving is a Discover change, never a library one.
         "beatport_entity_art",
     }
