@@ -80,6 +80,7 @@ function fakePlayer() {
       entryId += 1;
       return entryId;
     },
+    removePreloaded: async () => false, // this fake cannot take an entry back, so stale entries still arrive
     enqueue: async (file: string) => {
       calls.push({ kind: "enqueue", file });
       entryId += 1;

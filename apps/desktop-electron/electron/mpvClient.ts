@@ -579,6 +579,23 @@ export class MpvClient extends EventEmitter<MpvClientEventMap> {
     return typeof id === "number" ? id : null;
   }
 
+  /**
+   * Remove one entry from mpv's playlist by its entry id.
+   *
+   * `playlist-remove` wants an index and indexes shift as the playlist is edited, so the
+   * id is mapped to its current index first. An entry mpv has already started (it is the
+   * `current` one) is left alone: removing it would stop what is playing. Resolves true
+   * when an entry was removed.
+   */
+  async removePlaylistEntry(entryId: number): Promise<boolean> {
+    const playlist = await this.getProperty<Array<{ id?: number; current?: boolean; playing?: boolean }>>("playlist");
+    const index = Array.isArray(playlist) ? playlist.findIndex((entry) => entry.id === entryId) : -1;
+    const entry = index >= 0 ? playlist[index] : undefined;
+    if (!entry || entry.current || entry.playing) return false;
+    await this.command(["playlist-remove", index]);
+    return true;
+  }
+
   async stop(): Promise<void> {
     await this.command(["stop"]);
   }

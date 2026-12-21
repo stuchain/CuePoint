@@ -93,6 +93,8 @@ export class PlaybackController {
   private entryToItem = new Map<number, string>();
   /** The queue item currently preloaded into mpv, if any. */
   private preloadedItemId: string | null = null;
+  /** mpv's playlist entry for the preload, so a stale one can be taken out. */
+  private preloadedEntryId: number | null = null;
 
   /** Coalesces failures into one message per run (PLAYER-10, DEC-054). */
   private readonly failures: FailureReporter;
@@ -296,6 +298,7 @@ export class PlaybackController {
     // `replace` cleared mpv's playlist, so every previous mapping is stale.
     this.entryToItem.clear();
     this.preloadedItemId = null;
+    this.preloadedEntryId = null;
     if (entryId !== null) this.entryToItem.set(entryId, current.id);
     await this.refreshPreload(generation);
     this.publish();
@@ -341,13 +344,17 @@ export class PlaybackController {
     const upcoming = this.queue.peekNext();
 
     if (!upcoming) {
-      // Nothing should follow. An entry already appended cannot be unappended
-      // without disturbing playback, so it is left alone and simply not
-      // followed — `onStartFile` re-checks the queue when mpv reaches it.
+      // Nothing should follow. A stale entry is taken back out of mpv's playlist;
+      // if that is not possible it is simply not followed — `onStartFile`
+      // re-checks the queue when mpv reaches it.
+      await this.dropStalePreload();
       this.preloadedItemId = null;
       return;
     }
     if (this.preloadedItemId === upcoming.id) return;
+
+    await this.dropStalePreload();
+    if (generation !== this.generation) return;
 
     this.appendsInFlight += 1;
     this.unnamed ??= [];
@@ -368,7 +375,23 @@ export class PlaybackController {
     }
     if (entryId !== null) this.entryToItem.set(entryId, upcoming.id);
     this.preloadedItemId = upcoming.id;
+    this.preloadedEntryId = entryId;
     this.replayUnnamed();
+  }
+
+  /**
+   * Remove the preloaded entry that no longer matches "what is next" from mpv's
+   * playlist, so mpv cannot walk into it. If mpv has already started it, it stays
+   * and `onStartFile` follows the queue instead.
+   */
+  private async dropStalePreload(): Promise<void> {
+    const entryId = this.preloadedEntryId;
+    this.preloadedEntryId = null;
+    if (entryId === null) return;
+    // Forget the mapping first: a late start event for it must not be followed.
+    const removed = await this.player.removePreloaded(entryId);
+    if (removed) this.entryToItem.delete(entryId);
+    this.preloadedItemId = null;
   }
 
   /** True when an event names an entry that an append in flight may yet name. */
@@ -416,6 +439,7 @@ export class PlaybackController {
       // An entry for a track that has left the queue (Clear queue cannot
       // un-append what mpv already holds). It is not ours: follow the queue.
       this.preloadedItemId = null;
+      this.preloadedEntryId = null;
       this.failedAwaitingAdvance = null;
       if (this.queue.peekNext() === null) {
         this.queue.next();
@@ -429,6 +453,7 @@ export class PlaybackController {
 
     this.queue.jumpToId(itemId);
     this.preloadedItemId = null;
+    this.preloadedEntryId = null;
     // mpv answered the failure by walking into the next entry itself, so the
     // stall handler has nothing to do.
     this.failedAwaitingAdvance = null;
@@ -679,8 +704,8 @@ export class PlaybackController {
   /**
    * Clear the queue; the playing track keeps playing (BAR-8).
    *
-   * mpv has no way here to take back an entry already appended, so its mapping
-   * is kept and `onStartFile` recognises the stale entry when mpv reaches it.
+   * The entry already appended is taken back out of mpv's playlist; if mpv has
+   * already started it, `onStartFile` recognises the stale entry instead.
    */
   async clearQueue(): Promise<void> {
     if (this.queue.currentId === null) {
@@ -741,6 +766,7 @@ export class PlaybackController {
   async stop(): Promise<void> {
     this.entryToItem.clear();
     this.preloadedItemId = null;
+    this.preloadedEntryId = null;
     this.failedAwaitingAdvance = null;
     await this.player.stopPlayback();
     this.publish();

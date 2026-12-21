@@ -1403,6 +1403,20 @@ export class PlayerSupervisor {
     return client.loadFile(filePath, "append");
   }
 
+  /**
+   * Take a preloaded entry back out of mpv's playlist, because what comes next has changed.
+   * An entry mpv has already started is left alone. Never throws: a stale entry that stays
+   * is still caught by the controller when mpv reaches it.
+   */
+  async removePreloaded(entryId: number): Promise<boolean> {
+    if (this.client === null) return false;
+    try {
+      return await this.client.removePlaylistEntry(entryId);
+    } catch {
+      return false;
+    }
+  }
+
   /** True when mpv is up and can take playlist commands. */
   get isRunning(): boolean {
     return this.child !== null && this.client !== null;

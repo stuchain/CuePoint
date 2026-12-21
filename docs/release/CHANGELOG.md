@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Asking for a Dub, VIP or Radio Edit now gets that mix, not the Original.** A title that names one of these mixes is matched to the Beatport track with that mix when it exists; before, the Original could win over the Dub you asked for, and a Radio Edit was a coin toss against other mixes.
 - **The same title by an artist who shares one word with yours (Marco V and Marco Carola, Lane 8 and Lane 9) is no longer accepted without asking.** Accepting automatically now needs a whole artist name in common, or a very close match; otherwise the track goes to review. Collaborations that include your artist still pass.
 - **Tracks with titles in Cyrillic, Greek, Japanese and other non-Latin scripts can match.** Before, such a title sent no search and scored zero even against an identical Beatport title, and a Latin title with a Cyrillic artist was rejected. Titles and artists now keep the letters of every script when matching. Accented Latin titles (Café, Über) are now searched with their accents, as Beatport spells them.
+- **Play Next, reordering and removing the next track now play the right track.** The old "next" track no longer plays first, a removed one no longer starts, and a track moved up no longer waits its old turn (M5).
 
 ## [1.0.6] - 2026-12-18
 
