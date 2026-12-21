@@ -167,6 +167,28 @@ from cuepoint.version import __version__, get_release
 _logger = logging.getLogger(__name__)
 
 ALLOWED_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+#: Set to ``1`` to run the engine by hand without ``CUEPOINT_TOKEN`` (development only).
+NO_AUTH_ENV = "CUEPOINT_DEV_NO_AUTH"
+
+
+def host_header_allowed(value: Optional[str]) -> bool:
+    """True when a request's ``Host`` header names this machine's loopback.
+
+    A web page that rebinds its own name to 127.0.0.1 reaches the engine with
+    that name in ``Host``; refusing any other name stops it. A request with no
+    ``Host`` (HTTP/1.0) is let through: a browser always sends one.
+    """
+    if value is None:
+        return True
+    text = value.strip().lower()
+    if text.startswith("["):
+        name = text[1:].split("]", 1)[0]
+    else:
+        name = text.rsplit(":", 1)[0] if text.count(":") == 1 else text
+    return name in ALLOWED_HOSTS
+
+
 JOB_ROUTE = re.compile(r"^/api/v1/jobs/([^/]+)(?:/(results|events))?$")
 JOB_CANCEL_ROUTE = re.compile(r"^/api/v1/jobs/([^/]+)/cancel$")
 ARTWORK_ROUTE = re.compile(r"^/api/v1/library/tracks/(\d+)/artwork$")
@@ -242,6 +264,17 @@ class EngineConfig:
         host = os.environ.get("CUEPOINT_HOST", "127.0.0.1").strip()
         port_raw = os.environ.get("CUEPOINT_PORT", "8765").strip()
         token = os.environ.get("CUEPOINT_TOKEN") or None
+        if token is None:
+            if os.environ.get(NO_AUTH_ENV, "").strip() != "1":
+                raise ValueError(
+                    "CUEPOINT_TOKEN is required: without it every route is open to"
+                    f" any local process. Set {NO_AUTH_ENV}=1 to run without one"
+                    " while developing."
+                )
+            _logger.warning(
+                "Engine started without a token (%s=1): any local process can use it",
+                NO_AUTH_ENV,
+            )
         if host not in ALLOWED_HOSTS:
             raise ValueError(
                 f"CUEPOINT_HOST must be loopback only (got {host!r}); allowed: {sorted(ALLOWED_HOSTS)}"
@@ -478,6 +511,45 @@ def make_handler(
     class EngineHandler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args) -> None:  # noqa: A003
             return
+
+        def send_error(  # type: ignore[override]
+            self,
+            code: int,
+            message: Optional[str] = None,
+            explain: Optional[str] = None,
+        ) -> None:
+            """Answer what the stdlib would answer with an HTML page in the engine's envelope.
+
+            An unsupported method, an over-long header (431) or a malformed
+            request line used to give a page the app's error parser cannot read.
+            """
+            try:
+                reason = self.responses.get(code, ("error",))[0]
+            except Exception:  # noqa: BLE001
+                reason = "error"
+            text = message or reason
+            self.close_connection = True
+            try:
+                self._send_json(
+                    code,
+                    error_payload(
+                        "METHOD_NOT_ALLOWED" if code == 405 else "INVALID_REQUEST",
+                        text,
+                    ),
+                )
+            except OSError:
+                pass
+
+        def parse_request(self) -> bool:
+            if not super().parse_request():
+                return False
+            if not host_header_allowed(self.headers.get("Host")):
+                self.close_connection = True
+                self._send_json(
+                    403, error_payload("FORBIDDEN", "Unexpected Host header")
+                )
+                return False
+            return True
 
         #: Whether this request's status line has gone out; reset per request.
         _response_started: bool = False
