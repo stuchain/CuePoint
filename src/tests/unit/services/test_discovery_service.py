@@ -419,7 +419,7 @@ class TestARun:
         params = run.params
         assert params["genre_ids"] == [5, 6]
         assert params["charts_to"] == TODAY.isoformat()
-        assert params["releases_from"] == (TODAY - timedelta(days=30)).isoformat()
+        assert params["releases_from"] == (TODAY - timedelta(days=29)).isoformat()
         assert params["artists"] == {
             "picked": None,
             "count": 3,
@@ -1152,6 +1152,16 @@ class TestContinue:
         cancelled = service.continue_run(again.id, should_cancel=lambda: True)
         assert cancelled.outcome == RUN_CANCELLED
         assert cancelled.params["continued"] == 2
+
+    def test_a_run_of_the_longest_window_can_be_continued(self, db, library, world):
+        """366 days is 366 calendar days, a window a continue accepts (Z4)."""
+        rule = label_401(world)
+        service = make(db, world)
+        stopped = service.run(request(service, new_releases_days=MAX_WINDOW_DAYS))
+        assert stopped.outcome == RUN_FAILED
+        world.failures.remove(rule)
+        ended = service.continue_run(stopped.id)
+        assert ended.outcome == RUN_SUCCEEDED
 
     def test_the_run_reads_as_running_while_it_continues(self, db, library, world):
         label_401(world)

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **A dig set to the longest window (366 days of new releases) can now be continued.** "N days" now means N calendar days counting today, so a dig set to 1 day reads today only (Z4).
 - **A fan's chart no longer counts as your artist's chart in a dig** when CuePoint knows that artist's Beatport id. An account is matched by name only for artists with no known id, the same rule as artist charts (Z3).
 - **Following no longer misses a label's or artist's newer releases when Beatport lists older tracks again.** Recent tracks stop paging by the date Beatport sorts by (publish date), and are still kept by release date (Z2).
 - **The followed-artists check stops when Beatport says "slow down", refuses the sign-in, or cannot be reached.** It used to go on through every follow, sending two requests and waiting for each, and marked each one with what was really a general problem. The check now ends with that answer (N2).

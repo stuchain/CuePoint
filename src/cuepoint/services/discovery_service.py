@@ -659,7 +659,11 @@ class DiscoveryService(IDiscoveryService):
         if request.releases_from is not None and request.releases_to is not None:
             releases_from, releases_to = request.releases_from, request.releases_to
         else:
-            releases_from = today - timedelta(days=request.new_releases_days)
+            # N days is N calendar days, today included, so 366 is a window the
+            # limit accepts and a continue can rebuild (Z4).
+            releases_from = today - timedelta(
+                days=max(request.new_releases_days - 1, 0)
+            )
             releases_to = today
         mode = charts_mode(request)
         artists_asked = len(artists)
