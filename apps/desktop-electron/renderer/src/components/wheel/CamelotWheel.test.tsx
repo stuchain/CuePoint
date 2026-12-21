@@ -216,7 +216,7 @@ describe("the Track details button (K8)", () => {
     // (jsdom lays nothing out, so it is 0 high) and starts level with the key's left edge.
     expect(dialog().style.top).toBe("692px");
     expect(dialog().style.left).toBe("300px");
-    expect(within(dialog()).getByText("Playing: Strobe · 8A")).toBeInTheDocument();
+    expect(within(dialog()).getByText("Playing: \u2068Strobe\u2069 · 8A")).toBeInTheDocument();
   });
 
   it("follows its opener when something scrolls", async () => {
@@ -282,7 +282,7 @@ describe("which track it lights", () => {
     expect(segment("9A")).toHaveAccessibleName("9A, E minor, compatible");
     expect(segment("8A")).toHaveAttribute("aria-current", "true");
     expect(segment("3B")).not.toHaveAttribute("data-lit");
-    expect(within(dialog()).getByText("Selected: Strobe · 8A")).toBeInTheDocument();
+    expect(within(dialog()).getByText("Selected: \u2068Strobe\u2069 · 8A")).toBeInTheDocument();
   });
 
   it("writes the caption and the centre in the chosen notation, leaving the names alone (K1)", async () => {
@@ -293,7 +293,7 @@ describe("which track it lights", () => {
       act(() => setSelectedTrack({ id: 5, key: "8A", title: "Strobe" }));
       await openFromHeader();
       await waitFor(() => expect(litCodes()).toContain("8A"));
-      expect(within(dialog()).getByText("Selected: Strobe · 8A · Am")).toBeInTheDocument();
+      expect(within(dialog()).getByText("Selected: \u2068Strobe\u2069 · 8A · Am")).toBeInTheDocument();
       expect(dialog().querySelector(".cp-wheel__center")).toHaveTextContent("8AAm");
       expect(segment("8A")).toHaveAccessibleName("8A, A minor, this track's key");
     } finally {
@@ -334,7 +334,7 @@ describe("which track it lights", () => {
     mount();
     act(() => setSelectedTrack({ id: "bp-5", key: "8A" }));
     await openFromHeader();
-    expect(await within(dialog()).findByText("Selected: this track · 8A")).toBeInTheDocument();
+    expect(await within(dialog()).findByText("Selected: \u2068this track\u2069 · 8A")).toBeInTheDocument();
   });
 
   it("falls back to the playing track when nothing is selected", async () => {
@@ -342,7 +342,7 @@ describe("which track it lights", () => {
     mount();
     await openFromHeader();
     await waitFor(() => expect(litCodes()).toContain("9A"));
-    expect(within(dialog()).getByText("Playing: Ghosts · 9A")).toBeInTheDocument();
+    expect(within(dialog()).getByText("Playing: \u2068Ghosts\u2069 · 9A")).toBeInTheDocument();
   });
 
   it("lets a selected track with no Beatport key win over a keyed playing one (DEC-157)", async () => {
@@ -401,7 +401,7 @@ describe("which track it lights", () => {
     act(() => openWheel("player"));
     await screen.findByRole("dialog", { name: "Camelot wheel" });
     await waitFor(() => expect(litCodes()).toEqual(["7A", "8A", "8B", "9A"]));
-    expect(within(dialog()).getByText("Playing: Strobe · 8A")).toBeInTheDocument();
+    expect(within(dialog()).getByText("Playing: \u2068Strobe\u2069 · 8A")).toBeInTheDocument();
   });
 
   it("looks the title up for a library track that did not bring one", async () => {
@@ -410,7 +410,7 @@ describe("which track it lights", () => {
     act(() => setSelectedTrack({ id: 9, key: "8A" }));
     await openFromHeader();
     await waitFor(() => expect(bridge.getLibraryTrack).toHaveBeenCalledWith({ trackId: 9 }));
-    expect(await within(dialog()).findByText("Selected: Ghosts · 8A")).toBeInTheDocument();
+    expect(await within(dialog()).findByText("Selected: \u2068Ghosts\u2069 · 8A")).toBeInTheDocument();
   });
 
   it("follows the selection while open", async () => {

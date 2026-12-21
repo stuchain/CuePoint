@@ -11,6 +11,7 @@ import { keyRulesState, openMatching } from "./wheelLink";
 import { closeWheel, type WheelSource } from "./wheelStore";
 import { useCompatibleKeys, useWheelSubject } from "./useWheelSubject";
 import "./WheelPopover.css";
+import { isolate } from "../../format/isolate";
 
 interface WheelPopoverProps {
   source: WheelSource;
@@ -143,7 +144,7 @@ export function WheelPopover({ source, anchor, leaving = false, presenceRef }: W
     caption = "This track has no Beatport key yet";
     action = { label: MATCH_ON_BEATPORT, run: () => match(subject.id) };
   } else {
-    caption = `${who}: ${name} · ${keyLabel(subject.key, notation)}`;
+    caption = `${who}: ${isolate(name)} · ${keyLabel(subject.key, notation)}`;
   }
 
   return (

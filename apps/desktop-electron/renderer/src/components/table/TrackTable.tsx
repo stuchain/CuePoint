@@ -382,7 +382,13 @@ function cellContent<Row>(content: ReactNode, column: TrackColumnDef<Row>): Reac
   if (content === "" || content === false) return null;
   if (typeof content === "string" || typeof content === "number") {
     return (
-      <span className="track-table__cell-text" data-cut-hint="">
+      <span
+        className="track-table__cell-text"
+        data-cut-hint=""
+        // Each value takes its own direction, so an Arabic or Hebrew title reads and cuts off
+        // at the right end (A7).
+        dir={typeof content === "string" ? "auto" : undefined}
+      >
         {content}
       </span>
     );

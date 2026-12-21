@@ -79,4 +79,9 @@ describe("rows of more than one kind", () => {
     draw({ onRowDragStart: vi.fn() });
     expect(rowOf("Warm-up")).toHaveAttribute("draggable", "true");
   });
+
+  it("lets each text value take its own direction, for Arabic and Hebrew titles (A7)", () => {
+    draw();
+    expect(screen.getByText("One")).toHaveAttribute("dir", "auto");
+  });
 });
