@@ -94,6 +94,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the match review, using the match on the last track that waits closes the panel and says nothing is left, instead of staying on a track that is already decided ("1 of 0"). (W2)
 - A tick in the match review no longer vanishes or flips back when a slower re-read of the table lands just after it. (W3)
 - The Get started guide's Show me on the Match step points at "Sign in to match" when you are signed out, instead of saying to open Clean's Playlists while you are there. (G1)
+- The guide's "Sign in to Beatport" and "Sign in to match" buttons now wait while the sign-in opens and say when it could not open. (G3)
 
 ## [1.0.6] - 2026-12-18
 

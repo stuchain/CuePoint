@@ -40,6 +40,10 @@ export interface GuidePanelProps {
   /** A file path from a drop, or null to choose one in the file dialog. */
   onImport: (path: string | null) => void;
   onSignIn: () => void;
+  /** The sign-in window is opening (G3): the sign-in buttons wait. */
+  signInBusy?: boolean;
+  /** The sign-in window could not open, in words (G3). */
+  signInProblem?: string | null;
   onChoosePlaylist: (id: number) => void;
   onMatch: () => void;
   /** Clean's Match › Playlists. */
@@ -165,7 +169,7 @@ interface BodyProps extends GuidePanelProps {
   step: GuideStep;
 }
 
-function MatchBody({ chosen, playlists, matching, signedIn, onSignIn, onChoosePlaylist, onMatch, onOpenClean, onShowMe }: BodyProps) {
+function MatchBody({ chosen, playlists, matching, signedIn, onSignIn, signInBusy = false, signInProblem = null, onChoosePlaylist, onMatch, onOpenClean, onShowMe }: BodyProps) {
   const [picking, setPicking] = useState(false);
   if (!chosen) {
     return (
@@ -193,11 +197,16 @@ function MatchBody({ chosen, playlists, matching, signedIn, onSignIn, onChoosePl
         <span className="cp-guide__pick-name">{chosen.name}</span>
         <span className="cp-guide__pick-count">{countNoun(chosen.trackCount, "track")}</span>
       </div>
+      {signedIn === false && signInProblem && (
+        <p className="cp-guide__problem" role="alert">
+          {signInProblem}
+        </p>
+      )}
       <div className="cp-guide__buttons">
         <Button
           variant="primary"
           onClick={signedIn === false ? onSignIn : onMatch}
-          disabled={matching}
+          disabled={matching || (signedIn === false && signInBusy)}
           title={matching ? "A match is running" : undefined}
         >
           {signedIn === false ? SIGN_IN_TO_MATCH_LABEL : "Match this playlist"}
@@ -227,7 +236,7 @@ function MatchBody({ chosen, playlists, matching, signedIn, onSignIn, onChoosePl
 }
 
 function StepBody(props: BodyProps) {
-  const { step, chosen, toCheck, onSignIn, onOpenReview, onSeen, onShowMe } = props;
+  const { step, chosen, toCheck, onSignIn, signInBusy = false, signInProblem = null, onOpenReview, onSeen, onShowMe } = props;
   switch (step.id) {
     case "import":
       return <ImportBody onImport={props.onImport} onShowMe={onShowMe} />;
@@ -237,8 +246,13 @@ function StepBody(props: BodyProps) {
           <p className="cp-guide__text">
             Beatport's own page opens in your browser. CuePoint never sees your password.
           </p>
+          {signInProblem && (
+            <p className="cp-guide__problem" role="alert">
+              {signInProblem}
+            </p>
+          )}
           <div className="cp-guide__buttons">
-            <Button variant="primary" onClick={onSignIn}>
+            <Button variant="primary" disabled={signInBusy} onClick={onSignIn}>
               Sign in to Beatport
             </Button>
             <Button variant="secondary" onClick={() => onShowMe("sign-in")}>Show me</Button>

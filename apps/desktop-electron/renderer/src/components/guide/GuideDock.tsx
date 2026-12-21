@@ -101,6 +101,8 @@ export function GuideDock() {
       }}
       onImport={(path) => navigate("/library", { state: libraryImportState(path) })}
       onSignIn={signIn}
+      signInBusy={beatportSignIn.busy}
+      signInProblem={beatportSignIn.problem}
       onChoosePlaylist={chooseGuidePlaylist}
       onMatch={() => void matchChosen()}
       onOpenClean={openPlaylists}

@@ -140,6 +140,27 @@ describe("Match this playlist", () => {
     expect(screen.queryByRole("button", { name: "Match this playlist" })).toBeNull();
   });
 
+  it("waits while the sign-in opens and says when it could not open (G3)", async () => {
+    bridge.getBeatportAuth = vi.fn().mockResolvedValue({ state: "signed_out" });
+    let fail: (cause: Error) => void = () => undefined;
+    bridge.beatportSignIn = vi.fn(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    progress = progressFor({ matchedInChosen: 0 });
+    renderDock();
+    const button = await screen.findByRole("button", { name: "Sign in to match" });
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toBeDisabled());
+    await act(async () => {
+      fail(new Error("no window"));
+    });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not open the Beatport sign-in/i);
+  });
+
   it("stays where it is when the engine refuses", async () => {
     bridge.startCleanMatch.mockRejectedValue(new Error("busy"));
     progress = progressFor({ matchedInChosen: 0 });
