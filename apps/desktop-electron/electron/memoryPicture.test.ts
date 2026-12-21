@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { memoryPicture, noteJobs, noteProcessTable, resetMemoryPicture } from "./memoryPicture";
+import { PROCESS_LOOK_EVERY_MS, memoryPicture, noteJobs, noteProcessTable, resetMemoryPicture, timedLookWanted } from "./memoryPicture";
 
 const GB = 1024 * 1024 * 1024;
 const system = { totalBytes: 16 * GB, freeBytes: 5 * GB };
@@ -84,5 +84,15 @@ describe("the memory a crash report carries (ELECTRON-8)", () => {
     noteJobs(null);
     noteJobs({ jobs: "x" });
     expect(memoryPicture([], system, 8_000).running_job_types).toBe("none");
+  });
+});
+
+describe("the timed process look (H2)", () => {
+  it("runs every 15 minutes, not every 3, and only while the window is shown", () => {
+    expect(PROCESS_LOOK_EVERY_MS).toBe(15 * 60_000);
+    expect(timedLookWanted({ visible: true, minimized: false })).toBe(true);
+    expect(timedLookWanted({ visible: false, minimized: false })).toBe(false);
+    expect(timedLookWanted({ visible: true, minimized: true })).toBe(false);
+    expect(timedLookWanted(null)).toBe(false);
   });
 });

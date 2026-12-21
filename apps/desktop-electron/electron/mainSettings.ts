@@ -132,7 +132,7 @@ function exportFolders(value: unknown): string[] {
 export function parseMainSettings(text: string): MainSettings {
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
     return defaults();
   }
@@ -156,14 +156,31 @@ export function parseMainSettings(text: string): MainSettings {
 }
 
 export class MainSettingsStore {
+  /** The last settings read or written without a failure: what a brief read failure falls back to. */
+  private lastGood: MainSettings | null = null;
+  /** Whether the file could not be read the last time for a reason other than being missing. */
+  private unreadable = false;
+
   constructor(private readonly file: string) {}
 
-  /** The settings as they are now; the defaults when there are none. */
+  /**
+   * The settings as they are now. A missing file reads as the defaults; a file that cannot be
+   * read for another reason (an antivirus lock, a permission error) reads as the last settings
+   * seen, or the defaults when there were none, and is never written over.
+   */
   read(): MainSettings {
     try {
-      return parseMainSettings(fs.readFileSync(this.file, "utf8"));
-    } catch {
-      return defaults();
+      const settings = parseMainSettings(fs.readFileSync(this.file, "utf8"));
+      this.unreadable = false;
+      this.lastGood = settings;
+      return settings;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+        this.unreadable = false;
+        return defaults();
+      }
+      this.unreadable = true;
+      return this.lastGood ?? defaults();
     }
   }
 
@@ -174,11 +191,17 @@ export class MainSettingsStore {
     this.update({ lastExportFolders: [folder, ...others].slice(0, MAX_EXPORT_FOLDERS) });
   }
 
-  /** Change some settings, keeping the rest, and write the file whole. */
+  /**
+   * Change some settings, keeping the rest, and write the file whole. When the file exists but
+   * could not be read, nothing is written (the old settings would be lost); the merged settings
+   * are still returned.
+   */
   update(patch: Partial<MainSettings>): MainSettings {
     const next: MainSettings = { ...this.read(), ...patch };
+    if (this.unreadable) return next;
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     writeAtomicSync(this.file, `${JSON.stringify(next, null, 2)}\n`);
+    this.lastGood = next;
     return next;
   }
 }

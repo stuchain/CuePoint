@@ -269,3 +269,31 @@ describe("the integrity check date (HARDEN-03)", () => {
     }
   });
 });
+
+describe("a settings file that cannot be read once (M8)", () => {
+  it("reads past a byte-order mark left by a hand edit", () => {
+    const file = settingsFile();
+    fs.writeFileSync(file, `\uFEFF${JSON.stringify({ errorReporting: false })}`);
+    expect(new MainSettingsStore(file).read().errorReporting).toBe(false);
+  });
+
+  it("keeps the last settings and writes nothing when a read fails for a reason other than missing", () => {
+    const file = settingsFile();
+    const store = new MainSettingsStore(file);
+    store.update({ errorReporting: false, setListFolder: GIGS });
+    const before = fs.readFileSync(file, "utf8");
+    const real = fs.readFileSync;
+    const spy = vi.spyOn(fs, "readFileSync").mockImplementation(((target: unknown, ...rest: unknown[]) => {
+      if (target === file) throw Object.assign(new Error("locked"), { code: "EBUSY" });
+      return (real as (...args: unknown[]) => unknown)(target, ...rest);
+    }) as typeof fs.readFileSync);
+    try {
+      expect(store.read().errorReporting).toBe(false);
+      store.update({ windowTheme: null, lastCheckedAt: "2026-01-01T00:00:00Z" });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(fs.readFileSync(file, "utf8")).toBe(before);
+    expect(store.read().setListFolder).toBe(GIGS);
+  });
+});

@@ -29,7 +29,7 @@ import { queueTruncationMessage, resolveQueueFromView } from "./queueResolver";
 import { chooseRekordboxExportDestination } from "./rekordboxExportDialog";
 import { currentBuildInfo } from "./buildInfo";
 import { isOwnPage, loadOwnPage } from "./navigationGuard";
-import { createGpuCrashWatch, startsWithoutAcceleration } from "./gpuFallback";
+import { GPU_FALLBACK_FORGET_MS, createGpuCrashWatch, startsWithoutAcceleration } from "./gpuFallback";
 import { ErrorReportingChoice } from "./errorReporting";
 import {
   addReportingToken,
@@ -47,6 +47,7 @@ import {
 import {
   PROCESS_LOOK_EVERY_MS,
   PROCESS_LOOK_TIMEOUT_MS,
+  timedLookWanted,
   memoryPicture,
   noteJobs,
   noteProcessTable,
@@ -165,6 +166,14 @@ errorReporting.enabled();
 // only be chosen before ready (ELECTRON-G, `gpuFallback.ts`).
 if (startsWithoutAcceleration(mainSettingsStore().read().softwareGraphicsFor, app.getVersion())) {
   app.disableHardwareAcceleration();
+  // A launch that ran this long without acceleration forgets it, so the next one tries the graphics card again.
+  setTimeout(() => {
+    try {
+      mainSettingsStore().update({ softwareGraphicsFor: null });
+    } catch {
+      // Kept: forgotten after a later launch.
+    }
+  }, GPU_FALLBACK_FORGET_MS).unref();
 }
 
 /** The page's process died at least once this run: its first load failing then is not an error. */
@@ -202,7 +211,11 @@ const reportingOn = setupMainReporting({
 // is on and the person allows reports, and when the heartbeat first misses the engine. One look
 // at a time, never waited for.
 let lookingAtProcesses = false;
-function lookAtProcesses(): void {
+function lookAtProcesses(timed = false): void {
+  if (timed) {
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    if (!timedLookWanted(win ? { visible: win.isVisible(), minimized: win.isMinimized() } : null)) return;
+  }
   if (!reportingOn || lookingAtProcesses || !errorReporting.enabled()) return;
   lookingAtProcesses = true;
   readProcessTableAsync(PROCESS_LOOK_TIMEOUT_MS)
@@ -216,7 +229,7 @@ if (reportingOn) {
   setMemoryContext(() =>
     memoryPicture(app.getAppMetrics(), { totalBytes: os.totalmem(), freeBytes: os.freemem() }),
   );
-  setInterval(lookAtProcesses, PROCESS_LOOK_EVERY_MS).unref();
+  setInterval(() => lookAtProcesses(true), PROCESS_LOOK_EVERY_MS).unref();
 }
 
 /** `read()`, or null when it throws (a user with no name, a path not yet known). */

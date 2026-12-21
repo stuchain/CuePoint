@@ -37,7 +37,12 @@ interface JobsSeen {
 }
 
 /** How often main looks at the process table while reporting is on. */
-export const PROCESS_LOOK_EVERY_MS = 3 * 60_000;
+export const PROCESS_LOOK_EVERY_MS = 15 * 60_000;
+
+/** The timed look is skipped while the window is hidden or minimised; a heartbeat miss looks regardless. */
+export function timedLookWanted(window: { visible: boolean; minimized: boolean } | null): boolean {
+  return window !== null && window.visible && !window.minimized;
+}
 /** The longest a look may take (PowerShell on a slow Windows PC takes a second or more). */
 export const PROCESS_LOOK_TIMEOUT_MS = 15_000;
 

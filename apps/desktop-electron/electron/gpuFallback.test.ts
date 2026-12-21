@@ -33,3 +33,26 @@ describe("the graphics crash watch (ELECTRON-G)", () => {
     expect(startsWithoutAcceleration("1.0.5", "1.0.6")).toBe(false);
   });
 });
+
+describe("the graphics crash watch: planned restarts and late crashes (H1)", () => {
+  it("ignores exit code 34 whatever the reason, so sleep or a driver update never counts", () => {
+    const onLimit = vi.fn();
+    const note = createGpuCrashWatch(onLimit);
+    for (const reason of ["crashed", "abnormal-exit"]) {
+      note({ type: "GPU", reason, exitCode: 34 });
+      note({ type: "GPU", reason, exitCode: 34 });
+    }
+    expect(onLimit).not.toHaveBeenCalled();
+  });
+
+  it("counts only crashes in the first minute after the start", () => {
+    const onLimit = vi.fn();
+    let clock = 0;
+    const note = createGpuCrashWatch(onLimit, 2, () => clock);
+    note({ type: "GPU", reason: "crashed" });
+    clock = 61_000;
+    note({ type: "GPU", reason: "crashed" });
+    note({ type: "GPU", reason: "crashed" });
+    expect(onLimit).not.toHaveBeenCalled();
+  });
+});
