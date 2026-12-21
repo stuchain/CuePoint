@@ -3719,5 +3719,20 @@
   "cuepoint/services/follow_service.py::_check_period::since and until are dates like 2026-11-17, got {since!r} and {until!r}": {
     "holds": "request or file text that failed validation: any user or library text",
     "verdict": "corpus"
+  },
+  "cuepoint/engine/api_errors.py::bounded_int::{name} must be a whole number from 0 to {MAX_ID}": {
+    "holds": "our own field, label or code name, our own constant",
+    "reason": "names of our own fields, parameters and code values, never a user value; our own constants",
+    "verdict": "exempt"
+  },
+  "cuepoint/engine/discover_api.py::_optional_int::{key} must be a whole number from 0 to {MAX_ID}": {
+    "holds": "our own field, label or code name, our own constant",
+    "reason": "names of our own fields, parameters and code values, never a user value; our own constants",
+    "verdict": "exempt"
+  },
+  "cuepoint/engine/server.py::EngineConfig.from_env::CUEPOINT_TOKEN is required: without it every route is open to any local process. Set {NO_AUTH_ENV}=1 to run without one while developing.": {
+    "holds": "our own environment variable name",
+    "reason": "names of our own fields, parameters and code values, never a user value",
+    "verdict": "exempt"
   }
 }
