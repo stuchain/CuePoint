@@ -1278,7 +1278,8 @@ export class EngineSupervisor {
   }
 
   getStatus(): EngineStatus {
-    if (this.retryingStart && !this.child && !this.stopRequested) {
+    // `startup` covers the gap in `launch()` between killing the old child and spawning the new one.
+    if ((this.retryingStart || this.startup) && !this.child && !this.stopRequested) {
       return {
         connected: false,
         starting: true,

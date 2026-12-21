@@ -158,6 +158,31 @@ describe("enginePhaseOf", () => {
   });
 });
 
+describe("status during a launch, before the child is spawned (M7 review)", () => {
+  it("reports starting, not not running, while start() has not spawned yet", async () => {
+    const supervisor = make();
+    const start = supervisor.start();
+
+    // Straight after start(): the old child (none here) is being killed and the port found.
+    expect(supervisor.getStatus()).toMatchObject({ connected: false, starting: true, error: "Starting" });
+    const { engineNeedsStart } = await import("./engineSupervisor");
+    expect(engineNeedsStart(supervisor.getStatus())).toBe(false);
+
+    await run(BUDGET + 100);
+    health = "answer";
+    await run(SLOW_POLL + 50);
+    await start;
+  });
+
+  it("still reports not running after stop() cancels the start", async () => {
+    const supervisor = make();
+    void supervisor.start();
+    await supervisor.stop();
+
+    expect(supervisor.getStatus()).toMatchObject({ connected: false, error: "Engine not running" });
+  });
+});
+
 describe("a slow engine start", () => {
   it("is marked healthy exactly like a normal start when it answers after the first budget", async () => {
     const supervisor = make();
