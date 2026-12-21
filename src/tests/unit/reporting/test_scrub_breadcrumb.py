@@ -75,3 +75,35 @@ def test_log_record_that_cannot_be_rebuilt_keeps_only_the_template() -> None:
     out = scrub_breadcrumb(crumb, CTX, record)
     assert out is not None
     assert "d.flac" not in out["message"] and "c d" not in out["message"]
+
+
+def _crumb_for(template: str, args: tuple):
+    import logging
+
+    record = logging.LogRecord(
+        "cuepoint", logging.INFO, __file__, 1, template, args, None
+    )
+    crumb = {"category": "cuepoint", "message": record.getMessage()}
+    return scrub_breadcrumb(crumb, CTX, record)
+
+
+def test_a_path_object_argument_keeps_the_step_instead_of_dropping_to_the_template() -> (
+    None
+):
+    from pathlib import PurePosixPath
+
+    out = _crumb_for(
+        "[tags] reading %s now",
+        (PurePosixPath("/Volumes/DJ USB/Quartz Hollow - Midnight Zebra.flac"),),
+    )
+    assert out is not None
+    assert "Midnight Zebra" not in out["message"]
+    assert out["message"].startswith("[tags] reading /")
+    assert out["message"].endswith(" now")
+
+
+def test_an_exception_argument_keeps_the_step_and_shows_only_its_class() -> None:
+    out = _crumb_for("import failed: %s (retry)", (KeyError("Midnight Zebra"),))
+    assert out is not None
+    assert "Midnight Zebra" not in out["message"]
+    assert "import failed: " in out["message"] and "(retry)" in out["message"]

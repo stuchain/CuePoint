@@ -854,10 +854,11 @@ export function scrubEvent(event: Record<string, unknown>, ctx: ScrubContext): R
 
 // The player's output: mpv prints a path unquoted, spaces and all ("Failed to open <path>."), and
 // the plain-text rules stop at the first space. From where a path starts to the end of the line is
-// taken as that path.
+// taken as that path. An unquoted engine route (/api/v1/...) is not a path: it keeps its status
+// and timing.
 const PLAYER_PATH_START = new RegExp(
   [
-    String.raw`(?<![A-Za-z0-9_/\\.~%-])\/[^\s/]+\/`,
+    String.raw`(?<![A-Za-z0-9_/\\.~%-])\/(?!api\/v[0-9]+(?:\/|$))[^\s/]+\/`,
     String.raw`(?<![A-Za-z0-9_/\\.~%-])~[\\/]`,
     String.raw`(?<![A-Za-z0-9\\])\\\\[^\s\\/]+\\`,
     String.raw`(?<![A-Za-z0-9])[A-Za-z]:[\\/]`,

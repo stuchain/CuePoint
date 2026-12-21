@@ -77,6 +77,10 @@ describe("scrub helpers", () => {
     expect(scrubAttachment("engine-output.txt.bak", text, ctx)).toBeNull();
   });
 
+  it("keeps the status and timing of an unquoted engine route in engine-output.txt", () => {
+    expect(scrubAttachment("engine-output.txt", "GET /api/v1/health 200 12ms", ctx)).toBe("GET /api/v1/health 200 12ms");
+  });
+
   describe("the player's output, where mpv prints paths unquoted and with spaces", () => {
     const player = (line: string): string => scrubAttachment("player-output.txt", line, ctx) as string;
     const fragments = ["DJ", "USB", "Daft", "Punk", "One", "More", "Time", "Bob", "Smith", "Night", "Mix", "Share", "Crate"];

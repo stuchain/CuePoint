@@ -1030,11 +1030,77 @@ def scrub_event(event: dict[str, Any], ctx: ScrubContext) -> dict[str, Any]:
     return out
 
 
+# The player's output and the engine's own log lines: a path is printed unquoted, spaces and all
+# ("Failed to open <path>."), and the plain-text rules stop at the first space. From where a path
+# starts to the end of the line is taken as that path. An unquoted engine route (/api/v1/...) is
+# not a path: it keeps its status and timing. Mirrors scrubPlayerLine in reportScrub.ts.
+_WHOLE_LINE_PATH_ATTACHMENTS = frozenset({"engine-output.txt", "player-output.txt"})
+_PLAYER_BEFORE = r"(?<![A-Za-z0-9_/\\.~%-])"
+_PLAYER_PATH_START = re.compile(
+    "|".join(
+        [
+            _PLAYER_BEFORE + r"/(?!api/v[0-9]+(?:/|\Z))[^\s/]+/",
+            _PLAYER_BEFORE + r"~[\\/]",
+            r"(?<![A-Za-z0-9\\])\\\\[^\s\\/]+\\",
+            r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]",
+            r"(?<![A-Za-z0-9])<home>[\\/]",
+            r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9+.-]*://",
+        ]
+    )
+)
+_SCHEME = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*)://")
+
+
+def _scrub_player_line(line: str, ctx: ScrubContext) -> str:
+    text = _replace_home(_scrub_tokens(line, ctx), ctx)
+    start = _PLAYER_PATH_START.search(text)
+    # A quoted path has its closing quote; leave it to the quote rule.
+    if start is None or (
+        start.start() > 0 and text[start.start() - 1] in "'\"\u2018\u201c"
+    ):
+        return _scrub_quotes(text, ctx)
+    ending = "\r" if text.endswith("\r") else ""
+    rest = text[start.start() : len(text) - len(ending)]
+    dot = ""
+    if rest.endswith("."):
+        rest = rest[:-1]
+        dot = "."
+    scheme = _SCHEME.match(rest)
+    if scheme is None or scheme.group(1).lower() == "file":
+        shaped = _shape_path(rest, ctx)
+    elif scheme.group(1).lower() in ("http", "https"):
+        shaped = _scrub_url(rest)
+    else:
+        shaped = f"{scheme.group(0)}{VALUE}"
+    return _scrub_quotes(text[: start.start()], ctx) + shaped + dot + ending
+
+
 def scrub_attachment(name: str, text: str, ctx: ScrubContext) -> str | None:
     """Scrub a process-output tail line by line. Any other attachment is dropped (None)."""
     if name not in OUTPUT_TAIL_ATTACHMENTS:
         return None
-    return "\n".join(scrub_text(line, ctx) for line in text.split("\n"))
+    scrub = _scrub_player_line if name in _WHOLE_LINE_PATH_ATTACHMENTS else scrub_text
+    return "\n".join(scrub(line, ctx) for line in text.split("\n"))
+
+
+def _plain_arg(value: Any) -> Any:
+    """A logging argument as a value ``_scrub_param`` understands.
+
+    A ``Path`` becomes its string (so it keeps its path shape) and an exception its class name
+    (its message may hold a track title); anything else is left for ``_scrub_param``.
+    """
+    if isinstance(value, BaseException):
+        return type(value).__name__
+    if isinstance(value, os.PathLike):
+        try:
+            return os.fspath(value)
+        except Exception:  # noqa: BLE001 - a hostile __fspath__ must not break reporting
+            return type(value).__name__
+    if isinstance(value, Mapping):
+        return {k: _plain_arg(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain_arg(v) for v in value]
+    return value
 
 
 def scrub_breadcrumb(
@@ -1060,6 +1126,6 @@ def scrub_breadcrumb(
     template = getattr(log_record, "msg", None)
     args = getattr(log_record, "args", None)
     if isinstance(template, str) and args and "message" in entry:
-        rebuilt = _format_message(template, _scrub_param(args, ctx))
+        rebuilt = _format_message(template, _scrub_param(_plain_arg(args), ctx))
         entry["message"] = scrub_text(rebuilt if rebuilt is not None else template, ctx)
     return entry

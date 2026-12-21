@@ -2688,5 +2688,71 @@
         ]
       }
     }
+  },
+  {
+    "name": "engine-output-takes-a-whole-unquoted-path-with-spaces",
+    "ctx": {
+      "home": "/Users/anna",
+      "user_name": "anna",
+      "app_roots": [],
+      "tokens": []
+    },
+    "input": {
+      "event_id": "feedbeef",
+      "level": "error",
+      "attachments": [
+        {
+          "filename": "engine-output.txt",
+          "data": "INFO - [tags] /Volumes/DJ USB/A - B.flac: x\nok"
+        }
+      ]
+    },
+    "expected": {
+      "event_id": "feedbeef",
+      "level": "error",
+      "attachments": [
+        {
+          "filename": "engine-output.txt",
+          "data": "INFO - [tags] /<dir>/<dir>/<file>\nok"
+        }
+      ]
+    }
+  },
+  {
+    "name": "engine-output-keeps-an-unquoted-api-route-status",
+    "ctx": {
+      "home": "/Users/anna",
+      "user_name": "anna",
+      "app_roots": [],
+      "tokens": []
+    },
+    "input": {
+      "event_id": "feedbeef",
+      "level": "error",
+      "attachments": [
+        {
+          "filename": "engine-output.txt",
+          "data": "GET /api/v1/health 200 12ms"
+        },
+        {
+          "filename": "player-output.txt",
+          "data": "Failed to open /Volumes/DJ USB/A - B.flac."
+        }
+      ]
+    },
+    "expected": {
+      "event_id": "feedbeef",
+      "level": "error",
+      "attachments": [
+        {
+          "filename": "engine-output.txt",
+          "data": "GET /api/v1/health 200 12ms"
+        },
+        {
+          "filename": "player-output.txt",
+          "data": "Failed to open /<dir>/<dir>/<file>.flac."
+        }
+      ]
+    }
   }
 ]
