@@ -14,7 +14,7 @@
  * model becomes visible instead of mysterious, which is why its label changes
  * with what is underneath it.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Button } from "../../components/Button";
 import { RemoveButton } from "../../components/CloseButton";
@@ -90,6 +90,15 @@ export function TrackYours({
     setTick(true);
     const timer = window.setTimeout(() => setTick(false), SAVED_TICK_MS);
     return () => window.clearTimeout(timer);
+  }, [editor.ratingSaved]);
+
+  // W5: a rating or favorite saved here changes the header's stars and the table's Rating, as
+  // the header's own save does, so the page re-reads the track.
+  const valueSavedRef = useRef(onValueSaved);
+  valueSavedRef.current = onValueSaved;
+  useEffect(() => {
+    if (editor.ratingSaved === 0) return;
+    valueSavedRef.current?.();
   }, [editor.ratingSaved]);
 
   const record = editor.metadata;
