@@ -127,6 +127,11 @@ class PlaylistRepository(IPlaylistRepository):
 
             # Membership first: it references the nodes.
             conn.execute("DELETE FROM rekordbox_playlist_tracks")
+            # The parent links are cleared first. parent_id cascades, and SQLite
+            # runs each level of a cascade as a nested trigger, stopping at 1000:
+            # a tree nested deeper than that could be imported once and never
+            # replaced (U2). With no children left to follow, the delete is flat.
+            conn.execute("UPDATE rekordbox_playlists SET parent_id = NULL")
             conn.execute("DELETE FROM rekordbox_playlists")
 
             # depth -> id of the most recent node seen at that depth, which is
@@ -206,6 +211,7 @@ class PlaylistRepository(IPlaylistRepository):
         """Remove the whole mirror. Used when a library is reset."""
         with self._db.transaction(join_existing=True) as conn:
             conn.execute("DELETE FROM rekordbox_playlist_tracks")
+            conn.execute("UPDATE rekordbox_playlists SET parent_id = NULL")  # U2
             conn.execute("DELETE FROM rekordbox_playlists")
 
     # ------------------------------------------------------------------- read
