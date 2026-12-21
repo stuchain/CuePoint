@@ -705,9 +705,31 @@ class TestPhraseMatching:
         assert "wanted_remix" in reason
 
     def test_mix_bonus_soft_avoid_altmix(self):
-        """Test mix bonus soft avoid alt mix when no explicit intent - lines 654-656."""
-        input_mix = {}  # No explicit intent
-        cand_mix = {"is_dub": True}
+        """A dub is steered away from when a different mix is asked for.
+
+        The input comes from the parser, as it does in the matcher: an empty
+        dict never reaches here, and a plain title takes the prefer_plain path.
+        """
+        input_mix = _parse_mix_flags("Cola (Club Mix)")  # asks for a club mix
+        cand_mix = _parse_mix_flags("Cola (Dub Mix)")
         bonus, reason = _mix_bonus(input_mix, cand_mix)
         assert bonus < 0
         assert "soft_avoid_altmix" in reason
+
+    def test_mix_bonus_dub_request_prefers_the_dub(self):
+        """C3: asking for a Dub rewards the Dub and penalizes the Original."""
+        wants = _parse_mix_flags("Cola (Dub)")
+        dub, _ = _mix_bonus(wants, _parse_mix_flags("Cola (Dub Mix)"))
+        original, reason = _mix_bonus(wants, _parse_mix_flags("Cola (Original Mix)"))
+        assert dub > 0 > original
+        assert "mix_intent_mismatch" in reason
+
+    def test_mix_bonus_vip_and_radio_requests_prefer_their_mix(self):
+        for asked, right, wrong in [
+            ("Cola (VIP)", "Cola (VIP Mix)", "Cola (Extended Mix)"),
+            ("Cola (Radio Edit)", "Cola (Radio Edit)", "Cola (Extended Mix)"),
+            ("Cola (Edit)", "Cola (Radio Edit)", "Cola (Original Mix)"),
+        ]:
+            wants = _parse_mix_flags(asked)
+            assert _mix_bonus(wants, _parse_mix_flags(right))[0] > 0, asked
+            assert _mix_bonus(wants, _parse_mix_flags(wrong))[0] < 0, asked

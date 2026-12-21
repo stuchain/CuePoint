@@ -292,3 +292,39 @@ def test_c4_a_remix_request_with_no_named_remixer_takes_any_remix():
         "Strobe (Remix)", "deadmau5", [("Strobe (Dubfire Remix)", "deadmau5, Dubfire")]
     )
     assert _auto_accepted(result)
+
+
+# ------------------------------------------------------------ C3 dub / VIP
+
+
+@pytest.mark.parametrize("version", ["Dub", "Dub Mix", "VIP"])
+def test_c3_dub_or_vip_request_prefers_the_dub_or_vip(version):
+    result = _run(
+        f"Cola ({version})",
+        "CamelPhat, Elderbrook",
+        [
+            ("Cola (Original Mix)", "CamelPhat, Elderbrook"),
+            (f"Cola ({version})", "CamelPhat, Elderbrook"),
+        ],
+    )
+    assert result.beatport_title == f"Cola ({version})", (
+        f"asked for {version}, got {result.beatport_title!r} at {result.match_score}"
+    )
+
+
+def test_c3_radio_edit_request_prefers_the_radio_edit():
+    result = _run(
+        "Cola (Radio Edit)",
+        "CamelPhat",
+        [("Cola (Extended Mix)", "CamelPhat"), ("Cola (Radio Edit)", "CamelPhat")],
+    )
+    assert result.beatport_title == "Cola (Radio Edit)", result.beatport_title
+
+
+def test_c3_a_plain_request_still_prefers_the_original_over_a_dub():
+    result = _run(
+        "Cola",
+        "CamelPhat",
+        [("Cola (Dub)", "CamelPhat"), ("Cola (Original Mix)", "CamelPhat")],
+    )
+    assert result.beatport_title == "Cola (Original Mix)"

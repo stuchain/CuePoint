@@ -665,7 +665,29 @@ def _mix_bonus(
                 reason = reason or "wanted_remix"
 
     if not (prefer_plain or in_orig or in_ext or in_remx):
-        if c_alt:
+        # The input names a dub, VIP, radio edit or edit (C3): that is the mix it
+        # wants, so the candidate that is one gets a bonus and any other mix a
+        # penalty. "Radio Edit" also reads as an edit; count it once, as radio.
+        want_dub = bool(input_mix.get("is_dub"))
+        want_vip = bool(input_mix.get("is_vip"))
+        want_radio = bool(input_mix.get("is_radio"))
+        want_edit = bool(input_mix.get("is_edit")) and not want_radio
+        if want_dub or want_vip or want_radio or want_edit:
+            wanted_found = (
+                (want_dub and c_dub)
+                or (want_vip and c_vip)
+                or (want_radio and c_radio)
+                or (want_edit and c_edit)
+            )
+            if wanted_found:
+                bonus += 8
+                reason = reason or "mix_intent_match"
+            else:
+                bonus -= 8
+                reason = reason or "mix_intent_mismatch"
+        elif c_alt:
+            # Some other mix is asked for (a guitar mix, a club mix, ...): still
+            # steer away from a dub or VIP it did not name.
             bonus -= 4
             reason = reason or "soft_avoid_altmix"
 
