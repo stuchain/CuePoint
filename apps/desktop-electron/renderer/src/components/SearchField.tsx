@@ -1,4 +1,5 @@
-import { forwardRef, useImperativeHandle, useRef, type InputHTMLAttributes } from "react";
+import { forwardRef, useImperativeHandle, useRef, useState, type InputHTMLAttributes } from "react";
+import { useLayerStack } from "../hooks/useLayerStack";
 import { useFitPlaceholder } from "./fitPlaceholder";
 import { CloseButton } from "./CloseButton";
 import { PixelIcon } from "./PixelIcon";
@@ -35,15 +36,34 @@ export function searchPlaceholder(thing: string): string {
  * clears the same way). Escape inside the field also clears it.
  */
 export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(function SearchField(
-  { thing, value, onValueChange, onClear, label, placeholder, fitPlaceholder = false, className = "", onKeyDown, ...rest },
+  {
+    thing,
+    value,
+    onValueChange,
+    onClear,
+    label,
+    placeholder,
+    fitPlaceholder = false,
+    className = "",
+    onKeyDown,
+    onFocus,
+    onBlur,
+    ...rest
+  },
   ref,
 ) {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(ref, () => input.current as HTMLInputElement);
   const hint = placeholder ?? searchPlaceholder(thing);
   useFitPlaceholder(input, hint, fitPlaceholder);
+  // While the field has focus and text, it is the newest layer: Escape clears it, and a dialog
+  // around it stays open (A1). Without focus it holds nothing, so Escape still closes the dialog.
+  const [focused, setFocused] = useState(false);
+  useLayerStack(focused && value !== "");
   const clear = () => {
     onValueChange("");
+    // The × is drawn only while there is text, so pressing it would drop focus to the page.
+    input.current?.focus();
     onClear?.();
   };
   return (
@@ -61,6 +81,14 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
         autoComplete="off"
         spellCheck={false}
         onChange={(event) => onValueChange(event.target.value)}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
         onKeyDown={(event) => {
           onKeyDown?.(event);
           if (event.defaultPrevented) return;

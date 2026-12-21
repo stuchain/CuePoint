@@ -52,6 +52,30 @@ function ShownSelectionBar({ count, onClear, children, locale, className = "", o
       root.style.removeProperty("--selection-bar-room");
     };
   }, [overlay]);
+  // The × and the bar go away together: focus moves to the page's Select all, or to the table,
+  // before they do, so a keyboard user is not dropped on the page body.
+  const clear = () => {
+    const button = bar.current?.querySelector<HTMLElement>('[aria-label="Clear selection"]');
+    if (button && document.activeElement === button) {
+      for (let at = bar.current?.parentElement ?? null; at; at = at.parentElement) {
+        const target =
+          at.querySelector<HTMLElement>("[data-select-all]") ??
+          at.querySelector<HTMLElement>('[role="grid"]');
+        if (target) {
+          target.focus();
+          return onClear();
+        }
+      }
+      // No Select all or table beside the bar: the first control next to it that is not in it.
+      const near = [
+        ...(bar.current?.parentElement?.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ) ?? []),
+      ].find((element) => !bar.current?.contains(element));
+      near?.focus();
+    }
+    onClear();
+  };
   return (
     <div
       ref={bar}
@@ -67,7 +91,7 @@ function ShownSelectionBar({ count, onClear, children, locale, className = "", o
             Select all {formatCount(selectAll.total, locale)}
           </Button>
         )}
-        <CloseButton aria-label="Clear selection" onClick={onClear} />
+        <CloseButton aria-label="Clear selection" onClick={clear} />
       </div>
       {children ? <div className="cp-selection-bar__actions">{children}</div> : null}
     </div>
@@ -77,7 +101,7 @@ function ShownSelectionBar({ count, onClear, children, locale, className = "", o
 /** "Select all": the quiet button in a filter row, beside the count, for a list that has no bar yet. */
 export function SelectAllButton({ onSelectAll, disabled = false }: { onSelectAll: () => void; disabled?: boolean }) {
   return (
-    <Button variant="quiet" onClick={onSelectAll} disabled={disabled}>
+    <Button variant="quiet" onClick={onSelectAll} disabled={disabled} data-select-all="">
       Select all
     </Button>
   );
