@@ -1028,8 +1028,12 @@ def _escape(text: str, quote: int, encoding: str) -> str:
     document contradict its own declaration, and refusing the export instead
     would fail on a perfectly ordinary label. Rekordbox writes UTF-8, so this is
     for files that came from somewhere else.
+
+    Characters XML 1.0 cannot represent (control characters, lone surrogates)
+    are dropped first, so one pasted invisible character cannot make the whole
+    export unreadable.
     """
-    escaped = text.replace("&", "&amp;").replace("<", "&lt;")
+    escaped = _ILLEGAL_IN_XML.sub("", text).replace("&", "&amp;").replace("<", "&lt;")
     escaped = (
         escaped.replace('"', "&quot;")
         if quote == 0x22

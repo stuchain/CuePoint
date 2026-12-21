@@ -2112,3 +2112,26 @@ class TestALargeTree:
         )
 
         assert collection.encode("utf-8") in out.read_bytes()
+
+
+def test_control_character_in_override_keeps_export_well_formed(tmp_path):
+    """D2: one pasted control character must not make the export unreadable."""
+    import xml.etree.ElementTree as ET
+
+    source = tmp_path / "rb.xml"
+    source.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<DJ_PLAYLISTS Version="1.0.0"><COLLECTION Entries="1">'
+        '<TRACK TrackID="1" Name="A" Label="Old" Location="file://localhost/C:/a.mp3"/>'
+        '</COLLECTION><PLAYLISTS><NODE Type="0" Name="ROOT" Count="0"/></PLAYLISTS>'
+        "</DJ_PLAYLISTS>\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out.xml"
+    from cuepoint.data.rekordbox_export import TrackExportValues, patch_collection_xml
+
+    patch_collection_xml(
+        str(source), {"1": TrackExportValues(label="Tool\x0broom\ud800")}, str(out)
+    )
+    track = ET.parse(str(out)).getroot().find("./COLLECTION/TRACK")
+    assert track.get("Label") == "Toolroom"
