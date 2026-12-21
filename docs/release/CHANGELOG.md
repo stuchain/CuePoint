@@ -14,7 +14,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The log viewer, "Open logs folder", "Clear logs" and support bundles now include the engine's own log.** It used to be written to a different folder that none of them looked in, so "Clear logs" left up to 30 MB of it (with track paths) on disk. The engine now logs to the same Logs folder, and the old `~/.cuepoint/logs` copy is deleted on first start.
 - **A sanitized support bundle no longer contains your user name or home-folder paths** anywhere in its diagnostics, including recent log lines and crash previews.
 - **Error reports no longer carry artist and track names from your file paths.** The steps attached to a report and the engine output attached to an incident now hide a whole file path, spaces and all, even when a log line does not quote it.
-- Restoring a backup can no longer swap in an empty library or delete the backup you picked when the backup limit is low. (D1)
 - Restoring a backup can no longer swap in an empty library or delete the backup you picked when the backup limit is low. Restoring from a backup on a network share or a long Windows path now works too. (D1)
 - A damaged waveform cache no longer makes CuePoint say your library is damaged. (Y3)
 - A mistyped value in `config.yaml` now skips only that one setting, and saving never loses it: the value you wrote stays in the file. CuePoint no longer overwrites a settings file it could not read, and says so when a save is refused (a copy is kept as `config.yaml.bad`). (U1)
