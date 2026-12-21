@@ -329,3 +329,26 @@ class TestRefusals:
         refused(
             call(engine, "POST", PREFIX + "/create", raw=b"{"), 400, "INVALID_REQUEST"
         )
+
+
+class TestPostWaitsForABusyLibrary:
+    def test_a_busy_write_is_tried_again(self, monkeypatch):
+        import sqlite3
+
+        from cuepoint.services import busy_wait
+
+        monkeypatch.setattr(busy_wait.time, "sleep", lambda _s: None)
+        calls = {"n": 0}
+
+        def flaky(path, raw):
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                raise sqlite3.OperationalError("database is locked")
+            return 200, {"ok": True}
+
+        monkeypatch.setattr(lists_api, "_post", flaky)
+        assert lists_api.handle_post(lists_api.LIST_CREATE_PATH, b"{}") == (
+            200,
+            {"ok": True},
+        )
+        assert calls["n"] == 3

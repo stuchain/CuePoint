@@ -469,6 +469,12 @@ describe("refusals", () => {
     expect(refusalText(other)).toContain("Another library task is running");
   });
 
+  it("show the engine's words and offer a retry when a busy library names no job", () => {
+    const unnamed = { ...refusal("library_busy"), job_id: null, job_type: null };
+    expect(refusalText(unnamed)).toBe(unnamed.message);
+    expect(refusalStep(unnamed)).toBe("retry");
+  });
+
   it("fall back to the engine's own words for anything unforeseen", () => {
     expect(
       refusalText({

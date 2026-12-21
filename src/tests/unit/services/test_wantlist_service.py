@@ -236,6 +236,29 @@ class TestAdding:
         assert events(db) == []
 
 
+class TestAddWaitsForABusyLibrary:
+    def test_locked_twice_then_it_adds(self, monkeypatch, service, run, world):
+        import sqlite3
+
+        from cuepoint.services import busy_wait
+
+        monkeypatch.setattr(busy_wait.time, "sleep", lambda _s: None)
+        real = service._wantlist.add
+        calls = {"n": 0}
+
+        def flaky(*args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                raise sqlite3.OperationalError("database is locked")
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(service._wantlist, "add", flaky)
+        change = service.add([2, 1], run_id=run.id)
+        assert change.changed == (2, 1)
+        assert calls["n"] == 3
+        assert world.requests == []  # the read was not repeated
+
+
 class TestAddingIsIdempotent:
     def test_an_entry_that_exists_changes_nothing_and_says_so(
         self, db, service, cached

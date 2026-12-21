@@ -402,6 +402,8 @@ export function refusalText(refusal: RekordboxExportRefusal): string {
       break;
   }
   if (refusal.code === "LIBRARY_BUSY") {
+    // The export itself answers busy with no job to follow: nothing will re-ask.
+    if (!refusal.job_id) return refusal.message;
     const name = (refusal.job_type && BUSY_JOB_NAMES[refusal.job_type]) ?? "Another library task";
     return `${name} is running. The export waits for it, and the preview answers when it ends.`;
   }
@@ -410,7 +412,7 @@ export function refusalText(refusal: RekordboxExportRefusal): string {
 
 /** Which next step a refusal offers. */
 export function refusalStep(refusal: RekordboxExportRefusal): RefusalStep {
-  if (refusal.code === "LIBRARY_BUSY") return "wait";
+  if (refusal.code === "LIBRARY_BUSY") return refusal.job_id ? "wait" : "retry";
   switch (refusal.reason) {
     case "source_never_imported":
     case "source_missing":

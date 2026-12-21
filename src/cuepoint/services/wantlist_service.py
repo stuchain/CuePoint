@@ -51,6 +51,7 @@ from typing import (
     Tuple,
 )
 
+from cuepoint.services import busy_wait
 from cuepoint.services.beatport_api_models import CatalogTrack
 from cuepoint.models.discovery_run import OWNED_ALL
 from cuepoint.models.wantlist import (
@@ -275,7 +276,8 @@ class WantlistService(IWantlistService):
             WantlistEntry(beatport_track_id=i, added_at=now, added_from_run_id=run)
             for i in wanted
         ]
-        with self._db.transaction():
+
+        def write() -> WantlistChange:
             if run is not None:
                 self._require_run_found(run, ids)
             already = self._wantlist.entries(ids)
@@ -290,7 +292,15 @@ class WantlistService(IWantlistService):
                 tuple(added), unchanged, not_found, len(fetched), run
             )
             self._record(change)
-        return change
+            return change
+
+        # Only the write waits for a busy library; the Beatport read above ran once.
+        return busy_wait.write_waiting(
+            self._db,
+            write,
+            patience_seconds=busy_wait.REQUEST_PATIENCE_SECONDS,
+            interval_seconds=busy_wait.REQUEST_INTERVAL_SECONDS,
+        )
 
     def remove(self, track_ids: Sequence[int]) -> WantlistChange:
         """Remove entries. An id not on the list is reported, not refused.

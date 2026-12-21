@@ -540,7 +540,13 @@ export function RekordboxExportDialog({
                         </Button>
                       )}
                       {step === "retry" && (
-                        <Button variant="secondary" onClick={() => setAsked((token) => token + 1)}>
+                        <Button
+                          variant="secondary"
+                          onClick={() => {
+                            setStartRefusal(null);
+                            setAsked((token) => token + 1);
+                          }}
+                        >
                           {RETRY}
                         </Button>
                       )}
