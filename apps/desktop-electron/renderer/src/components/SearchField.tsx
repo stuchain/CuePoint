@@ -23,6 +23,11 @@ interface SearchFieldProps
    * never cut mid-word (the hint is `placeholder` or "Search <thing>…").
    */
   fitPlaceholder?: boolean;
+  /**
+   * For a field that is the whole point of its dialog (the global search): Escape closes the
+   * dialog straight away instead of clearing the text first.
+   */
+  escapeClosesDialog?: boolean;
 }
 
 /** The placeholder of every search field: "Search <thing>…". */
@@ -44,6 +49,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
     label,
     placeholder,
     fitPlaceholder = false,
+    escapeClosesDialog = false,
     className = "",
     onKeyDown,
     onFocus,
@@ -59,7 +65,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
   // While the field has focus and text, it is the newest layer: Escape clears it, and a dialog
   // around it stays open (A1). Without focus it holds nothing, so Escape still closes the dialog.
   const [focused, setFocused] = useState(false);
-  useLayerStack(focused && value !== "");
+  useLayerStack(!escapeClosesDialog && focused && value !== "");
   const clear = () => {
     onValueChange("");
     // The × is drawn only while there is text, so pressing it would drop focus to the page.
@@ -92,7 +98,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
         onKeyDown={(event) => {
           onKeyDown?.(event);
           if (event.defaultPrevented) return;
-          if (event.key === "Escape" && value !== "") {
+          if (event.key === "Escape" && value !== "" && !escapeClosesDialog) {
             event.preventDefault();
             event.stopPropagation();
             clear();

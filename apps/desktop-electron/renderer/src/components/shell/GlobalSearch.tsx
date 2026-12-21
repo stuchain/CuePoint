@@ -125,6 +125,7 @@ function SearchBody({ onDone }: { onDone: (how?: { navigated: true }) => void })
         className="cp-global-search__field"
         value={query}
         onValueChange={setQuery}
+        escapeClosesDialog
         onKeyDown={onKeyDown}
         // The results are a listbox, so the input owns the
         // expanded/collapsed state for anyone not looking at the screen.
