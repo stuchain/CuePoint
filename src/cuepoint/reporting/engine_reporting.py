@@ -114,7 +114,7 @@ _scrub_context: ScrubContext | None = None
 _ring: deque[dict[str, Any]] = deque(maxlen=MAX_BREADCRUMBS)
 #: Events already made, by exception: (id, type, message) -> event id. No reference to the
 #: exception is kept, since it holds its traceback; bounded, oldest out first.
-_captured: OrderedDict[tuple[int, str, str], str] = OrderedDict()
+_captured: OrderedDict[tuple[str, str, str], str] = OrderedDict()
 _CAPTURED_LIMIT = 64
 #: The trace headers of the request being answered on this thread, if main sent any.
 _trace_headers: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar(
@@ -292,8 +292,22 @@ def is_refusal(
     return isinstance(exc, JobTypeBusyError)
 
 
-def _capture_key(exc: BaseException) -> tuple[int, str, str]:
-    return (id(exc), type(exc).__name__, str(exc)[:200])
+def _capture_key(
+    exc: BaseException, route: Optional[str] = None
+) -> tuple[str, str, str]:
+    """What makes two failures the same report: type, message and route, not the object.
+
+    Each failing request raises a fresh exception, so the object's identity would send one
+    report per retry of a request that keeps failing; Electron's main process and the window
+    report one error once per launch the same way.
+    """
+    return (type(exc).__name__, str(exc)[:200], route or "")
+
+
+def _event_route(event: Mapping[str, Any]) -> Optional[str]:
+    tags = event.get("tags")
+    route = tags.get("route") if isinstance(tags, dict) else None
+    return route if isinstance(route, str) else None
 
 
 def _remember_capture(event: Mapping[str, Any], hint: Mapping[str, Any] | None) -> None:
@@ -304,7 +318,7 @@ def _remember_capture(event: Mapping[str, Any], hint: Mapping[str, Any] | None) 
     if not isinstance(event_id, str):
         return
     with _lock:
-        _captured[_capture_key(exc_info[1])] = event_id
+        _captured[_capture_key(exc_info[1], _event_route(event))] = event_id
         while len(_captured) > _CAPTURED_LIMIT:
             _captured.popitem(last=False)
 
@@ -565,7 +579,9 @@ def report_unexpected(
         import sentry_sdk
 
         with _lock:
-            known = _captured.get(_capture_key(exc))
+            known = _captured.get(_capture_key(exc, route)) or _captured.get(
+                _capture_key(exc)
+            )
         if known:
             return known
         with sentry_sdk.new_scope() as scope:
@@ -593,8 +609,12 @@ def _hold_report(exc: BaseException, **context: Any) -> None:
     with _lock:
         if not _pending or len(_pending_reports) >= MAX_PENDING_REPORTS:
             return
-        key = _capture_key(exc)
-        if any(_capture_key(held) == key for held, _ in _pending_reports):
+        route = context.get("route")
+        key = _capture_key(exc, route)
+        if any(
+            _capture_key(held, held_context.get("route")) == key
+            for held, held_context in _pending_reports
+        ):
             return
         _pending_reports.append((exc, dict(context)))
 
