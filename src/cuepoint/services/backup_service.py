@@ -300,8 +300,12 @@ class BackupService(IBackupService):
         *,
         pending_versions: Optional[Sequence[int]] = None,
         from_schema: Optional[int] = None,
+        protect: Optional[Path] = None,
     ) -> BackupInfo:
         """Write a verified copy of the library and prune old ones.
+
+        ``protect`` names a backup the prune must not delete (the one a restore
+        is about to use).
 
         Raises:
             DatabaseError: If the backup cannot be written, or the copy written
@@ -317,7 +321,9 @@ class BackupService(IBackupService):
 
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         with _CREATE_LOCK:
-            return self._create_locked(reason, source, pending_versions, from_schema)
+            return self._create_locked(
+                reason, source, pending_versions, from_schema, protect
+            )
 
     def _create_locked(
         self,
@@ -325,6 +331,7 @@ class BackupService(IBackupService):
         source: Path,
         pending_versions: Optional[Sequence[int]] = None,
         from_schema: Optional[int] = None,
+        protect: Optional[Path] = None,
     ) -> BackupInfo:
         target, partial = self._reserve(reason)
         from_version = self._recorded_version()
@@ -374,7 +381,7 @@ class BackupService(IBackupService):
 
         self._write_sidecar(target, reason, from_version, pending_versions, from_schema)
         _logger.info("[backup] wrote %s", target.name)
-        self.prune()
+        self.prune(protect=protect)
         return self._info(target)
 
     @staticmethod
@@ -653,12 +660,15 @@ class BackupService(IBackupService):
         files.sort(key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
         return [self._info(path) for path in files]
 
-    def prune(self, keep: Optional[int] = None) -> int:
+    def prune(
+        self, keep: Optional[int] = None, *, protect: Optional[Path] = None
+    ) -> int:
         """Delete the oldest backups beyond the retention caps.
 
         Launch and manual copies share ``keep``; pre-upgrade copies are kept on
         their own count. Pre-restore copies are never pruned: they exist
         precisely for the case where a restore turned out to be a mistake.
+        ``protect`` is never deleted, whatever the caps say.
 
         Returns:
             Number of backups deleted.
@@ -674,8 +684,11 @@ class BackupService(IBackupService):
             else:
                 rolling.append(info)
 
+        protected = Path(protect).resolve() if protect is not None else None
         deleted = 0
         for info in rolling[limit:] + upgrades[PRE_UPGRADE_KEEP:]:
+            if protected is not None and Path(info.path).resolve() == protected:
+                continue
             try:
                 self._remove(info.path)
                 deleted += 1
@@ -906,7 +919,9 @@ class BackupService(IBackupService):
             held = self._hold_library()
             try:
                 if self._library_is_healthy():
-                    safety = self.create_backup(reason=PRE_RESTORE_REASON)
+                    safety = self.create_backup(
+                        reason=PRE_RESTORE_REASON, protect=source
+                    )
                     self._db.close_all()
                     self._drop(held)
                 else:
@@ -925,7 +940,10 @@ class BackupService(IBackupService):
             self._discard(temp)
             destination = sqlite3.connect(str(temp))
             try:
-                origin = sqlite3.connect(str(source))
+                # Read-only: a missing file is an error, never a new empty library.
+                origin = sqlite3.connect(
+                    source.resolve().as_uri() + "?mode=ro", uri=True
+                )
                 try:
                     origin.backup(destination)
                 finally:
