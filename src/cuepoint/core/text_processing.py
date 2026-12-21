@@ -429,6 +429,13 @@ _NOTE_SUFFIX = re.compile(
     flags=re.I,
 )
 _IGNORED_TITLE_WORDS = frozenset({"the", "a", "an", "and", "&", "/"})
+#: A trailing "ft. Name" credit; normalize_text already drops "feat"/"featuring".
+_FT_CLAUSE = re.compile(r"\s+ft(?:\.|\s).*$", flags=re.I)
+
+
+def strip_ft_clause(title: str) -> str:
+    """Drop a trailing "ft. Artist" credit ("Cola ft. Elderbrook" is "Cola")."""
+    return _FT_CLAUSE.sub("", title or "")
 
 
 def title_core_tokens(title: str) -> List[str]:
@@ -442,6 +449,7 @@ def title_core_tokens(title: str) -> List[str]:
     s = html.unescape(title or "")
     s = _NOTE_GROUP.sub(" ", s)
     s = _NOTE_SUFFIX.sub(" ", s)
+    s = strip_ft_clause(s)
     return [t for t in _word_tokens(s) if t not in _IGNORED_TITLE_WORDS]
 
 

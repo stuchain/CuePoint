@@ -241,6 +241,7 @@ class ProcessorService(IProcessorService):
         # Note: Track uses 'artist' (singular), RBTrack used 'artists' (plural)
         original_artists = track.artist or ""
         title_for_search = sanitize_title_for_search(track.title)
+        title_as_written = track.title
         artists_for_scoring = original_artists
 
         title_only_search = False
@@ -251,6 +252,7 @@ class ProcessorService(IProcessorService):
             if ex:
                 artists_for_scoring, extracted_title = ex
                 title_for_search = sanitize_title_for_search(extracted_title)
+                title_as_written = extracted_title
                 extracted = True
             title_only_search = True
 
@@ -289,6 +291,7 @@ class ProcessorService(IProcessorService):
                     queries=queries,
                     input_mix=input_mix_flags,
                     input_generic_phrases=input_generic_phrases,
+                    original_title=title_as_written,
                 )
             )
 

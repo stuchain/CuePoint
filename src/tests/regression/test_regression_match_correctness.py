@@ -19,6 +19,7 @@ import pytest
 
 from cuepoint.core import matcher
 from cuepoint.models.track import Track
+from cuepoint.models.beatport_candidate import BeatportCandidate
 from cuepoint.services.match_state import AUTO_ACCEPT_SCORE
 from cuepoint.services.matcher_service import MatcherService
 from cuepoint.services.processor_service import ProcessorService
@@ -416,3 +417,180 @@ def test_c6_normalize_keeps_letters_of_every_script_and_stays_idempotent():
     for text in ("Кино (feat. X)", "夜に駆ける", "Ψυχή", "Straße", "Café del Mar"):
         once = normalize_text(text)
         assert normalize_text(once) == once
+
+
+# ------------------------------------------------ review fix-ups (C1/C2/C4/C6)
+
+
+def _winner(result) -> str:
+    return result.beatport_title
+
+
+@pytest.mark.parametrize(
+    "title,right,wrong",
+    [
+        ("Moments (Part II)", "Moments (Part II)", "Moments"),
+        ("Opus (Live)", "Opus (Live)", "Opus (Original Mix)"),
+        ("Dawn (Intro)", "Dawn (Intro)", "Dawn (Original Mix)"),
+        ("Echoes (Reprise)", "Echoes (Reprise)", "Echoes (Original Mix)"),
+        ("Moments (Pt. 2)", "Moments (Part 2)", "Moments (Original Mix)"),
+    ],
+)
+def test_c2_bracketed_title_words_are_kept_for_the_review(title, right, wrong):
+    result = _run(
+        title, "Kevin Knapp", [(wrong, "Kevin Knapp"), (right, "Kevin Knapp")]
+    )
+    assert _winner(result) == right
+    assert _auto_accepted(result), result.match_score
+
+
+def test_c2_part_two_beats_part_one_and_plain():
+    result = _run(
+        "Moments (Part II)",
+        "Kevin Knapp",
+        [("Moments (Part I)", "Kevin Knapp"), ("Moments (Part II)", "Kevin Knapp")],
+    )
+    assert _winner(result) == "Moments (Part II)"
+    assert _auto_accepted(result)
+
+
+def test_c2_without_the_right_one_the_wrong_part_is_not_auto_accepted():
+    result = _run(
+        "Moments (Part II)",
+        "Kevin Knapp",
+        [("Moments", "Kevin Knapp"), ("Moments (Part I)", "Kevin Knapp")],
+    )
+    assert not _auto_accepted(result)
+
+
+def test_c1_ft_credit_is_not_part_of_the_title():
+    result = _run(
+        "Cola ft. Elderbrook",
+        "CamelPhat",
+        [("Cola", "CamelPhat, Elderbrook")],
+    )
+    assert _auto_accepted(result), result.candidates[0].reject_reason
+
+
+def test_c1_ft_credit_with_a_decoy_keeps_the_right_track():
+    result = _run(
+        "Cola ft. Elderbrook",
+        "CamelPhat",
+        [("Cola Song", "CamelPhat"), ("Cola", "CamelPhat, Elderbrook")],
+    )
+    assert _winner(result) == "Cola"
+    assert _auto_accepted(result)
+
+
+def test_c4_a_remixer_sharing_one_word_is_not_the_wanted_remixer():
+    result = _run(
+        "Strobe (Michael Woods Remix)",
+        "deadmau5",
+        [("Strobe (Michael Bibi Remix)", "deadmau5, Michael Bibi")],
+    )
+    assert result.matched
+    assert not _auto_accepted(result)
+
+
+def test_c4_john_summit_is_not_john_digweed():
+    result = _run(
+        "Deep End (John Summit Remix)",
+        "Fred again..",
+        [("Deep End (John Digweed Remix)", "Fred again.., John Digweed")],
+    )
+    assert result.matched
+    assert not _auto_accepted(result)
+
+
+def test_c4_own_remix_is_not_proved_by_the_main_artist_credit():
+    result = _run(
+        "Strobe (deadmau5 Remix)",
+        "deadmau5",
+        [("Strobe (Dubfire Remix)", "deadmau5, Dubfire")],
+    )
+    assert not _auto_accepted(result)
+
+
+def test_c4_own_vip_remix_does_not_accept_the_original():
+    result = _run(
+        "Ghosts n Stuff (deadmau5 VIP Remix)",
+        "deadmau5",
+        [("Ghosts n Stuff (Original Mix)", "deadmau5, Rob Swire")],
+    )
+    assert not _auto_accepted(result)
+
+
+def test_c4_own_remix_named_in_the_title_is_still_accepted():
+    result = _run(
+        "Strobe (deadmau5 Remix)",
+        "deadmau5",
+        [
+            ("Strobe (Dubfire Remix)", "deadmau5, Dubfire"),
+            ("Strobe (deadmau5 Remix)", "deadmau5"),
+        ],
+    )
+    assert _winner(result) == "Strobe (deadmau5 Remix)"
+    assert _auto_accepted(result)
+
+
+def test_c6_accented_latin_title_is_searched_and_matched_with_its_accents():
+    from cuepoint.core.text_processing import sanitize_title_for_search
+
+    assert sanitize_title_for_search("Café del Mar") == "Café del Mar"
+    result = _run("Café del Mar", "Energy 52", [("Café del Mar", "Energy 52")])
+    assert _auto_accepted(result), result.match_score
+
+
+def test_review_hold_is_flagged_for_review_in_cli_and_exports():
+    from cuepoint.cli.cli_processor import CLIProcessor
+    from cuepoint.services.output_writer import _get_review_indices
+
+    result = _run("Son of Sun", "Kevin Knapp", [("Sun", "Kevin Knapp")])
+    assert result.best_match.reject_reason.startswith("review_")
+    assert _get_review_indices([result]) == {result.playlist_index}
+    assert CLIProcessor._get_review_indices(None, [result]) == {result.playlist_index}  # type: ignore[arg-type]
+
+
+def test_held_candidate_does_not_lose_to_a_worse_unheld_one():
+    from cuepoint.core.matcher import _outranks
+
+    held = BeatportCandidate(
+        url="a",
+        title="Opus Two",
+        artists="X",
+        key=None,
+        release_year=None,
+        bpm=None,
+        label=None,
+        genre=None,
+        release_name=None,
+        release_date=None,
+        score=94.0,
+        title_sim=100.0,
+        artist_sim=100.0,
+        query_index=0,
+        query_text="q",
+        candidate_index=0,
+        base_score=0.0,
+        bonus_year=0,
+        bonus_key=0,
+        guard_ok=True,
+        reject_reason="review_title_extra_words",
+        elapsed_ms=0.0,
+        is_winner=False,
+    )
+    clean = BeatportCandidate(
+        **{
+            **held.__dict__,
+            "url": "b",
+            "score": 110.0,
+            "reject_reason": "",
+            "candidate_index": 1,
+        }
+    )
+    # The held one scored 130 before its cap, the clean one 110.
+    assert _outranks(held, clean, 130.0, 110.0)
+    assert not _outranks(clean, held, 110.0, 130.0)
+    # On an exact tie the one not held wins, wherever it was listed.
+    assert _outranks(clean, held, 130.0, 130.0)
+    assert not _outranks(held, clean, 130.0, 130.0)

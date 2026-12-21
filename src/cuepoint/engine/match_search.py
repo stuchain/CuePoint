@@ -77,12 +77,14 @@ def search_track(
     started = time.perf_counter()
     artists = track.artist or ""
     title = sanitize_title_for_search(track.title)
+    title_as_written = track.title
     title_only = False
     if not artists.strip():
         inferred = extract_artists_from_title(track.title)
         if inferred:
             artists, inferred_title = inferred
             title = sanitize_title_for_search(inferred_title)
+            title_as_written = inferred_title
         title_only = True
 
     with search_health.collect() as failures:
@@ -94,6 +96,7 @@ def search_track(
             queries=[query],
             input_mix=_parse_mix_flags(track.title),
             input_generic_phrases=_extract_generic_parenthetical_phrases(track.title),
+            original_title=title_as_written,
         )
 
     kind = failures.worst_kind()

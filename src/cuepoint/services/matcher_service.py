@@ -35,6 +35,7 @@ class MatcherService(IMatcherService):
         input_key: Optional[str] = None,
         input_mix: Optional[Dict[str, object]] = None,
         input_generic_phrases: Optional[List[str]] = None,
+        original_title: Optional[str] = None,
     ) -> Tuple[
         Optional[BeatportCandidate],
         List[BeatportCandidate],
@@ -56,6 +57,8 @@ class MatcherService(IMatcherService):
             input_key: Optional input key for bonus scoring.
             input_mix: Optional mix flags dictionary.
             input_generic_phrases: Optional list of generic phrases from title.
+            original_title: Optional title as written (with its brackets), for the
+                review of same-title candidates.
 
         Returns:
             Tuple containing:
@@ -86,4 +89,5 @@ class MatcherService(IMatcherService):
             input_key=input_key,
             input_mix=input_mix,
             input_generic_phrases=input_generic_phrases,
+            original_title=original_title,
         )

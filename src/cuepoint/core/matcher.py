@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from concurrent.futures import as_completed
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 from cuepoint.core.mix_parser import (
     _any_phrase_token_set_in_title,
@@ -42,6 +42,7 @@ from cuepoint.core.text_processing import (
     sanitize_title_for_search,
     score_components,
     split_artists,
+    strip_ft_clause,
     title_core_tokens,
 )
 from cuepoint.data.beatport import (
@@ -127,7 +128,7 @@ def _significant_tokens(s: str) -> List[str]:
         "refire",
         "re-fire",
     }
-    toks = [t for t in re.split(r"\s+", normalize_text(s)) if t]
+    toks = [t for t in re.split(r"\s+", normalize_text(strip_ft_clause(s))) if t]
     return [t for t in toks if len(t) >= 3 and t not in STOP]
 
 
@@ -376,18 +377,28 @@ def _title_review_reason(input_title: str, cand_title: str) -> str:
     return ""
 
 
+def _name_tokens(name: str) -> Set[str]:
+    """The normalized words of one name."""
+    return {t for t in re.split(r"\s+", normalize_text(name or "")) if t}
+
+
 def _remix_review_reason(
     input_mix: Optional[Dict[str, object]],
     cand_mix: Dict[str, object],
     cand_artists: str,
+    input_artists: str = "",
 ) -> str:
     """Why the candidate may be another mix than the named remix (C4).
 
     A remix by someone else, or the original, is a different recording with its
     own key and BPM, so it must not be accepted without a person looking. The
-    remixer counts as found when the candidate's title names them or they are
-    among its artists. A remixer the parser could not read ("M. Woods") sends
-    the track to review as well, never to a rejection.
+    remixer counts as found only by the whole name: every word of it in the
+    candidate's title, or one of the candidate's artists carrying all of them
+    ("Michael Woods" is not "Michael Bibi"). When the remixer is also one of
+    the input's own artists ("deadmau5" remixing a deadmau5 track), the
+    candidate's artists prove nothing, since the original is by them too, so
+    only the title can name them. A remixer the parser could not read
+    ("M. Woods") sends the track to review as well, never to a rejection.
 
     Returns:
         A ``review_*`` reason, or ``""`` when no remixer is named or it is found.
@@ -398,9 +409,14 @@ def _remix_review_reason(
     if not wanted:
         return ""
     named = set(cand_mix.get("remixer_tokens") or ())  # type: ignore[call-overload]
-    if wanted & named:
+    if wanted <= named:
         return ""
-    if wanted & set(re.split(r"\s+", normalize_text(cand_artists or ""))):
+    own_remix = any(
+        wanted <= _name_tokens(a) for a in split_artists(input_artists or "")
+    )
+    if not own_remix and any(
+        wanted <= _name_tokens(a) for a in split_artists(cand_artists or "")
+    ):
         return ""
     if named or cand_mix.get("is_remix"):
         return REVIEW_REASON_PREFIX + "other_remixer"
@@ -432,17 +448,33 @@ def _artist_review_reason(
     return REVIEW_REASON_PREFIX + "artist_partial"
 
 
-def _outranks(cand: BeatportCandidate, best: BeatportCandidate) -> bool:
+def _outranks(
+    cand: BeatportCandidate,
+    best: BeatportCandidate,
+    cand_raw: Optional[float] = None,
+    best_raw: Optional[float] = None,
+) -> bool:
     """Whether ``cand`` beats the current best (C7).
+
+    ``cand_raw`` and ``best_raw`` are the scores before a review hold capped
+    them; the winner is chosen on those, so a held candidate never loses to a
+    worse one that was not held. They default to the stored scores.
 
     Candidates are scored in the order their pages finish loading, which is
     timing, not Beatport's ranking. A higher score always wins; an exact tie
-    goes to the higher title similarity, then the earlier query, then the
+    goes to the one not held for review, then the higher title similarity, then the earlier query, then the
     earlier position in that query's results, so the same input always picks
     the same track.
     """
-    if cand.score != best.score:
-        return cand.score > best.score
+    c_score = cand.score if cand_raw is None else cand_raw
+    b_score = best.score if best_raw is None else best_raw
+    if c_score != b_score:
+        return c_score > b_score
+    # An exact tie goes to the one not held for review.
+    c_held = (cand.reject_reason or "").startswith(REVIEW_REASON_PREFIX)
+    b_held = (best.reject_reason or "").startswith(REVIEW_REASON_PREFIX)
+    if c_held != b_held:
+        return b_held
     return (cand.title_sim, -cand.query_index, -cand.candidate_index) > (
         best.title_sim,
         -best.query_index,
@@ -492,6 +524,7 @@ def best_beatport_match(
     input_key: Optional[str] = None,
     input_mix: Optional[Dict[str, object]] = None,
     input_generic_phrases: Optional[List[str]] = None,
+    original_title: Optional[str] = None,
 ) -> Tuple[
     Optional[BeatportCandidate],
     List[BeatportCandidate],
@@ -519,6 +552,9 @@ def best_beatport_match(
         input_key: Optional key from Rekordbox (currently unused)
         input_mix: Mix type flags (is_remix, is_extended, etc.)
         input_generic_phrases: Special parenthetical phrases (e.g., "Ivory Re-fire")
+        original_title: The title as written, with its brackets. ``track_title`` is
+            cleaned for search and has lost "(Part II)" or "(Live)"; the review of
+            same-title candidates compares this one. Defaults to ``track_title``.
 
     Returns:
         Tuple of:
@@ -534,6 +570,7 @@ def best_beatport_match(
 
     start = time.perf_counter()  # Start timer for time budget tracking
     best: Optional[BeatportCandidate] = None  # Best match found so far
+    best_uncapped = 0.0  # its score before any review cap
     candidates_log: List[BeatportCandidate] = []  # All candidates evaluated
     queries_audit: List[Tuple[int, str, int, int]] = []  # Query execution log
     last_q_processed = 0  # Last query index processed
@@ -729,7 +766,7 @@ def best_beatport_match(
             cidx: Candidate index (position in query results).
             elapsed_ms: Time spent parsing this candidate (milliseconds).
         """
-        nonlocal best, seen_generic_match, best_is_family_shape
+        nonlocal best, best_uncapped, seen_generic_match, best_is_family_shape
         ok = True  # Whether candidate passes guards (not rejected)
         reject_reason = ""  # Reason for rejection (if rejected)
         review_reasons: List[str] = []  # Reasons to hold the match for review
@@ -772,7 +809,7 @@ def best_beatport_match(
                     t_sim = max(70, t_sim - 15)
 
         # Same check on the words that name the track, without mix notes.
-        title_reason = _title_review_reason(track_title, title or "")
+        title_reason = _title_review_reason(original_title or track_title, title or "")
         if title_reason:
             review_reasons.append(title_reason)
 
@@ -813,7 +850,9 @@ def best_beatport_match(
         mix_bonus, _mix_reason = _mix_bonus(effective_input_mix, cand_mix)
 
         # Another remixer's remix, or the original, for a named remix (C4).
-        remix_reason = _remix_review_reason(input_mix, cand_mix, artists or "")
+        remix_reason = _remix_review_reason(
+            input_mix, cand_mix, artists or "", track_artists_for_scoring
+        )
         if remix_reason:
             review_reasons.append(remix_reason)
 
@@ -997,6 +1036,7 @@ def best_beatport_match(
 
         # A candidate held for review keeps its place among the candidates but can
         # not reach the auto-accept line, whatever the bonuses added up to.
+        uncapped_final = final
         if ok and review_reasons:
             final = min(final, NEEDS_REVIEW_SCORE_CAP)
             reject_reason = reject_reason or review_reasons[0]
@@ -1032,8 +1072,11 @@ def best_beatport_match(
         )
         candidates_log.append(cand)
 
-        if ok and (best is None or _outranks(cand, best)):
+        if ok and (
+            best is None or _outranks(cand, best, uncapped_final, best_uncapped)
+        ):
             best = cand
+            best_uncapped = uncapped_final
             best_is_family_shape = _is_full_title_plus_one_artist_query(qtext)
 
         if input_generic_phrases and matched_generic:
