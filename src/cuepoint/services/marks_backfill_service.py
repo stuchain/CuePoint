@@ -44,6 +44,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from cuepoint.data.rekordbox import iter_collection_entries
 from cuepoint.models.library_source import LibrarySource
 from cuepoint.models.track_marks import ReadMarks
+from cuepoint.services import busy_wait
 from cuepoint.services.interfaces import (
     IActivityService,
     IDatabaseService,
@@ -208,7 +209,7 @@ class MarksBackfillService(IMarksBackfillService):
         tracks = cues = markers = skipped = 0
         chunk: List[Tuple[str, ReadMarks]] = []
 
-        def write(final: bool) -> None:
+        def write_once(final: bool) -> None:
             nonlocal tracks, cues, markers
             with self._db.transaction():
                 self._still_unread(source)
@@ -224,6 +225,15 @@ class MarksBackfillService(IMarksBackfillService):
                 if final:
                     self._marks.mark_read(self._clock().isoformat())
             chunk.clear()
+
+        def write(final: bool) -> None:
+            # An import may hold the write lock past SQLite's busy timeout; a
+            # chunk that found it busy wrote nothing, so it is tried again (X4).
+            busy_wait.retry_while_busy(
+                lambda: write_once(final),
+                patience_seconds=busy_wait.BACKGROUND_PATIENCE_SECONDS,
+                interval_seconds=busy_wait.BACKGROUND_INTERVAL_SECONDS,
+            )
 
         try:
             for track, read in iter_collection_entries(source.xml_path):

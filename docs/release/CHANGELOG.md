@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **The background rebuild after an update no longer fails when you start an import right away.** The credit-index rebuild and the cue-point read now wait for the library instead of stopping (X4).
 - **A queued match no longer starts while a Rekordbox refresh is being applied**; it stays queued until the refresh ends (J2).
 - **The engine no longer keeps every finished job in memory for the whole session.** Only the newest 200 finished jobs stay in the live list; the history stays in the database (J5).
 - **A Discover dig no longer stays "running" after a "database is locked" error.** The dig waits for a busy library, keeps what it found until it can be saved, and always ends the run (J1).

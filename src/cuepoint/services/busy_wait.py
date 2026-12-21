@@ -35,6 +35,13 @@ REQUEST_PATIENCE_SECONDS = 30.0
 REQUEST_INTERVAL_SECONDS = 0.25
 
 
+#: How long a background job's chunk keeps trying while an import or a refresh
+#: holds the write lock (a 50,000-track import holds it for about eleven
+#: seconds), and the pause between tries.
+BACKGROUND_PATIENCE_SECONDS = 120.0
+BACKGROUND_INTERVAL_SECONDS = 0.25
+
+
 def database_busy(exc: BaseException) -> bool:
     """True when SQLite said the database is locked or busy.
 
@@ -132,6 +139,8 @@ def write_waiting(
 
 
 __all__ = (
+    "BACKGROUND_INTERVAL_SECONDS",
+    "BACKGROUND_PATIENCE_SECONDS",
     "REQUEST_INTERVAL_SECONDS",
     "REQUEST_PATIENCE_SECONDS",
     "database_busy",

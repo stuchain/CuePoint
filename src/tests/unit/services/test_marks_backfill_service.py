@@ -349,3 +349,28 @@ def test_the_migration_left_the_marks_unread(db, marks):
     )
     assert rows.fetchone()[0] == 0
     assert marks.counts() == (0, 0)
+
+
+def test_a_chunk_that_finds_the_library_busy_is_tried_again(
+    db, source, tmp_path, monkeypatch
+):
+    """An import holding the write lock past the busy timeout delays the read (X4)."""
+    import sqlite3
+
+    from cuepoint.services import busy_wait
+
+    monkeypatch.setattr(busy_wait, "BACKGROUND_INTERVAL_SECONDS", 0.001)
+    service = backfill_service(db, chunk_size=2)
+    real = db.transaction
+    refused = {"n": 0}
+
+    def busy_first_time(*args, **kwargs):
+        refused["n"] += 1
+        if refused["n"] == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(db, "transaction", busy_first_time)
+    result = service.backfill()
+    assert result.read and result.tracks == 5
+    assert stored(db) == imported_marks(tmp_path, source)

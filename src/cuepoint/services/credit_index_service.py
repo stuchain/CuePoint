@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Optional
 
 from cuepoint.core.entity_names import ENTITY_NAMES_VERSION
+from cuepoint.services import busy_wait
 from cuepoint.services.interfaces import ICreditIndexService, ITrackCreditRepository
 
 #: Tracks read and rewritten per transaction. Large enough that commits are a
@@ -113,7 +114,13 @@ class CreditIndexService(ICreditIndexService):
                 return CreditIndexResult(
                     tracks=done, total=total, version=self._version, cancelled=True
                 )
-            after_id, read = self._credits.rebuild_chunk(after_id, self._chunk_size)
+            # An import may hold the write lock past SQLite's busy timeout; a chunk
+            # that found it busy wrote nothing, so it is tried again (X4).
+            after_id, read = busy_wait.retry_while_busy(
+                lambda: self._credits.rebuild_chunk(after_id, self._chunk_size),
+                patience_seconds=busy_wait.BACKGROUND_PATIENCE_SECONDS,
+                interval_seconds=busy_wait.BACKGROUND_INTERVAL_SECONDS,
+            )
             if read == 0:
                 break
             done += read
