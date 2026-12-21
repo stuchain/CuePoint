@@ -77,14 +77,14 @@ class TestDiagnosticCollector:
         assert "os_version" in system_info
         assert system_info["platform"] == "macos"
 
-    @patch("cuepoint.utils.diagnostics.AppPaths")
-    def test_collect_config_info(self, mock_paths):
+    @patch("cuepoint.services.config_service.default_config_file")
+    def test_collect_config_info(self, mock_file):
         """The settings block is the one the engine has always reported.
 
         It was Qt's ``QSettings`` when Qt was installed and this otherwise;
         the engine never had Qt, so support bundles always carried this.
         """
-        mock_paths.config_file.return_value.exists.return_value = False
+        mock_file.return_value.exists.return_value = False
 
         config_info = DiagnosticCollector.collect_config_info()
 
@@ -92,17 +92,21 @@ class TestDiagnosticCollector:
             "settings": {"source": "headless", "note": "Qt settings unavailable"}
         }
 
-    @patch("cuepoint.utils.diagnostics.AppPaths")
+    @patch("cuepoint.services.config_service.default_config_file")
     def test_collect_config_info_reads_the_config_file_without_secrets(
-        self, mock_paths, tmp_path
+        self, mock_file, tmp_path
     ):
         config_file = tmp_path / "config.yaml"
         config_file.write_text("max_retries: 2\napi_keys: {beatport: x}\npassword: y\n")
-        mock_paths.config_file.return_value = config_file
+        mock_file.return_value = config_file
 
         config_info = DiagnosticCollector.collect_config_info()
 
-        assert config_info["file"] == {"max_retries": 2}
+        assert config_info["file"] == {
+            "max_retries": 2,
+            "api_keys": "[REDACTED]",
+            "password": "[REDACTED]",
+        }
         assert config_info["settings"]["source"] == "headless"
 
     @patch("cuepoint.utils.diagnostics.AppPaths")

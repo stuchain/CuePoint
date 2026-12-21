@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
-from cuepoint.utils.diagnostics import DiagnosticCollector
+from cuepoint.utils.diagnostics import DiagnosticCollector, redact_secret_keys
 from cuepoint.utils.paths import AppPaths
 from cuepoint.utils.run_context import get_current_run_id
 from cuepoint.utils.quoting import quoted
@@ -26,6 +26,12 @@ logger = logging.getLogger(__name__)
 
 # Design 7.28: Max bundle size 50MB
 MAX_BUNDLE_SIZE_BYTES = 50 * 1024 * 1024
+
+
+#: ``token=...``, ``Access_Token: ...``, ``authorization=...`` in any letter case.
+_SECRET_ASSIGNMENT = re.compile(
+    r"(?i)((?:access_|refresh_|id_)?token|authorization)(\s*[=:]\s*)[^\s&\"']+"
+)
 
 
 class SupportBundleGenerator:
@@ -143,7 +149,9 @@ class SupportBundleGenerator:
 
                 # Config file (if exists, sanitized)
                 if include_config:
-                    config_file = AppPaths.config_file()
+                    from cuepoint.services.config_service import default_config_file
+
+                    config_file = default_config_file()
                     if config_file.exists():
                         try:
                             import yaml
@@ -151,18 +159,8 @@ class SupportBundleGenerator:
                             with open(config_file, "r", encoding="utf-8") as f:
                                 config = yaml.safe_load(f)
                                 # Remove sensitive data
-                                if isinstance(config, dict):
-                                    if sanitize:
-                                        config = (
-                                            SupportBundleGenerator._sanitize_config(
-                                                config
-                                            )
-                                        )
-                                    else:
-                                        # Still remove obvious secrets
-                                        config.pop("api_keys", None)
-                                        config.pop("secrets", None)
-                                        config.pop("password", None)
+                                # Secrets go whether or not paths are sanitized.
+                                config = SupportBundleGenerator._sanitize_config(config)
                             zipf.writestr(
                                 "config.yaml",
                                 yaml.dump(
@@ -345,9 +343,7 @@ Contents:
             line = re.sub(r"/home/[^/\s\"']+", "~", line)
             if "Bearer " in line:
                 line = line.split("Bearer ", 1)[0] + "Bearer [REDACTED]"
-            if "token=" in line.lower():
-                parts = line.split("token=", 1)
-                line = parts[0] + "token=[REDACTED]"
+            line = _SECRET_ASSIGNMENT.sub(r"\1\2[REDACTED]", line)
             sanitized_lines.append(line)
 
         return "\n".join(sanitized_lines)
@@ -362,20 +358,5 @@ Contents:
         Returns:
             Sanitized configuration dictionary.
         """
-        sanitized = config.copy()
-
-        # Remove or redact sensitive keys
-        sensitive_keys = [
-            "api_key",
-            "api_keys",
-            "token",
-            "tokens",
-            "password",
-            "secret",
-            "secrets",
-        ]
-        for key in sensitive_keys:
-            if key in sanitized:
-                sanitized[key] = "[REDACTED]"
-
-        return sanitized
+        redacted: dict = redact_secret_keys(config)
+        return redacted

@@ -10,6 +10,7 @@ Implements diagnostics from Step 1.9.
 
 import os
 import platform
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +26,29 @@ try:
     import psutil
 except ImportError:
     psutil = None
+
+
+#: A settings key whose value must never leave the machine in a support bundle.
+_SECRET_KEY = re.compile(
+    r"token|secret|password|passwd|api[_-]?key|apikey|authorization|cookie|credential",
+    re.IGNORECASE,
+)
+
+
+def redact_secret_keys(value: Any) -> Any:
+    """Return a copy of ``value`` with every secret-looking key blanked at any depth.
+
+    The Beatport token is stored nested (``incrate.beatport_access_token``), so a
+    top-level check is not enough.
+    """
+    if isinstance(value, dict):
+        return {
+            k: "[REDACTED]" if _SECRET_KEY.search(str(k)) else redact_secret_keys(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [redact_secret_keys(v) for v in value]
+    return value
 
 
 class DiagnosticCollector:
@@ -151,7 +175,9 @@ class DiagnosticCollector:
             "note": "Qt settings unavailable",
         }
 
-        config_file = AppPaths.config_file()
+        from cuepoint.services.config_service import default_config_file
+
+        config_file = default_config_file()
         config: Dict[str, Any] = {"settings": settings_block}
 
         # Read config file if exists
@@ -162,11 +188,7 @@ class DiagnosticCollector:
                 with open(config_file, "r", encoding="utf-8") as f:
                     file_config = yaml.safe_load(f)
                     # Remove sensitive information
-                    if isinstance(file_config, dict):
-                        file_config.pop("api_keys", None)
-                        file_config.pop("secrets", None)
-                        file_config.pop("password", None)
-                    config["file"] = file_config
+                    config["file"] = redact_secret_keys(file_config)
             except ImportError:
                 config["file_error"] = "yaml module not available"
             except Exception as e:
