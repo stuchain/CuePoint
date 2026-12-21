@@ -197,7 +197,7 @@ class TestTimes:
 
     @pytest.mark.parametrize(
         "text",
-        [None, "", "-1.000", "-0.5", "nan", "inf", "-inf", "1.2.3", "abc", "1,000"],
+        [None, "", "-1.000", "-0.5", "nan", "inf", "-inf", "1.2.3", "abc", "1,2,3"],
     )
     def test_no_time_is_refused(self, text):
         assert seconds_to_ms(text) is None
@@ -484,3 +484,29 @@ class TestTheCollection:
     def test_a_missing_file_raises_as_the_track_reader_does(self, tmp_path):
         with pytest.raises(FileNotFoundError):
             list(iter_collection_entries(str(tmp_path / "nope.xml")))
+
+
+# --- P1: a decimal comma is read as the decimal point -----------------------
+
+
+def test_a_decimal_comma_is_read_in_times_and_tempo():
+    import xml.etree.ElementTree as ET
+
+    from cuepoint.data.rekordbox import _library_track_from_element, _optional_bpm
+    from cuepoint.data.rekordbox_marks import read_track_marks, seconds_to_ms
+
+    assert seconds_to_ms("64,025") == 64025
+    assert seconds_to_ms("1,2,3") is None
+    assert _optional_bpm("128,00") == 128.0
+    elem = ET.fromstring(
+        '<TRACK TrackID="1" Name="T" Artist="A" AverageBpm="124,50"'
+        ' Location="file://localhost/C:/m/t.mp3">'
+        '<TEMPO Inizio="0,025" Bpm="124,50" Metro="4/4" Battito="1"/>'
+        '<POSITION_MARK Name="" Type="0" Start="1,5" End="2,5" Num="0"/>'
+        "</TRACK>"
+    )
+    track = _library_track_from_element(elem)
+    assert track is not None and track.bpm == 124.5
+    marks = read_track_marks(elem)
+    assert len(marks.grid) == 1 and marks.grid[0][0] == 25 and marks.grid[0][1] == 124.5
+    assert marks.cues[0][2] == 1500 and marks.cues[0][3] == 2500

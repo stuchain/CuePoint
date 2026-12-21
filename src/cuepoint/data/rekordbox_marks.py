@@ -87,6 +87,18 @@ _WHOLE = Decimal(1)
 Getter = Callable[[str], Optional[str]]
 
 
+def dot_decimal(text: str) -> str:
+    """Read one comma as the decimal point when the text has no dot ("124,50").
+
+    Rekordbox always writes dots; a file saved by another tool or a spreadsheet
+    in a comma locale may not. Any other use of a comma is left alone, so it is
+    still refused as unreadable.
+    """
+    if "," in text and "." not in text and text.count(",") == 1:
+        return text.replace(",", ".")
+    return text
+
+
 def seconds_to_ms(text: Optional[str]) -> Optional[int]:
     """Convert a time in seconds to whole milliseconds, or None if refused.
 
@@ -101,6 +113,7 @@ def seconds_to_ms(text: Optional[str]) -> Optional[int]:
     """
     if text is None:
         return None
+    text = dot_decimal(text)
     if len(text) - text.find(".") == 4:
         try:
             ms = float(text) * 1000.0
@@ -215,7 +228,7 @@ def read_tempo(get: Getter) -> Optional[GridValues]:
     if not bpm_text:
         return None
     try:
-        bpm = float(bpm_text)
+        bpm = float(dot_decimal(bpm_text))
     except ValueError:
         return None
     if not 0 < bpm < math.inf:
@@ -326,6 +339,7 @@ def read_track_marks(elem: Element) -> ReadMarks:
 __all__ = [
     "TAG_POSITION_MARK",
     "TAG_TEMPO",
+    "dot_decimal",
     "read_cue",
     "read_tempo",
     "read_track_marks",

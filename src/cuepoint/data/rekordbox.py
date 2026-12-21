@@ -32,7 +32,7 @@ from urllib.parse import unquote
 
 import os
 
-from cuepoint.data.rekordbox_marks import read_track_marks  # noqa: E402
+from cuepoint.data.rekordbox_marks import dot_decimal, read_track_marks  # noqa: E402
 from cuepoint.exceptions.cuepoint_exceptions import ValidationError  # noqa: E402
 from cuepoint.models.compat import track_from_rbtrack  # noqa: E402
 from cuepoint.models.library_track import LibraryTrack  # noqa: E402
@@ -899,7 +899,7 @@ def _optional_bpm(value: Optional[str]) -> Optional[float]:
     if not text:
         return None
     try:
-        bpm = float(text)
+        bpm = float(dot_decimal(text))
     except ValueError:
         return None
     if not 0 < bpm <= _MAX_BPM:
