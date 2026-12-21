@@ -269,7 +269,7 @@ export class PlaybackController {
     this.publish();
   }
 
-  private async playCurrent(): Promise<void> {
+  private async playCurrent(resume?: { seconds: number; paused: boolean }): Promise<void> {
     // An item with no path cannot be handed to mpv at all, so it fails here
     // rather than there (PLAYER-10). A loop rather than recursion: a queue of
     // fifty thousand such items would otherwise be fifty thousand stack frames.
@@ -297,7 +297,7 @@ export class PlaybackController {
     this.replacing += 1;
     let entryId: number | null;
     try {
-      entryId = await this.player.play(current.filePath);
+      entryId = await this.player.play(current.filePath, resume);
     } finally {
       this.replacing -= 1;
     }
@@ -786,24 +786,21 @@ export class PlaybackController {
   }
 
   async resume(): Promise<void> {
+    if (this.nothingLoaded()) {
+      await this.playCurrent();
+      return;
+    }
     await this.player.resume();
   }
 
+  async togglePause(): Promise<void> {
     if (this.nothingLoaded()) {
       await this.playCurrent();
       return;
     }
-  async togglePause(): Promise<void> {
     await this.player.togglePause();
   }
 
-    if (this.nothingLoaded()) {
-      await this.playCurrent();
-      return;
-    }
-  async seek(seconds: number): Promise<void> {
-    await this.player.seek(seconds);
-  }
   /**
    * mpv has no file loaded but the queue still names a current track: the player
    * crashed and came back, or every track failed and playback stopped. Play then has
@@ -816,6 +813,9 @@ export class PlaybackController {
     return true;
   }
 
+  async seek(seconds: number): Promise<void> {
+    await this.player.seek(seconds);
+  }
 
   async setVolume(volume: number): Promise<void> {
     await this.player.setVolume(volume);

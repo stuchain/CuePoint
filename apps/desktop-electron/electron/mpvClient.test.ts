@@ -886,6 +886,12 @@ describe("command wrappers", () => {
     expect(server.received[0].command).toEqual(["loadfile", "/music/a.flac", "append"]);
   });
 
+  it("carries a start position and a pause setting as per-file options", async () => {
+    const { server, client } = await capture();
+    await client.loadFile("/music/a.flac", "replace", { seconds: 42.5, paused: true });
+    expect(server.received[0].command).toEqual(["loadfile", "/music/a.flac", "replace", -1, "start=42.5,pause=yes"]);
+  });
+
   it("seeks absolutely by default", async () => {
     const { server, client } = await capture();
     await client.seek(30);

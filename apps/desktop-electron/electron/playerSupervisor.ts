@@ -1349,7 +1349,11 @@ export class PlayerSupervisor {
    * throws `PlayerUnavailableError` here and now; a file that will not decode
    * arrives later as an `end-file` event, which is PLAYER-10's to report.
    */
-  async play(filePath: string): Promise<number | null> {
+  async play(
+    filePath: string,
+    /** Load at this position, paused or not, without ever sounding from 0:00 (a reacquire). */
+    resume?: { seconds: number; paused: boolean },
+  ): Promise<number | null> {
     await this.ensureRunning();
     const client = this.requireClient();
     this.restartAttempts = 0;
@@ -1359,9 +1363,9 @@ export class PlayerSupervisor {
     this.playback = {
       ...this.playback,
       filePath,
-      playing: true,
-      paused: false,
-      positionSeconds: null,
+      playing: !resume?.paused,
+      paused: resume?.paused ?? false,
+      positionSeconds: resume?.seconds ?? null,
       durationSeconds: null,
     };
     // Not idle any more, whatever mpv last said: it is about to play this or
@@ -1375,13 +1379,14 @@ export class PlayerSupervisor {
     this.openingEntryId = undefined;
     // `replace` clears mpv's playlist, so any preloaded entry goes with it —
     // verified against the bundled build, where playlist-count returns to 1.
-    const entryId = await client.loadFile(filePath, "replace");
+    const entryId = await client.loadFile(filePath, "replace", resume);
     // Only if no newer open has started while the command was in flight: an
     // older answer must not stand in for the newer open's entry id.
     if (this.opening === opening && this.openingEntryId === undefined) {
       this.openingEntryId = entryId ?? null;
     }
-    await client.setPaused(false);
+    // A reacquire that was paused opened paused, at its position: nothing to start.
+    if (!resume?.paused) await client.setPaused(false);
     return entryId;
   }
 

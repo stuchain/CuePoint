@@ -571,12 +571,15 @@ export class MpvClient extends EventEmitter<MpvClientEventMap> {
   async loadFile(
     file: string,
     mode: "replace" | "append" | "append-play" = "replace",
+    /** Per-file options: where to start, and whether to open paused (mpv 0.42 `loadfile` syntax). */
+    start?: { seconds: number; paused: boolean },
   ): Promise<number | null> {
     const result = await this.command<{ playlist_entry_id?: number } | null>([
       "loadfile",
       // A path past Windows' 259 characters is opened through the long-path prefix (HARDEN-06).
       osPath(file),
       mode,
+      ...(start ? [-1, `start=${start.seconds},pause=${start.paused ? "yes" : "no"}`] : []),
     ]);
     const id = result?.playlist_entry_id;
     return typeof id === "number" ? id : null;

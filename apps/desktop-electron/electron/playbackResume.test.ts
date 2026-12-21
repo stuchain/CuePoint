@@ -54,8 +54,8 @@ class FakeClient extends EventEmitter {
   emitProperty(name: string, value: unknown) {
     this.handlers.get(name)?.(value);
   }
-  async loadFile(file: string, mode = "replace") {
-    this.commands.push(["loadfile", file, mode]);
+  async loadFile(file: string, mode = "replace", start?: { seconds: number; paused: boolean }) {
+    this.commands.push(start ? ["loadfile", file, mode, start] : ["loadfile", file, mode]);
     return this.nextEntry++;
   }
   async stop() {
@@ -160,5 +160,20 @@ describe("Play after every track failed and playback stopped", () => {
     await settle(10);
 
     expect(loads(client)).toEqual(["/media/usb/a.flac", "/media/usb/a.flac"]);
+  });
+});
+
+describe("Reacquiring a track after a tag write (Q6)", () => {
+  it("loads it paused at its position, never unpausing and never from 0:00", async () => {
+    const { supervisor, clients } = harness();
+    await supervisor.play("/music/a.flac", { seconds: 42.5, paused: true });
+    const client = clients[0]!;
+
+    expect(client.commands.filter((c) => c[0] === "loadfile")).toEqual([
+      ["loadfile", "/music/a.flac", "replace", { seconds: 42.5, paused: true }],
+    ]);
+    expect(client.commands).not.toContainEqual(["set_property", "pause", false]);
+    const playback = supervisor.getSnapshot().playback;
+    expect(playback).toMatchObject({ paused: true, playing: false, positionSeconds: 42.5 });
   });
 });

@@ -34,8 +34,8 @@ function statefulPlayer(initial: { filePath: string | null; position: number | n
     onStartFile: () => () => undefined,
     onEndFile: () => () => undefined,
     onIdle: () => () => undefined,
-    play: async (file: string) => {
-      calls.push(`play ${file}`);
+    play: async (file: string, resume?: { seconds: number; paused: boolean }) => {
+      calls.push(resume ? `play ${file} at ${resume.seconds} ${resume.paused ? "paused" : "playing"}` : `play ${file}`);
       playback = { filePath: file, position: null, paused: false };
       entry += 1;
       return entry;
@@ -94,9 +94,8 @@ describe("the controller letting go of a file", () => {
     calls.length = 0;
     await controller.reacquire(release as PlaybackRelease);
 
-    expect(calls[0]).toBe("play /music/a.flac");
-    expect(calls).toContain("seek 42.5");
-    expect(calls[calls.length - 1]).toBe("pause");
+    // One load at the position, already paused: no 0:00 flash from load-then-seek-then-pause (Q6).
+    expect(calls).toEqual(["play /music/a.flac at 42.5 paused", "enqueue /music/b.flac"]);
   });
 
   it("does not bring the track back when the person has played something else", async () => {
