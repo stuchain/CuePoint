@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A job's progress no longer stops updating when one follower of it leaves and another joins in the same moment. (M1)
 - Stopping the engine no longer leaves a late force-kill aimed at its old process number. (M2)
 - A computer that sleeps while CuePoint is starting no longer makes it give up on the engine when it wakes. (L3)
+- Pressing Reset to defaults in Settings no longer drops keyboard focus when the button goes away; focus moves to the notification's Undo. (A3)
 - After jumping into a notification with Alt+T, pressing Undo or the close button now puts keyboard focus back where it was instead of dropping it to the page. (A2)
 - Pressing Escape in a search box inside a dialog now clears the search instead of closing the dialog. The search box's clear button keeps focus in the box, and the selection bar's clear button moves focus to Select all or the table. (A1, A4)
 - The waveform progress check no longer stacks requests while the engine is slow. (R3)

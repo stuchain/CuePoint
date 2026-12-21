@@ -16,12 +16,16 @@ interface ResetToDefaultsProps {
  * puts the previous values back. A reversible action acts and offers Undo rather than asking first.
  */
 export function ResetToDefaults({ section, onReset, atDefaults = false }: ResetToDefaultsProps) {
-  const { push } = useToast();
+  const { push, focusNewest } = useToast();
   if (atDefaults) return null;
 
   const reset = () => {
     const undo = onReset();
     push(`${section} reset`, "info", { label: "Undo", onClick: undo });
+    // The button is drawn only while a value differs, so it goes away with this press: focus moves
+    // to the notification's Undo before it does, instead of falling to the page (A3).
+    focusNewest();
+    window.setTimeout(focusNewest, 0);
   };
 
   return (
