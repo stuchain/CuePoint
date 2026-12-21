@@ -1658,8 +1658,10 @@ def make_handler(
                     self._send_json(400, error_payload("INVALID_REQUEST", str(exc)))
                     return
                 except ConfigurationError as exc:
+                    # The settings file could not be read: the person can fix
+                    # it, so this is an answer, not an engine fault (no report).
                     self._send_json(
-                        500,
+                        503,
                         error_payload(exc.error_code or "CONFIG_ERROR", exc.message),
                     )
                     return

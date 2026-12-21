@@ -193,7 +193,7 @@ def test_saving_a_token_over_an_unreadable_config_answers_an_error(tmp_path: Pat
             "/api/v1/config/beatport-token", {"token": "secret-1234"}, "POST"
         )
 
-    assert status == 500
+    assert status == 503
     assert body["error"]["code"] == "CONFIG_UNREADABLE"
     assert "could not be read" in body["error"]["message"]
     assert "secret-1234" not in json.dumps(body)

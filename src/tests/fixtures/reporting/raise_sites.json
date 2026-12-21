@@ -214,7 +214,7 @@
     "reason": "values are our own constants, numbers and names",
     "verdict": "exempt"
   },
-  "cuepoint/data/artwork_image.py::decode_image::{width} × {height} is over the {MAX_PIXELS}-pixel cap": {
+  "cuepoint/data/artwork_image.py::decode_image::{width} \u00d7 {height} is over the {MAX_PIXELS}-pixel cap": {
     "holds": "a number or count, exception text, our own constant",
     "reason": "integers: ids, counts and lengths the code has already checked as numbers; our own constants",
     "verdict": "exempt"
@@ -2328,6 +2328,11 @@
     "holds": "request or file text that failed validation: any user or library text",
     "verdict": "corpus"
   },
+  "cuepoint/services/config_service.py::ConfigService.load::expected a mapping at the top level, found {type(file_data).__name__}": {
+    "holds": "a Python type name",
+    "reason": "Python type names",
+    "verdict": "exempt"
+  },
   "cuepoint/services/config_service.py::ConfigService.load_from_file::Configuration file not found: {quoted(file_path)}": {
     "holds": "a file path (it can name the user's folders and files)",
     "verdict": "corpus"
@@ -2339,6 +2344,11 @@
   "cuepoint/services/config_service.py::ConfigService.save::Failed to save configuration: {e}": {
     "holds": "exception or error text from the OS or a library; an OSError quotes its filename",
     "verdict": "corpus"
+  },
+  "cuepoint/services/config_service.py::ConfigService.save::config.yaml could not be read; fix or delete it and restart CuePoint{copy_note}": {
+    "holds": "a fixed sentence about the .bad copy",
+    "reason": "fixed text chosen by the code, no user value",
+    "verdict": "exempt"
   },
   "cuepoint/services/credit_index_service.py::CreditIndexService.__init__::chunk_size must be at least 1, got {chunk_size!r}": {
     "holds": "request or file text that failed validation: any user or library text",
@@ -2598,7 +2608,7 @@
     "reason": "integers: ids, counts and lengths the code has already checked as numbers",
     "verdict": "exempt"
   },
-  "cuepoint/services/match_service.py::MatchService.prepare::All {_tracks(len(named))} in that selection have already been looked up: matched, waiting for you, or decided. Choose “Look up tracks that already have a match again” to search Beatport again.": {
+  "cuepoint/services/match_service.py::MatchService.prepare::All {_tracks(len(named))} in that selection have already been looked up: matched, waiting for you, or decided. Choose \u201cLook up tracks that already have a match again\u201d to search Beatport again.": {
     "holds": "a track count phrase",
     "reason": "a count phrase",
     "verdict": "exempt"
