@@ -332,14 +332,17 @@ Contents:
         user_profile = __import__("os").environ.get("USERPROFILE", "")
 
         for line in lines:
-            if home and home in line:
-                line = line.replace(home, "~")
-            if user_profile and user_profile in line:
-                line = line.replace(user_profile, "~")
+            # Only a whole path component: /home/zed must not eat the start of /home/zedd.
+            for prefix in (home, user_profile):
+                if prefix and prefix in line:
+                    line = re.sub(re.escape(prefix) + r"(?![\w.-])", "~", line)
             # Design 7.17: No C:\Users\ or /Users/ in logs
             # (the user name goes too: /Users/alice/x -> ~/x)
-            line = re.sub(r"(?i)\b[A-Z]:\\Users\\[^\\/\s\"']+", "~", line)
+            # Windows profile names may hold spaces ("John Smith"), so stop at a separator.
+            line = re.sub(r"(?i)\b[A-Z]:[\\/]Users[\\/][^\\/\"'\r\n]+", "~", line)
             line = re.sub(r"/Users/[^/\s\"']+", "~", line)
+            line = re.sub(r"/(?:run/)?media/[^/\s\"']+", "~", line)
+            line = re.sub(r"/home/[^/\s\"']+", "~", line)
             if "Bearer " in line:
                 line = line.split("Bearer ", 1)[0] + "Bearer [REDACTED]"
             if "token=" in line.lower():

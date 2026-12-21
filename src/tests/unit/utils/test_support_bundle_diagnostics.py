@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from cuepoint.utils.support_bundle import SupportBundleGenerator
 
 
@@ -33,3 +37,25 @@ def test_user_names_after_users_prefix_are_removed():
         "open /Users/dave/Music/a.flac and C:\\Users\\Eve\\Music\\b.flac"
     )
     assert "dave" not in out and "Eve" not in out
+
+
+@pytest.mark.parametrize(
+    ("raw", "secret"),
+    [
+        ("C:\\Users\\John Smith\\Music\\a.flac", "Smith"),
+        ("C:/Users/John Smith/Music/a.flac", "Smith"),
+        ("/media/alice/USB/a.flac", "alice"),
+        ("/run/media/alice/USB/a.flac", "alice"),
+        ("/home/bob/Music/a.flac", "bob"),
+    ],
+)
+def test_user_names_with_spaces_slashes_and_linux_mounts_are_removed(raw, secret):
+    out = SupportBundleGenerator._sanitize_log_content(f"open {raw} ok")
+    assert secret not in out and "John" not in out
+    assert out.startswith("open ~")
+
+
+def test_home_prefix_only_replaces_whole_path_components(monkeypatch):
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: Path("/srv/zed")))
+    out = SupportBundleGenerator._sanitize_log_content("/srv/zed/a and /srv/zedd/b")
+    assert out == "~/a and /srv/zedd/b"
