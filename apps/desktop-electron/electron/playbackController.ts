@@ -98,6 +98,12 @@ export class PlaybackController {
 
   /** Coalesces failures into one message per run (PLAYER-10, DEC-054). */
   private readonly failures: FailureReporter;
+  /**
+   * Tracks that failed one after another with none playing in between. The reporter's own
+   * count is flushed after a quiet window, which a slow failure (a dead network share) always
+   * outlasts, so only this count can tell that the whole queue has been tried (DEC-054).
+   */
+  private failuresInARow = 0;
   private readonly noticeListeners = new Set<NoticeListener>();
   private noticeSequence = 0;
 
@@ -231,6 +237,7 @@ export class PlaybackController {
    * Replaces whatever was queued, which is what double-clicking means.
    */
   async playQueue(items: readonly QueueItemInput[], startIndex = 0): Promise<void> {
+    this.failuresInARow = 0;
     const start = this.queue.replace(items, startIndex);
     if (!start) {
       await this.stop();
@@ -270,6 +277,7 @@ export class PlaybackController {
     while (current && current.filePath.trim() === "") {
       this.queue.markFailed(current.id, failureWords("no file path"));
       this.failures.record({ title: current.title, reason: "no file path" });
+      this.failuresInARow += 1;
       const upcoming = this.stillWorthTrying() ? this.queue.next() : null;
       if (!upcoming) {
         await this.stop();
@@ -315,7 +323,7 @@ export class PlaybackController {
    */
   private stillWorthTrying(): boolean {
     if (this.queue.length === 0) return false;
-    return this.failures.pending < this.queue.length;
+    return this.failuresInARow < this.queue.length;
   }
 
   /**
@@ -515,6 +523,7 @@ export class PlaybackController {
         const item = this.queue.itemById(failedId);
         this.queue.markFailed(failedId, failureWords(info.error ?? null));
         this.failures.record({ title: item?.title ?? "", reason: info.error ?? null });
+        this.failuresInARow += 1;
         this.failedAwaitingAdvance = failedId;
         // mpv may have said it was idle *before* sending this. `idle-active`
         // only fires on change, so no second event is coming to prompt the
@@ -524,6 +533,8 @@ export class PlaybackController {
       this.publish();
       return;
     }
+    // A track that played to its end: the run of failures is over.
+    if (info.reason === "eof") this.failuresInARow = 0;
     if (info.reason === "eof" && this.queue.peekNext() === null) {
       // The end of the queue. mpv will go idle by itself; the queue stays so
       // the panel still shows what was played.
@@ -616,6 +627,7 @@ export class PlaybackController {
       const item = this.queue.itemById(failedId);
       this.queue.markFailed(failedId, failureWords("no audio output"));
       this.failures.record({ title: item?.title ?? "", reason: "no audio output" });
+      this.failuresInARow += 1;
       this.failedAwaitingAdvance = failedId;
       if (this.player.isIdle) this.onPlayerIdle();
     }
@@ -666,6 +678,7 @@ export class PlaybackController {
   // -------------------------------------------------------------------------
 
   async next(): Promise<void> {
+    this.failuresInARow = 0;
     const upcoming = this.queue.next();
     if (!upcoming) {
       await this.stop();
@@ -678,6 +691,7 @@ export class PlaybackController {
    * Previous, or restart — the queue decides which (PLAYER-04's rule).
    */
   async previous(): Promise<void> {
+    this.failuresInARow = 0;
     const position = this.player.getSnapshot().playback.positionSeconds;
     const result = this.queue.previous(position);
     if (result.action === "none") return;
@@ -695,6 +709,7 @@ export class PlaybackController {
   }
 
   async jumpToId(id: string): Promise<void> {
+    this.failuresInARow = 0;
     if (!this.queue.jumpToId(id)) return;
     await this.playCurrent();
   }
@@ -827,11 +842,9 @@ export class PlaybackController {
     const current = this.queue.current;
     if (!current || samePath(current.filePath) !== samePath(release.filePath)) return;
     if (this.player.getSnapshot().playback.filePath !== null) return;
-    await this.playCurrent();
-    if (release.positionSeconds !== null && release.positionSeconds > 0) {
-      await this.player.seek(release.positionSeconds);
-    }
-    if (release.paused) await this.player.pause();
+    // Loaded at its position, paused or not, in one command: loading from 0:00 and seeking
+    // after would flash the bar to 0:00 and could sound from the start for a moment.
+    await this.playCurrent({ seconds: release.positionSeconds ?? 0, paused: release.paused });
   }
 
   /** For tests and diagnostics: what mpv has been told to play next. */
