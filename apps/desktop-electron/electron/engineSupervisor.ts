@@ -152,6 +152,14 @@ function resolveDevelopmentPython(): string {
   return process.platform === "win32" ? "python" : "python3";
 }
 
+/**
+ * Whether opening a window should start the engine. A running or starting engine is left
+ * alone: starting kills the child first, and with it any job it is running (M7).
+ */
+export function engineNeedsStart(status: EngineStatus): boolean {
+  return !status.connected && !status.starting && !status.reconnecting;
+}
+
 export interface EngineStatus {
   connected: boolean;
   version?: string;

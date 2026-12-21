@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sweepTempFilesAsync, writeAtomic } from "./atomicWrite";
 import { sweepEngineCopies } from "./engineTempCopies";
-import { EngineSupervisor, resolvePreloadPath, type EngineDiagnostics } from "./engineSupervisor";
+import { EngineSupervisor, engineNeedsStart, resolvePreloadPath, type EngineDiagnostics } from "./engineSupervisor";
 import { RESTORE_FILES_LIMIT, TagWriteRelease } from "./tagWriteRelease";
 import { BEATPORT_PARTITION, BeatportAuth, ElectronSignInHost } from "./beatportAuth";
 import { beatportEndpoints } from "./beatportAuthRules";
@@ -2261,6 +2261,8 @@ quitAfter(app, async () => {
 
 app.on("activate", onlyIfFirst(firstInstance, () => {
   if (BrowserWindow.getAllWindows().length === 0) {
-    void createWindow();
+    // A window reopened from the Dock must not restart a healthy (or starting) engine: that
+    // would end the job it is running (M7).
+    void createWindow({ startEngine: engineNeedsStart(engine.getStatus()) });
   }
 }));

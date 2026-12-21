@@ -471,3 +471,17 @@ describe("a slow engine start", () => {
     expect(failed()).toHaveLength(0);
   });
 });
+
+describe("engineNeedsStart (M7: reopening the window from the Dock)", () => {
+  it("leaves a connected, starting or reconnecting engine alone", async () => {
+    const { engineNeedsStart } = await import("./engineSupervisor");
+    expect(engineNeedsStart({ connected: true })).toBe(false);
+    expect(engineNeedsStart({ connected: false, starting: true })).toBe(false);
+    expect(engineNeedsStart({ connected: false, reconnecting: true })).toBe(false);
+  });
+
+  it("starts an engine that is not running", async () => {
+    const { engineNeedsStart } = await import("./engineSupervisor");
+    expect(engineNeedsStart({ connected: false, error: "Engine not running" })).toBe(true);
+  });
+});
