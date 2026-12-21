@@ -123,3 +123,121 @@ def test_get_unknown_job_returns_404(engine):
         assert exc.value.code == 404
         body = json.loads(exc.value.read().decode("utf-8"))
         assert body["error"]["code"] == "JOB_NOT_FOUND"
+
+
+# ------------------------------------------------- J2 queued match vs refresh, J5 memory
+
+
+def test_queued_match_waits_for_a_refresh_that_started_meanwhile():
+    """A queued match does not run while a refresh apply runs (J2)."""
+    import threading
+
+    from cuepoint.engine.jobs import JobStore
+    from cuepoint.engine.library_refresh import (
+        JOB_TYPE_LIBRARY_REFRESH_APPLY,
+        LIBRARY_JOB_TYPES,
+    )
+    from cuepoint.engine.match_jobs import JOB_TYPE_CLEAN_MATCH, MATCH_JOB_CONFLICTS
+
+    store = JobStore()
+    release_first = threading.Event()
+    release_refresh = threading.Event()
+    refresh_running = threading.Event()
+    ran_during_refresh = threading.Event()
+    second_done = threading.Event()
+
+    def match(runner):
+        return store.create_job(
+            job_type=JOB_TYPE_CLEAN_MATCH,
+            runner=runner,
+            exclusive=True,
+            conflicts_with=MATCH_JOB_CONFLICTS,
+            queue=True,
+        )
+
+    match(lambda job: release_first.wait(5))
+
+    def second(job):
+        if refresh_running.is_set():
+            ran_during_refresh.set()
+        second_done.set()
+
+    queued = match(second)
+    assert queued.waited
+
+    def refresh(job):
+        refresh_running.set()
+        release_refresh.wait(5)
+        refresh_running.clear()
+
+    store.create_job(
+        job_type=JOB_TYPE_LIBRARY_REFRESH_APPLY,
+        runner=refresh,
+        exclusive=True,
+        conflicts_with=LIBRARY_JOB_TYPES,
+    )
+    assert refresh_running.wait(2)
+    release_first.set()
+    assert not second_done.wait(0.5)
+    assert queued.state.value == "queued"
+    release_refresh.set()
+    assert second_done.wait(5)
+    assert not ran_during_refresh.is_set()
+
+
+def test_a_queued_job_held_for_a_refresh_can_still_be_cancelled():
+    import threading
+
+    from cuepoint.engine.jobs import JobStore
+
+    store = JobStore()
+    release_first = threading.Event()
+    release_other = threading.Event()
+    ran = threading.Event()
+
+    store.create_job(
+        job_type="a",
+        runner=lambda job: release_first.wait(5),
+        queue=True,
+        exclusive=True,
+        conflicts_with=("other",),
+    )
+    queued = store.create_job(
+        job_type="a",
+        runner=lambda job: ran.set(),
+        queue=True,
+        exclusive=True,
+        conflicts_with=("other",),
+    )
+    store.create_job(job_type="other", runner=lambda job: release_other.wait(5))
+    release_first.set()
+    threading.Event().wait(0.3)  # held for the other job now
+    assert queued.state.value == "queued"
+    store.request_cancel(queued.id)
+    release_other.set()
+    for _ in range(100):
+        if queued.state.value == "cancelled":
+            break
+        threading.Event().wait(0.05)
+    assert queued.state.value == "cancelled"
+    assert not ran.is_set()
+
+
+def test_the_store_keeps_only_the_newest_finished_jobs():
+    """Finished jobs, with their results, do not pile up in memory (J5)."""
+    import time
+
+    from cuepoint.engine.jobs import MAX_FINISHED_JOBS_KEPT, JobStore
+
+    store = JobStore()
+    created = []
+    for _ in range(MAX_FINISHED_JOBS_KEPT + 30):
+        created.append(store.create_job(job_type="t", runner=lambda job: None))
+        deadline = time.monotonic() + 5
+        while created[-1].state.value in ("queued", "running"):
+            assert time.monotonic() < deadline
+            time.sleep(0.001)
+    kept = {job.id for job in store.list_all()}
+    assert len(kept) <= MAX_FINISHED_JOBS_KEPT + 1
+    assert created[-1].id in kept
+    assert created[0].id not in kept

@@ -126,6 +126,12 @@ class Job:
 # later. State transitions are always persisted; progress is sampled.
 _PROGRESS_PERSIST_INTERVAL_SECONDS = 1.0
 
+#: How many finished jobs (with their results) the engine keeps in memory (J5).
+MAX_FINISHED_JOBS_KEPT = 200
+
+#: How often a queued job asks whether a conflicting job has ended (J2).
+_CONFLICT_POLL_SECONDS = 0.1
+
 
 class JobStore:
     """Thread-safe job registry.
@@ -331,6 +337,41 @@ class JobStore:
                 return entry[1]
         return None
 
+    def _forget_old_finished(self) -> None:
+        """Keep only the newest finished jobs in memory (J5). Lock held.
+
+        The database keeps the history; memory and the job-list poll should not
+        grow with every job of a long session.
+        """
+        finished = [
+            job_id
+            for job_id, existing in self._jobs.items()
+            if existing.state.value not in _ACTIVE_STATES
+        ]
+        for job_id in finished[: max(0, len(finished) - MAX_FINISHED_JOBS_KEPT)]:
+            del self._jobs[job_id]
+            self._last_progress_persist.pop(job_id, None)
+
+    def _wait_for_conflicts(self, job: Job, conflicts_with: Sequence[str]) -> None:
+        """Hold a queued job until no job of a conflicting type is active (J2).
+
+        A cancel ends the wait at once.
+        """
+        blocking = set(conflicts_with) - {job.type}
+        if not blocking:
+            return
+        while True:
+            with self._lock:
+                if job.cancel_requested:
+                    return
+                busy = any(
+                    other.type in blocking and other.state.value in _ACTIVE_STATES
+                    for other in self._jobs.values()
+                )
+            if not busy:
+                return
+            time.sleep(_CONFLICT_POLL_SECONDS)
+
     def _open_next_gate(self, job_type: str) -> None:
         """Let the oldest job queued behind ``job_type`` start (M510)."""
         with self._lock:
@@ -400,6 +441,7 @@ class JobStore:
             if gate is not None:
                 job.waited = True
                 self._waiting.setdefault(job_type, deque()).append((job, gate))
+            self._forget_old_finished()
             self._jobs[job.id] = job
             started = list(self._start_listeners)
         self._persist(job, force=True)
@@ -407,7 +449,7 @@ class JobStore:
 
         thread = threading.Thread(
             target=self._run_job,
-            args=(job, runner, gate),
+            args=(job, runner, gate, tuple(conflicts_with)),
             daemon=True,
             name=f"{job_type}-job-{job.id[:8]}",
         )
@@ -432,10 +474,14 @@ class JobStore:
         job: Job,
         runner: Callable[[Job], None],
         gate: Optional[threading.Event] = None,
+        conflicts_with: Sequence[str] = (),
     ) -> None:
         if gate is not None:
-            # Queued (M510): stays ``queued`` until the job ahead has ended.
+            # Queued (M510): stays ``queued`` until the job ahead has ended, and
+            # then until no conflicting job is active (J2): the check at creation
+            # is long past, and a refresh may have started since.
             gate.wait()
+            self._wait_for_conflicts(job, conflicts_with)
         self._running.add(job.id)
         self._update(job, state=JobState.RUNNING)
         try:
