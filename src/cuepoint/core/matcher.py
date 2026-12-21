@@ -1024,19 +1024,12 @@ def _best_beatport_match(
                     title_floor = 40  # Even lower if artist matches reasonably
                 elif a_sim >= 70:
                     title_floor = 35  # Lower still for good artist match
-                elif a_sim >= 85:
-                    title_floor = (
-                        30  # Very lenient for excellent artist match on remixes
-                    )
             elif (overlap or remix_implies_overlap) and a_sim >= 50:
                 # Non-remix but artist matches reasonably well
                 title_floor = 55
             elif a_sim >= 70:
                 # Good artist match allows lower title similarity
                 title_floor = 50
-            elif a_sim >= 85:
-                # Excellent artist match allows even lower title similarity
-                title_floor = 45
 
             # Reject if title similarity below floor
             if t_sim < title_floor:
