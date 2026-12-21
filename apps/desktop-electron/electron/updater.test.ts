@@ -886,6 +886,30 @@ describe("the Windows install leaves a trace (ELECTRON-F)", () => {
     await fallback("C:\\setup.exe", ["--updated"]);
     expect(original).toHaveBeenCalledWith("C:\\setup.exe", ["--updated"]);
   });
+
+  it("lets the quit wait until the watched installer has started or fallen back (ELECTRON-F)", async () => {
+    const t = trace();
+    let finish: (value: boolean) => void = () => undefined;
+    t.spawnWatched.mockImplementation(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    const s = setup({ windowsInstall: t });
+    (s.win as unknown as { spawnLog: () => Promise<boolean> }).spawnLog = async () => true;
+    await settle(s.updater);
+    s.win.quitAndInstall.mockImplementation(() => {
+      void (s.win as unknown as { spawnLog: (c: string, a: string[]) => Promise<boolean> }).spawnLog("C:\\setup.exe", []);
+    });
+    expect(s.updater.installPending()).toBe(true);
+    expect(s.updater.installAtQuit(7)).toBe(true);
+    expect(s.updater.installPending()).toBe(false);
+    let waited = false;
+    const starting = s.updater.installStarting().then(() => {
+      waited = true;
+    });
+    await Promise.resolve();
+    expect(waited).toBe(false);
+    finish(true);
+    await starting;
+    expect(waited).toBe(true);
+  });
 });
 
 describe("an install that did not take (DIST-06)", () => {

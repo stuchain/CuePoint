@@ -94,7 +94,7 @@ import { UpdateNotes, openNoteLink, openReleasePage, pruneInstalledUpdates } fro
 import { compareVersions, isTestVersion } from "./updateRule";
 import { Backups, RESTORE_TIMEOUT_MS, validBackupName } from "./backups";
 import { Updater, type UpdateState, type WindowsInstallTrace, type WindowsUpdater } from "./updater";
-import { makeInstallLog, spawnInstallerWatched, stopLeftovers } from "./windowsInstall";
+import { WATCHER_START_WAIT_MS, makeInstallLog, spawnInstallerWatched, stopLeftovers } from "./windowsInstall";
 import {
   E2E_DISPLAY_ENV,
   displayChoice,
@@ -2248,10 +2248,15 @@ quitAfter(app, async () => {
     // The very last step, after the player and the engine are gone: an update that is ready
     // starts its install, with a relaunch only if Restart now asked (DIST-06, fact 8).
     updater.installAtQuit(process.pid);
+    // On Windows the installer may need starting directly if its watcher gave up (ELECTRON-F).
+    await updater.installStarting();
   }
 }, {
   // A restore under way is waited for, so the quit's limit is its own (read when the quit starts).
-  timeoutMs: () => (backups.isRestoring() ? RESTORE_TIMEOUT_MS + 60_000 : QUIT_CLEANUP_TIMEOUT_MS),
+  timeoutMs: () =>
+    backups.isRestoring()
+      ? RESTORE_TIMEOUT_MS + 60_000
+      : QUIT_CLEANUP_TIMEOUT_MS + (updater.installPending() ? WATCHER_START_WAIT_MS + 1_000 : 0),
 });
 
 app.on("activate", onlyIfFirst(firstInstance, () => {

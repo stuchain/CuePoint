@@ -12,8 +12,14 @@
  *   those hold the files it has to replace. CuePoint.exe itself is left to the installer,
  *   which closes the app's own processes.
  * - `spawnInstallerWatched` starts the installer through PowerShell, which waits for it
- *   and writes its exit code to the log. When PowerShell cannot start, the installer is
- *   started as before, so an install never does less than it did.
+ *   and writes its exit code to the log. When PowerShell cannot start, or ends without
+ *   starting the installer, the installer is started directly, so an install never does
+ *   less than it did.
+ *
+ * PowerShell is started through `cmd.exe`: Windows PowerShell 5.1 started straight from a
+ * windowless app with `detached` (no console) exits at once with code 0 and runs nothing,
+ * so the 1.0.5 and 1.0.6 updaters never started an installer at all (ELECTRON-F, seen on
+ * a Windows 11 PC 2026-12-21; through `cmd.exe /d /c` it ran and logged the exit code).
  */
 import { spawn, spawnSync, type SpawnOptions } from "node:child_process";
 import fs from "node:fs";
@@ -184,14 +190,34 @@ export const WATCH_SCRIPT = [
 
 export type SpawnDetached = (command: string, args: string[], options: SpawnOptions) => {
   pid?: number;
-  on: (event: "error", listener: (error: Error) => void) => unknown;
+  on: {
+    (event: "error", listener: (error: Error) => void): unknown;
+    (event: "exit", listener: (code: number | null) => void): unknown;
+  };
   unref: () => void;
 };
 
+/** The watcher's own line once the installer runs (`WATCH_SCRIPT`). */
+export const INSTALLER_STARTED_LINE = "installer started, pid";
+
+/** How long the quit waits for the watcher to start the installer, or to end without doing so. */
+export const WATCHER_START_WAIT_MS = 3_000;
+
+/** The watcher's command: PowerShell through `cmd.exe` (see the top of this file). */
+export function watcherCommand(): { command: string; args: string[] } {
+  return {
+    command: "cmd.exe",
+    args: ["/d", "/c", "powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", WATCH_SCRIPT],
+  };
+}
+
 /**
  * `electron-updater`'s `spawnLog`, watched: the same program and arguments, started by a
- * hidden PowerShell that writes the exit code to the log. Resolves true once the watcher
- * runs; when it cannot start, `fallback` (the original `spawnLog`) starts the program.
+ * hidden PowerShell that writes the exit code to the log. Resolves true once the watcher has
+ * started the installer (its line is in the log) or is still at it after `waitMs` (a slow
+ * PowerShell is left to finish: a second installer must never start beside it). When the
+ * watcher cannot start, or ends without starting the installer, `fallback` (the original
+ * `spawnLog`) starts the program.
  */
 export function spawnInstallerWatched(
   command: string,
@@ -202,43 +228,71 @@ export function spawnInstallerWatched(
     fallback: (command: string, args: string[]) => Promise<boolean>;
     env?: NodeJS.ProcessEnv;
     spawnImpl?: SpawnDetached;
+    readLog?: () => string;
+    waitMs?: number;
+    pollMs?: number;
   },
 ): Promise<boolean> {
   const spawnImpl = options.spawnImpl ?? (spawn as unknown as SpawnDetached);
+  const readLog =
+    options.readLog ??
+    (() => {
+      try {
+        return fs.readFileSync(options.logPath, "utf8");
+      } catch {
+        return "";
+      }
+    });
+  const waitMs = options.waitMs ?? WATCHER_START_WAIT_MS;
+  const pollMs = options.pollMs ?? 100;
   const argList = args.map(quoteWindowsArg).join(" ");
   options.log(`starting ${path.win32.basename(command)} ${args.map((arg) => (arg.startsWith("--package-file=") ? "--package-file=…" : arg)).join(" ")}`);
   const fallBack = (why: string): Promise<boolean> => {
-    options.log(`the watcher could not start (${why}); starting the installer directly`);
+    options.log(`${why}; starting the installer directly`);
     return options.fallback(command, args);
   };
+  const installerStarted = () => readLog().includes(INSTALLER_STARTED_LINE);
   return new Promise<boolean>((resolve, reject) => {
     let settled = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const done = (promise: Promise<boolean>) => {
       if (settled) return;
       settled = true;
+      if (timer !== undefined) clearInterval(timer);
       promise.then(resolve, reject);
     };
     try {
-      const child = spawnImpl(
-        "powershell.exe",
-        ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", WATCH_SCRIPT],
-        {
-          detached: true,
-          stdio: "ignore",
-          windowsHide: true,
-          env: {
-            ...(options.env ?? process.env),
-            CUEPOINT_INSTALL_LOG: options.logPath,
-            CUEPOINT_INSTALL_FILE: command,
-            CUEPOINT_INSTALL_ARGS: argList,
-          },
+      const watcher = watcherCommand();
+      const child = spawnImpl(watcher.command, watcher.args, {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+        env: {
+          ...(options.env ?? process.env),
+          CUEPOINT_INSTALL_LOG: options.logPath,
+          CUEPOINT_INSTALL_FILE: command,
+          CUEPOINT_INSTALL_ARGS: argList,
         },
-      );
-      child.on("error", (error) => done(fallBack(error.message)));
+      });
+      child.on("error", (error: Error) => done(fallBack(`the watcher could not start (${error.message})`)));
+      child.on("exit", (code: number | null) => {
+        if (installerStarted()) done(Promise.resolve(true));
+        else done(fallBack(`the watcher ended without starting the installer (exit ${code ?? "unknown"})`));
+      });
       child.unref();
-      if (child.pid !== undefined) done(Promise.resolve(true));
+      if (child.pid === undefined) return;
+      const startedAt = Date.now();
+      timer = setInterval(() => {
+        if (installerStarted()) {
+          done(Promise.resolve(true));
+        } else if (Date.now() - startedAt >= waitMs) {
+          options.log(`the watcher has not started the installer after ${waitMs} ms; leaving it to finish`);
+          done(Promise.resolve(true));
+        }
+      }, pollMs);
+      timer.unref?.();
     } catch (error) {
-      done(fallBack(error instanceof Error ? error.message : String(error)));
+      done(fallBack(`the watcher could not start (${error instanceof Error ? error.message : String(error)})`));
     }
   });
 }

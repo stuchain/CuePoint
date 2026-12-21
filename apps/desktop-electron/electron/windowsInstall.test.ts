@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   INSTALL_LOG_NAME,
+  INSTALLER_STARTED_LINE,
   WATCH_SCRIPT,
   leftoversIn,
   listWindowsProcesses,
@@ -127,32 +128,46 @@ describe("the installer's command line", () => {
 describe("the watched installer", () => {
   function fakeSpawn(pid: number | undefined, error?: Error) {
     const calls: Array<{ command: string; args: string[]; env: NodeJS.ProcessEnv }> = [];
+    const exits: Array<(code: number | null) => void> = [];
     const spawnImpl: SpawnDetached = (command, args, options) => {
       calls.push({ command, args, env: options.env as NodeJS.ProcessEnv });
       return {
         pid,
-        on: (_event, listener) => {
-          if (error) queueMicrotask(() => listener(error));
-        },
+        on: ((event: string, listener: (arg: never) => void) => {
+          if (event === "error" && error) queueMicrotask(() => listener(error as never));
+          if (event === "exit") exits.push(listener as (code: number | null) => void);
+        }) as never,
         unref: () => undefined,
       };
     };
-    return { calls, spawnImpl };
+    return { calls, spawnImpl, exit: (code: number | null) => exits.forEach((listener) => listener(code)) };
   }
 
-  it("starts PowerShell with the installer, its arguments and the log in the environment", async () => {
+  const fast = { waitMs: 200, pollMs: 5 };
+
+  it("starts PowerShell through cmd.exe with the installer, its arguments and the log in the environment", async () => {
     const { calls, spawnImpl } = fakeSpawn(321);
     const fallback = vi.fn(async () => true);
     const lines: string[] = [];
     const started = await spawnInstallerWatched(
       "C:\\Users\\Max Mustermann\\AppData\\Local\\cuepoint-updater\\pending\\setup.exe",
       ["--updated", "/S", "--force-run", "--package-file=C:\\Users\\Max Mustermann\\x.7z"],
-      { logPath: "C:\\log\\install.log", log: (line) => lines.push(line), fallback, env: { PATH: "x" }, spawnImpl },
+      {
+        logPath: "C:\\log\\install.log",
+        log: (line) => lines.push(line),
+        fallback,
+        env: { PATH: "x" },
+        spawnImpl,
+        readLog: () => `${INSTALLER_STARTED_LINE} 4242`,
+        ...fast,
+      },
     );
     expect(started).toBe(true);
     expect(fallback).not.toHaveBeenCalled();
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.command).toBe("powershell.exe");
+    // ELECTRON-F: PowerShell started straight from the windowless app ran nothing.
+    expect(calls[0]!.command).toBe("cmd.exe");
+    expect(calls[0]!.args.slice(0, 3)).toEqual(["/d", "/c", "powershell.exe"]);
     expect(calls[0]!.args.at(-1)).toBe(WATCH_SCRIPT);
     expect(calls[0]!.env).toMatchObject({
       PATH: "x",
@@ -164,8 +179,67 @@ describe("the watched installer", () => {
     expect(lines).toEqual(["starting setup.exe --updated /S --force-run --package-file=…"]);
   });
 
-  it("starts the installer directly when PowerShell cannot start", async () => {
-    const { spawnImpl } = fakeSpawn(undefined, new Error("spawn powershell.exe ENOENT"));
+  it("the watcher script has no percent sign, which cmd.exe would expand even inside quotes", () => {
+    expect(WATCH_SCRIPT).not.toContain("%");
+  });
+
+  it("starts the installer directly when the watcher ends without starting it (ELECTRON-F)", async () => {
+    const { spawnImpl, exit } = fakeSpawn(321);
+    const fallback = vi.fn(async () => true);
+    const lines: string[] = [];
+    const pending = spawnInstallerWatched("C:\\setup.exe", ["--updated", "/S"], {
+      logPath: "x",
+      log: (line) => lines.push(line),
+      fallback,
+      spawnImpl,
+      readLog: () => "2026-12-19T22:42:37Z starting setup.exe --updated /S",
+      ...fast,
+    });
+    exit(0);
+    await expect(pending).resolves.toBe(true);
+    expect(fallback).toHaveBeenCalledWith("C:\\setup.exe", ["--updated", "/S"]);
+    expect(lines.at(-1)).toBe("the watcher ended without starting the installer (exit 0); starting the installer directly");
+  });
+
+  it("leaves a watcher that started the installer alone, also when it ends", async () => {
+    const { spawnImpl, exit } = fakeSpawn(321);
+    const fallback = vi.fn(async () => true);
+    let log = "";
+    const pending = spawnInstallerWatched("C:\\setup.exe", [], {
+      logPath: "x",
+      log: () => undefined,
+      fallback,
+      spawnImpl,
+      readLog: () => log,
+      ...fast,
+    });
+    log = `${INSTALLER_STARTED_LINE} 77`;
+    await expect(pending).resolves.toBe(true);
+    exit(0);
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it("leaves a slow watcher to finish rather than start a second installer", async () => {
+    const { spawnImpl } = fakeSpawn(321);
+    const fallback = vi.fn(async () => true);
+    const lines: string[] = [];
+    await expect(
+      spawnInstallerWatched("C:\\setup.exe", [], {
+        logPath: "x",
+        log: (line) => lines.push(line),
+        fallback,
+        spawnImpl,
+        readLog: () => "",
+        waitMs: 30,
+        pollMs: 5,
+      }),
+    ).resolves.toBe(true);
+    expect(fallback).not.toHaveBeenCalled();
+    expect(lines.at(-1)).toBe("the watcher has not started the installer after 30 ms; leaving it to finish");
+  });
+
+  it("starts the installer directly when the watcher cannot start", async () => {
+    const { spawnImpl } = fakeSpawn(undefined, new Error("spawn cmd.exe ENOENT"));
     const fallback = vi.fn(async () => true);
     const lines: string[] = [];
     const started = await spawnInstallerWatched("C:\\setup.exe", ["--updated"], {
@@ -173,10 +247,11 @@ describe("the watched installer", () => {
       log: (line) => lines.push(line),
       fallback,
       spawnImpl,
+      ...fast,
     });
     expect(started).toBe(true);
     expect(fallback).toHaveBeenCalledWith("C:\\setup.exe", ["--updated"]);
-    expect(lines.at(-1)).toBe("the watcher could not start (spawn powershell.exe ENOENT); starting the installer directly");
+    expect(lines.at(-1)).toBe("the watcher could not start (spawn cmd.exe ENOENT); starting the installer directly");
   });
 
   it("starts the installer directly when spawning throws, and passes on the fallback's failure", async () => {

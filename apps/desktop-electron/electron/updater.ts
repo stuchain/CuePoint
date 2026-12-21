@@ -240,6 +240,8 @@ export class Updater {
   private windowsInstalling = false;
   /** An error `electron-updater` raised while it was being asked to install. */
   private windowsInstallError: Error | null = null;
+  /** The watched installer's start, settled once it ran or fell back (ELECTRON-F). */
+  private windowsSpawn: Promise<void> | null = null;
   /** The version `electron-updater` last announced with `update-available`. */
   private announced: string | null = null;
   /** The state last sent, so a change that alters nothing sends nothing. */
@@ -484,6 +486,20 @@ export class Updater {
       this.report("install", error, ready.version);
       return false;
     }
+  }
+
+  /**
+   * Resolves once a Windows install started by `installAtQuit` is under way: the watcher has
+   * started the installer, or ended without and the installer was started directly. The quit
+   * waits for it, so that fallback runs before the process is gone (ELECTRON-F).
+   */
+  installStarting(): Promise<void> {
+    return this.windowsSpawn ?? Promise.resolve();
+  }
+
+  /** Whether a quit now would start an install, so it may take a few seconds longer. */
+  installPending(): boolean {
+    return !this.installsClosed && !this.installStarted && this.state.status === "ready" && this.ready !== null;
   }
 
   private notePending(version: string | null): void {
@@ -732,7 +748,15 @@ export class Updater {
       updater.logger = { info: line(""), warn: line("warn: "), error: line("error: "), debug: () => undefined };
       const original = updater.spawnLog?.bind(updater);
       if (original) {
-        updater.spawnLog = (command, args) => trace.spawnWatched(command, args, (line) => trace.write(line), original);
+        updater.spawnLog = (command, args) => {
+          const started = trace.spawnWatched(command, args, (line) => trace.write(line), original);
+          // The quit waits for this (`installStarting`): a fallback start needs the process alive.
+          this.windowsSpawn = started.then(
+            () => undefined,
+            () => undefined,
+          );
+          return started;
+        };
       }
     }
     this.windowsReady = updater;

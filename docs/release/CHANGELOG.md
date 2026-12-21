@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Windows updates install again.** Since 1.0.5 the update downloaded but its installer never started, so Restart now left the old version in place (ELECTRON-F): PowerShell, which the updater used to start the installer and record how it ended, quits without doing anything when started straight from the app. It is now started through `cmd.exe`, and if it still ends without starting the installer, the app starts the installer itself. Copies on 1.0.5 or 1.0.6 still carry the old updater: their first try at the next update fails and they offer **Download**; from the next version on, updates install by themselves again.
+
 ## [1.0.6] - 2026-12-18
 
 **CuePoint 1.0.6 adds a Get started guide and a clearer way through the app, and fixes the crashes people reported in 1.0.5.** A new install opens a six-step guide that has you import your Rekordbox file, sign in to Beatport, match, check and sync one playlist and see it in Rekordbox. The sidebar is grouped with page keys, Clean's Match has a step bar and says what is left, keys from your files show marked ?, and Prepare's Fit is in words. Ticking playlists in Export to Rekordbox no longer runs out of memory, a computer whose graphics card cannot run CuePoint now starts without graphics acceleration, and crash reports carry memory details. Installed copies of 1.0.0 to 1.0.5 on Windows and Mac offer the update on their own.
