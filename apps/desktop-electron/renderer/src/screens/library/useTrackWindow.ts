@@ -290,8 +290,12 @@ export function useTrackWindow(query: LibraryQuery): TrackWindow {
 
         void bridge(browseParams(query, offset, limit))
           .then((response: LibrarySearchResponse) => {
-            for (let page = first; page <= lastPage; page += 1) {
-              inFlight.current.delete(page);
+            // The lists are swapped when the question changes: a late answer to
+            // an old question must not touch the new question's lists.
+            if (askedFor === queryRef.current) {
+              for (let page = first; page <= lastPage; page += 1) {
+                inFlight.current.delete(page);
+              }
             }
             // Two ways a response can be stale: the query moved on, or the
             // engine answered a different question than it was asked.
@@ -325,13 +329,15 @@ export function useTrackWindow(query: LibraryQuery): TrackWindow {
           })
           .catch((cause: unknown) => {
             reportUnexpected(cause);
+            // An old question's failure says nothing about the new question's
+            // pages: stop before touching the lists.
+            if (askedFor !== queryRef.current) return;
             for (let page = first; page <= lastPage; page += 1) {
               inFlight.current.delete(page);
               // Remembered, so a failing page is not asked for again on every
               // scroll event until the user retries.
               failedPages.current.add(page);
             }
-            if (askedFor !== queryRef.current) return;
             // A failure is said over an empty table, not over the last question's rows.
             setPrevious(null);
             setStatus("error");

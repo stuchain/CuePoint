@@ -704,3 +704,31 @@ describe("a change shown before the engine has it (M382)", () => {
     expect(result.current.source.getRow(0)!.title).toBe(before.title);
   });
 });
+
+describe("a failure that arrives after the question changed (Q5)", () => {
+  it("does not stop the new question from loading the same pages", async () => {
+    const rejects: Array<(e: Error) => void> = [];
+    browseLibrary.mockImplementation(async (params: Call & Record<string, unknown>) => {
+      if ((params.q ?? "") === "" && (params.offset ?? 0) >= PAGE_SIZE * 5) {
+        return new Promise((_, reject) => rejects.push(reject));
+      }
+      return respond(params);
+    });
+    const { result, rerender } = renderHook(({ q }) => useTrackWindow(query({ q })), {
+      initialProps: { q: "" },
+    });
+    await waitFor(() => expect(result.current.total).toBe(TOTAL));
+    act(() => result.current.source.requestWindow?.(PAGE_SIZE * 6, PAGE_SIZE * 6 + 20));
+    expect(rejects.length).toBe(1);
+
+    rerender({ q: "techno" });
+    await waitFor(() => expect(result.current.source.getRow(0)).toBeTruthy());
+    await act(async () => {
+      rejects[0]!(new Error("engine busy"));
+      await Promise.resolve();
+    });
+
+    act(() => result.current.source.requestWindow?.(PAGE_SIZE * 6, PAGE_SIZE * 6 + 20));
+    await waitFor(() => expect(result.current.source.getRow(PAGE_SIZE * 6)).toBeTruthy());
+  });
+});

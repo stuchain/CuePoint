@@ -124,18 +124,22 @@ export function useBeatportWindow<Row, Page extends BeatportPageShape<Row>>({
       }
 
       for (const [first, lastPage] of runs) {
-        for (let number = first; number <= lastPage; number += 1) inFlight.current.add(number);
+        // This request's own lists: the refs are swapped for new sets when the
+        // question changes, and a late answer must not touch the new ones.
+        const ownInFlight = inFlight.current;
+        const ownFailed = failedPages.current;
+        for (let number = first; number <= lastPage; number += 1) ownInFlight.add(number);
         const offset = first * PAGE_SIZE;
         const limit = (lastPage - first + 1) * PAGE_SIZE;
         const settle = () => {
           for (let number = first; number <= lastPage; number += 1) {
-            inFlight.current.delete(number);
+            ownInFlight.delete(number);
           }
         };
         const fail = (message: string, why: DiscoverRefusal | null) => {
           settle();
           for (let number = first; number <= lastPage; number += 1) {
-            failedPages.current.add(number);
+            ownFailed.add(number);
           }
           if (askedFor !== identityRef.current) return;
           setStatus("error");
