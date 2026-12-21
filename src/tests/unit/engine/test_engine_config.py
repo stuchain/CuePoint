@@ -185,6 +185,21 @@ def test_session_put_sets_clears_and_never_echoes(tmp_path: Path):
         assert body["configured"] is False and body["source"] is None
 
 
+def test_saving_a_token_over_an_unreadable_config_answers_an_error(tmp_path: Path):
+    broken = "backup:\n\tkeep: 12\n  enabled: [\n"
+    (tmp_path / "config.yaml").write_text(broken, encoding="utf-8")
+    with _Engine(tmp_path) as engine:
+        status, body = engine.call(
+            "/api/v1/config/beatport-token", {"token": "secret-1234"}, "POST"
+        )
+
+    assert status == 500
+    assert body["error"]["code"] == "CONFIG_UNREADABLE"
+    assert "could not be read" in body["error"]["message"]
+    assert "secret-1234" not in json.dumps(body)
+    assert (tmp_path / "config.yaml").read_text(encoding="utf-8") == broken
+
+
 def test_precedence_is_env_then_session_then_config(tmp_path: Path, monkeypatch):
     with _Engine(tmp_path) as engine:
         engine.call("/api/v1/config/beatport-token", {"token": "config-1111"}, "POST")

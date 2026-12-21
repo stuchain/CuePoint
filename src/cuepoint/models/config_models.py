@@ -8,10 +8,11 @@ Structured configuration models using dataclasses for type safety and validation
 These models work alongside the existing SETTINGS dictionary for backward compatibility.
 """
 
+import dataclasses
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 _logger = logging.getLogger(__name__)
@@ -427,24 +428,63 @@ class AppConfig:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "AppConfig":
-        """Create configuration from a dictionary, one section at a time.
+        """Create configuration from a dictionary, one key at a time.
 
-        A section that is empty, not a mapping, or holds a value of the wrong type
-        keeps its defaults; the other sections are still read.
+        A key whose value has the wrong type keeps its default; every other key,
+        in that section and in the others, is still read. Use
+        :meth:`from_dict_with_skipped` to learn what was left out.
+        """
+        return cls.from_dict_with_skipped(data)[0]
+
+    @classmethod
+    def from_dict_with_skipped(
+        cls, data: Dict[str, Any]
+    ) -> Tuple["AppConfig", Dict[str, Any]]:
+        """Like :meth:`from_dict`, and also report what could not be read.
+
+        Returns ``(config, skipped)``. ``skipped`` maps a section name to a dict
+        of the keys skipped in it (with the user's original raw values), or to
+        the raw section itself when the whole section is not a mapping. An empty
+        section (``None``) holds nothing to lose and is not reported.
         """
         config = cls.default()
+        skipped: Dict[str, Any] = {}
         if not isinstance(data, dict):
-            return config
+            return config, skipped
+        field_names = {f.name for f in dataclasses.fields(cls)}
         for name, section in data.items():
-            if not isinstance(name, str) or not hasattr(config, name):
+            if not isinstance(name, str) or name not in field_names:
                 continue
             try:
                 loaded = cls._from_dict_strict({name: section})
-            except Exception as error:  # noqa: BLE001 - skip only the bad section
-                _logger.warning("Ignoring config section %r: %s", name, error)
-                continue
+            except Exception as error:  # noqa: BLE001 - skip only what is bad
+                _logger.warning("Ignoring part of config section %r: %s", name, error)
+                if section is None:
+                    continue
+                if not isinstance(section, dict):
+                    skipped[name] = section
+                    continue
+                good: Dict[Any, Any] = {}
+                bad: Dict[Any, Any] = {}
+                for key, value in section.items():
+                    try:
+                        cls._from_dict_strict({name: {key: value}})
+                    except Exception as key_error:  # noqa: BLE001
+                        _logger.warning(
+                            "Ignoring config key %s.%s: %s", name, key, key_error
+                        )
+                        bad[key] = value
+                    else:
+                        good[key] = value
+                try:
+                    loaded = cls._from_dict_strict({name: good})
+                except Exception:  # noqa: BLE001 - keys read alone but not together
+                    skipped[name] = section
+                    continue
+                if bad:
+                    skipped[name] = bad
             setattr(config, name, getattr(loaded, name))
-        return config
+        return config, skipped
 
     @classmethod
     def _from_dict_strict(cls, data: Dict[str, Any]) -> "AppConfig":

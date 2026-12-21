@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple, Type
 from urllib.parse import parse_qs, urlparse
 
+from cuepoint.exceptions.cuepoint_exceptions import ConfigurationError
 from cuepoint.engine.config_api import (
     get_beatport_token_status,
     parse_beatport_session_body,
@@ -1655,6 +1656,12 @@ def make_handler(
                     payload = set_beatport_token(body["token"])
                 except ValueError as exc:
                     self._send_json(400, error_payload("INVALID_REQUEST", str(exc)))
+                    return
+                except ConfigurationError as exc:
+                    self._send_json(
+                        500,
+                        error_payload(exc.error_code or "CONFIG_ERROR", exc.message),
+                    )
                     return
                 self._send_json(200, payload)
                 return

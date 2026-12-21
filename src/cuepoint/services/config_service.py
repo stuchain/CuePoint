@@ -146,6 +146,10 @@ class ConfigService(IConfigService):
 
             # Set value
             setattr(obj, keys[-1], value)
+            # A value set now replaces the unreadable one kept from the file.
+            kept = getattr(self, "_skipped_raw", {}).get(keys[0])
+            if isinstance(kept, dict) and len(keys) == 2:
+                kept.pop(keys[1], None)
         else:
             # Fall back to legacy flat settings
             self._legacy_settings[key] = value
@@ -202,20 +206,37 @@ class ConfigService(IConfigService):
     def save(self) -> None:
         """Save configuration to persistent storage (YAML file).
 
-        Does nothing after a failed load: the file on disk is the user's, and
-        writing the defaults over it would lose their settings for good.
+        Raises:
+            ConfigurationError: If the file could not be read at startup (the file
+                on disk is the user's, and writing the defaults over it would lose
+                their settings for good) or if it cannot be written.
+
+        Values the loader could not read are written back exactly as the user
+        had them, so saving never loses what the user wrote.
         """
         if getattr(self, "_load_failed", False):
-            print(
-                f"Warning: not saving {self.config_file}: it could not be read "
-                "at startup (a copy is kept as config.yaml.bad)"
+            copy_note = (
+                "; a copy is in config.yaml.bad"
+                if getattr(self, "_bad_copy_kept", False)
+                else ""
             )
-            return
+            raise ConfigurationError(
+                message=(
+                    "config.yaml could not be read; fix or delete it and restart "
+                    f"CuePoint{copy_note}"
+                ),
+                error_code="CONFIG_UNREADABLE",
+                context={"config_file": str(self.config_file)},
+            )
         try:
             self.config_file.parent.mkdir(parents=True, exist_ok=True)
-            text = yaml.dump(
-                self.config.to_dict(), default_flow_style=False, sort_keys=False
-            )
+            data = self.config.to_dict()
+            for section, raw in getattr(self, "_skipped_raw", {}).items():
+                if isinstance(raw, dict) and isinstance(data.get(section), dict):
+                    data[section].update(raw)
+                else:
+                    data[section] = raw
+            text = yaml.dump(data, default_flow_style=False, sort_keys=False)
             write_atomic(self.config_file, text, encoding="utf-8")
         except Exception as e:
             raise ConfigurationError(
@@ -224,8 +245,8 @@ class ConfigService(IConfigService):
                 context={"config_file": str(self.config_file)},
             ) from e
 
-    def _keep_bad_copy(self) -> None:
-        """Keep the unreadable settings file as ``config.yaml.bad`` (best effort)."""
+    def _keep_bad_copy(self) -> bool:
+        """Keep the settings file as ``config.yaml.bad`` (best effort); True if kept."""
         try:
             shutil.copy2(
                 self.config_file,
@@ -233,6 +254,8 @@ class ConfigService(IConfigService):
             )
         except Exception as e:  # noqa: BLE001
             print(f"Warning: could not keep a copy of {self.config_file}: {e}")
+            return False
+        return True
 
     def load(self) -> None:
         """Load configuration from multiple sources in priority order.
@@ -246,17 +269,37 @@ class ConfigService(IConfigService):
         # Start with defaults
         self.config = AppConfig.default()
         self._load_failed = False
+        self._bad_copy_kept = False
+        # Raw values of keys the file held but could not be read; save() writes
+        # them back as they were.
+        self._skipped_raw: Dict[str, Any] = {}
 
         # Load from file if exists
         if self.config_file.exists():
             try:
                 with open(self.config_file, "r", encoding="utf-8") as f:
-                    file_data = yaml.safe_load(f) or {}
-                    self.config = AppConfig.from_dict(file_data)
+                    file_data = yaml.safe_load(f)
+                if file_data is None:
+                    file_data = {}
+                if not isinstance(file_data, dict):
+                    raise ValueError(
+                        f"expected a mapping at the top level, found "
+                        f"{type(file_data).__name__}"
+                    )
+                self.config, self._skipped_raw = AppConfig.from_dict_with_skipped(
+                    file_data
+                )
+                if self._skipped_raw:
+                    self._bad_copy_kept = self._keep_bad_copy()
+                    print(
+                        f"Warning: some settings in {self.config_file} could not "
+                        f"be read and were left as written: "
+                        f"{', '.join(sorted(self._skipped_raw))}"
+                    )
             except Exception as e:
                 # Continue with defaults, but never save over the unreadable file.
                 self._load_failed = True
-                self._keep_bad_copy()
+                self._bad_copy_kept = self._keep_bad_copy()
                 print(f"Warning: Failed to load config file {self.config_file}: {e}")
 
         # Override with environment variables
@@ -281,7 +324,8 @@ class ConfigService(IConfigService):
         Raises:
             FileNotFoundError: If the file doesn't exist.
             yaml.YAMLError: If the YAML file is invalid.
-            ValueError: If the YAML contains invalid values.
+            ValueError: If the YAML is not valid. A value of the wrong type is
+                skipped and keeps its default, as in :meth:`load`.
         """
         from pathlib import Path
 
@@ -403,6 +447,7 @@ class ConfigService(IConfigService):
         # Store old config for notifications
         old_config = self.config
         self.config = AppConfig.default()
+        self._skipped_raw = {}
 
         # Notify about all changes (simplified - notify about key sections)
         # In a more sophisticated implementation, we could track individual field changes
