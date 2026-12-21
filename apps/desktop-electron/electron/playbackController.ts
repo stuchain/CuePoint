@@ -719,6 +719,7 @@ export class PlaybackController {
   // -------------------------------------------------------------------------
 
   async removeFromQueue(id: string): Promise<void> {
+    const wasCurrent = this.queue.currentId === id;
     const { removed, nextToPlay } = this.queue.removeById(id);
     if (!removed) return;
     if (nextToPlay) {
@@ -726,7 +727,9 @@ export class PlaybackController {
       await this.playCurrent();
       return;
     }
-    if (this.queue.isEmpty) {
+    // The playing track was removed and nothing follows it (Repeat One would only
+    // loop the removed track): stop, rather than play on with nothing marked current.
+    if (wasCurrent || this.queue.isEmpty) {
       await this.stop();
       return;
     }

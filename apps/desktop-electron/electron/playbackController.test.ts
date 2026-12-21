@@ -1072,6 +1072,19 @@ describe("editing the queue while it plays", () => {
     expect(calls.some((c) => c.kind === "stop")).toBe(true);
   });
 
+  it("removing the playing track under repeat-one stops playback (M6)", async () => {
+    const { player, calls } = fakePlayer();
+    const controller = new PlaybackController(player);
+    await controller.playQueue(tracks("a", "b"), 0);
+    await controller.setRepeat("one");
+    calls.length = 0;
+
+    await controller.removeFromQueue(controller.snapshot().queue.currentId!);
+
+    expect(calls.some((c) => c.kind === "stop")).toBe(true);
+    expect(played(calls)).toEqual([]);
+  });
+
   it("reordering re-points the preload", async () => {
     const { player, calls } = fakePlayer();
     const controller = new PlaybackController(player);
