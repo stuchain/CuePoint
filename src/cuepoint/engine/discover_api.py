@@ -88,13 +88,19 @@ sentence (EXPORT-06's rule, and DEC-098's):
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from datetime import date, datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from cuepoint.engine.api_errors import ApiError, bad_request, error_payload, not_found
+from cuepoint.engine.api_errors import (
+    MAX_ID,
+    ApiError,
+    bad_request,
+    error_payload,
+    loads_json,
+    not_found,
+)
 from cuepoint.engine.revisions import DISCOVER, LIBRARY, revision_cache
 from cuepoint.models.filter_rule import FilterRuleError
 
@@ -388,7 +394,7 @@ def _body(raw: bytes) -> Dict[str, Any]:
     if not raw or not raw.strip():
         return {}
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         raise bad_request("Invalid JSON body") from None
     if not isinstance(data, dict):
@@ -418,6 +424,8 @@ def _optional_int(data: Dict[str, Any], key: str) -> Optional[int]:
         return None
     if isinstance(value, bool) or not isinstance(value, int):
         raise bad_request(f"{key} must be a whole number, not {value!r}")
+    if abs(value) > MAX_ID:
+        raise bad_request(f"{key} must be a whole number from 0 to {MAX_ID}")
     return int(value)
 
 
@@ -826,7 +834,7 @@ def _group_specs(raw: Any) -> List[Tuple[str, str]]:
     value = raw
     if isinstance(raw, str):
         try:
-            value = json.loads(raw)
+            value = loads_json(raw)
         except ValueError:
             raise bad_request("groups must be a list of {kind, key} cards") from None
     if not isinstance(value, list) or not value:

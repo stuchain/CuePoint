@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple, Type
 from urllib.parse import parse_qs, urlparse
 
+from cuepoint.engine.api_errors import ApiError, bounded_int, loads_json
 from cuepoint.exceptions.cuepoint_exceptions import ConfigurationError
 from cuepoint.engine.config_api import (
     get_beatport_token_status,
@@ -1295,7 +1296,10 @@ def make_handler(
                     return
                 raw_id = path[len("/api/v1/library/tracks/") :].strip("/")
                 try:
-                    track_id = int(raw_id)
+                    track_id = bounded_int(int(raw_id), "track id")
+                except ApiError as exc:
+                    self._send_json(exc.status, exc.payload())
+                    return
                 except ValueError:
                     self._send_json(
                         400,
@@ -1486,7 +1490,7 @@ def make_handler(
                 raw = self._read_body()
                 seconds: Optional[float] = None
                 try:
-                    asked = json.loads(raw.decode("utf-8")) if raw else {}
+                    asked = loads_json(raw.decode("utf-8")) if raw else {}
                     if isinstance(asked, dict) and isinstance(
                         asked.get("seconds"), (int, float)
                     ):

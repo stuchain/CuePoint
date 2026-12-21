@@ -37,7 +37,6 @@ routing of one feature in two files and the shape of it in neither.
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -45,7 +44,9 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from cuepoint.engine.api_errors import (
     ApiError,
     bad_request,
+    bounded_int,
     error_payload,
+    loads_json,
     not_found,
 )
 from cuepoint.models.collection import KIND_COLLECTION, KIND_FOLDER, KIND_SET
@@ -157,7 +158,7 @@ def _decoded_rules(rules_json: Optional[str]) -> Optional[Dict[str, Any]]:
     if not rules_json:
         return None
     try:
-        parsed = json.loads(rules_json)
+        parsed = loads_json(rules_json)
     except ValueError:
         return None
     return parsed if isinstance(parsed, dict) else None
@@ -419,7 +420,7 @@ def parse_body(raw: bytes) -> Dict[str, Any]:
     if not raw:
         raise bad_request("A JSON body is required")
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         raise bad_request("Invalid JSON body") from None
     if not isinstance(data, dict):
@@ -439,7 +440,7 @@ def _require_int(data: Dict[str, Any], key: str) -> int:
     if isinstance(value, bool) or value is None:
         raise bad_request(f"{key} is required and must be a number")
     try:
-        return int(value)
+        return bounded_int(int(value), key)
     except (TypeError, ValueError):
         raise bad_request(f"{key} must be a number, not {value!r}") from None
 
@@ -994,7 +995,7 @@ def _query_int(
             raise bad_request(f"{name} is required")
         return None
     try:
-        return int(raw)
+        return bounded_int(int(raw), name)
     except ValueError:
         raise bad_request(f"{name} must be a number, not {raw!r}") from None
 
@@ -1059,7 +1060,7 @@ def _path_int(raw: str, what: str) -> int:
             which is something the caller can fix.
     """
     try:
-        return int(raw)
+        return bounded_int(int(raw), what)
     except ValueError:
         raise bad_request(f"{what} must be a number, not {raw!r}") from None
 

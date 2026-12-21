@@ -7,6 +7,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
 
+from cuepoint.engine.api_errors import loads_json
 from cuepoint.services.beatport_token import (
     CONFIG_KEY,
     resolve_access_token,
@@ -73,7 +74,7 @@ def parse_beatport_token_body(raw: bytes) -> Dict[str, Any]:
     if not raw:
         raise ValueError("Request body required")
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError("Invalid JSON body") from exc
     if not isinstance(data, dict):
@@ -113,7 +114,7 @@ def parse_beatport_session_body(raw: bytes) -> Dict[str, Any]:
     if not raw:
         raise ValueError("Request body required")
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError("Invalid JSON body") from exc
     if not isinstance(data, dict):
@@ -131,7 +132,7 @@ def parse_beatport_token_test_body(raw: bytes) -> Dict[str, Any]:
     if not raw:
         return {"token": None}
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError("Invalid JSON body") from exc
     if not isinstance(data, dict):

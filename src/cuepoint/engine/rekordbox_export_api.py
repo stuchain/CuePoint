@@ -57,7 +57,13 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Dict, List, Sequence, Tuple
 
-from cuepoint.engine.api_errors import ApiError, bad_request, error_payload, not_found
+from cuepoint.engine.api_errors import (
+    ApiError,
+    bad_request,
+    error_payload,
+    loads_json,
+    not_found,
+)
 from cuepoint.models.filter_rule import FilterRuleError
 
 #: How many exports the history answers with when not asked for a number.
@@ -198,12 +204,11 @@ def _rules(rules_json: Any) -> Any:
     row is still history worth showing, and the tree answers unreadable rules
     the same way (ORG-06).
     """
-    import json
 
     if not rules_json:
         return None
     try:
-        parsed = json.loads(rules_json)
+        parsed = loads_json(rules_json)
     except ValueError:
         return None
     return parsed if isinstance(parsed, dict) else None

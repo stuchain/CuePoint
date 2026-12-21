@@ -16,6 +16,7 @@ status and an envelope — rather than every handler ending in the same five
 
 from __future__ import annotations
 
+import json
 from typing import Any, Dict
 
 
@@ -64,3 +65,31 @@ def bad_request(message: str) -> ApiError:
 def not_found(code: str, message: str) -> ApiError:
     """A resource named in a path that is not there."""
     return ApiError(404, code, message)
+
+
+#: The largest id or offset SQLite can store (a signed 64-bit integer).
+MAX_ID = 2**63 - 1
+
+
+def loads_json(text: Any) -> Any:
+    """``json.loads`` that reports a body nested too deeply as a ``ValueError``.
+
+    A body a few thousand levels deep raises ``RecursionError``, which is not a
+    ``ValueError`` and so slipped past every body parser into a 500. Every caller
+    already answers ``ValueError`` with a 400 envelope.
+    """
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise ValueError("JSON is nested too deeply") from None
+
+
+def bounded_int(value: int, name: str) -> int:
+    """Return ``value`` when SQLite can hold it, else answer 400.
+
+    An id or offset of 2**63 or more reaches SQLite as an ``OverflowError``,
+    which used to come back as a 500.
+    """
+    if not 0 <= value <= MAX_ID:
+        raise bad_request(f"{name} must be a whole number from 0 to {MAX_ID}")
+    return value

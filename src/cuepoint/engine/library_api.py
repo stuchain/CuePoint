@@ -17,6 +17,7 @@ from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
+from cuepoint.engine.api_errors import loads_json
 from cuepoint.engine.revisions import LIBRARY, revision_cache
 from cuepoint.exceptions.cuepoint_exceptions import CuePointException
 from cuepoint.models.filter_rule import (
@@ -375,7 +376,7 @@ def parse_filters_param(raw: Optional[str]) -> RuleSet:
     if raw is None or raw.strip() == "":
         return RuleSet()
     try:
-        payload = json.loads(raw)
+        payload = loads_json(raw)
     except json.JSONDecodeError as exc:
         raise ValueError(f"filters must be a JSON object: {exc}") from None
     return RuleSet.from_dict(payload)
@@ -841,7 +842,7 @@ def parse_quick_facets_body(raw: bytes) -> Dict[str, Any]:
     if not raw.strip():
         return {}
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise ValueError("Invalid JSON body") from None
     if not isinstance(data, dict):
@@ -931,7 +932,7 @@ def parse_key_population_body(raw: bytes) -> List[Dict[str, Any]]:
             not exist or an id that is not a positive whole number.
     """
     try:
-        data = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+        data = loads_json(raw.decode("utf-8")) if raw.strip() else {}
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise ValueError("Invalid JSON body") from None
     if not isinstance(data, dict):
@@ -1139,7 +1140,7 @@ def parse_import_body(raw: bytes) -> str:
     if not raw:
         raise ValueError("A JSON body with an xml_path is required")
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError("Invalid JSON body") from exc
     if not isinstance(data, dict):
@@ -1312,7 +1313,7 @@ def parse_refresh_preview_body(raw: bytes) -> Tuple[Optional[str], bool]:
     if not raw:
         return None, False
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError("Invalid JSON body") from exc
     if not isinstance(data, dict):
@@ -1343,7 +1344,7 @@ def parse_refresh_apply_body(raw: bytes) -> Tuple[str, bool]:
     if not raw:
         raise ValueError("A JSON body with a diff_id is required")
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError("Invalid JSON body") from exc
     if not isinstance(data, dict):

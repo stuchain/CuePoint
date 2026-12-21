@@ -13,6 +13,8 @@ import json
 import threading
 from typing import Callable, Dict, List, Mapping
 
+from cuepoint.engine.api_errors import loads_json
+
 #: Set by Electron main at launch: "1" for on, "0" for off.
 REPORTING_ENV = "CUEPOINT_ERROR_REPORTING"
 
@@ -61,7 +63,7 @@ def parse_reporting_body(body: bytes) -> bool:
     Only a real JSON boolean counts: 0, 1, "true" and null are refused.
     """
     try:
-        data = json.loads(body.decode("utf-8"))
+        data = loads_json(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("Invalid JSON body") from exc
     if not isinstance(data, dict):

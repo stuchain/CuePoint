@@ -62,11 +62,17 @@ Refusals
 from __future__ import annotations
 
 import base64
-import json
 import logging
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from cuepoint.engine.api_errors import ApiError, bad_request, error_payload, not_found
+from cuepoint.engine.api_errors import (
+    ApiError,
+    MAX_ID,
+    bad_request,
+    error_payload,
+    loads_json,
+    not_found,
+)
 from cuepoint.engine.jobs import JobStore
 
 _logger = logging.getLogger(__name__)
@@ -154,7 +160,7 @@ def _body(raw: bytes) -> Dict[str, Any]:
     if not text:
         return {}
     try:
-        data = json.loads(text)
+        data = loads_json(text)
     except ValueError as exc:
         raise bad_request("The body is not JSON") from exc
     if not isinstance(data, dict):
@@ -169,7 +175,11 @@ def _only(data: Mapping[str, Any], allowed: Sequence[str]) -> None:
 
 
 def _id(value: Any) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not 1 <= value <= MAX_ID
+    ):
         raise bad_request(
             f"Each track id must be a whole number above 0, not {value!r}"
         )
@@ -189,7 +199,7 @@ def _query_ids(raw: str) -> List[int]:
     ids: List[int] = []
     for part in raw.split(","):
         text = part.strip()
-        if not text.isdigit():
+        if not (text.isascii() and text.isdigit()):
             raise bad_request(
                 f"track_ids must be whole numbers above 0, separated by commas,"
                 f" not {part!r}"
@@ -202,7 +212,7 @@ def _width(raw: str) -> int:
     from cuepoint.core.waveform import COLUMNS, MIN_WIDTH
 
     text = raw.strip()
-    if not text.isdigit() or not MIN_WIDTH <= int(text) <= COLUMNS:
+    if not (text.isascii() and text.isdigit()) or not MIN_WIDTH <= int(text) <= COLUMNS:
         raise bad_request(f"width must be a whole number from {MIN_WIDTH} to {COLUMNS}")
     return int(text)
 
@@ -289,7 +299,7 @@ def detail(params: Dict[str, List[str]], store: JobStore) -> Dict[str, Any]:
     if "track_id" not in query:
         raise bad_request("track_id is required")
     text = query["track_id"].strip()
-    if not text.isdigit():
+    if not (text.isascii() and text.isdigit()):
         raise bad_request("track_id must be a whole number above 0")
     track_id = _id(int(text))
     answer = _detail_answer(track_id)

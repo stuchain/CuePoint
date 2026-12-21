@@ -65,7 +65,13 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from cuepoint.engine.api_errors import ApiError, bad_request, error_payload, not_found
+from cuepoint.engine.api_errors import (
+    ApiError,
+    bad_request,
+    bounded_int,
+    error_payload,
+    not_found,
+)
 from cuepoint.engine.revisions import LIBRARY, revision_cache
 from cuepoint.models.filter_rule import FilterRuleError
 from cuepoint.persistence.track_query import BrowseQueryError
@@ -293,7 +299,7 @@ def _require_int(data: Dict[str, Any], key: str) -> int:
         raise bad_request(
             f"{key} is required and must be a whole number, not {value!r}"
         )
-    return int(value)
+    return bounded_int(int(value), key)
 
 
 def _optional_int(data: Dict[str, Any], key: str) -> Optional[int]:
@@ -353,7 +359,7 @@ def _query_int(params: Dict[str, List[str]], name: str) -> Optional[int]:
     if raw is None:
         return None
     try:
-        return int(raw)
+        return bounded_int(int(raw), name)
     except ValueError:
         raise bad_request(f"{name} must be a number, not {raw!r}") from None
 
@@ -371,7 +377,7 @@ def _query_bool(params: Dict[str, List[str]], name: str) -> bool:
 
 def _path_int(raw: str, what: str) -> int:
     try:
-        return int(raw)
+        return bounded_int(int(raw), what)
     except ValueError:
         raise bad_request(f"{what} must be a number, not {raw!r}") from None
 

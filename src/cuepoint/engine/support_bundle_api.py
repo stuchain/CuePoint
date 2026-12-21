@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict
 
+from cuepoint.engine.api_errors import loads_json
 from cuepoint.utils.support_bundle import SupportBundleGenerator
 
 
@@ -13,7 +14,7 @@ def parse_support_bundle_body(raw: bytes) -> Dict[str, Any]:
     if not raw:
         return {}
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = loads_json(raw.decode("utf-8"))
     except json.JSONDecodeError as exc:
         raise ValueError("Invalid JSON body") from exc
     if not isinstance(data, dict):
