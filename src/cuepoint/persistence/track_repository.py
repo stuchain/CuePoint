@@ -979,10 +979,12 @@ class TrackRepository(ITrackRepository):
         thousand commits, which is the difference between seconds and an hour.
 
         It is not a second identity rule. The same
-        :func:`~cuepoint.models.library_track.resolve_identity` decides every
-        match — that function takes its two lookups as callables precisely so
-        they can be dictionaries here instead of queries. If the rule ever
-        changes, both paths change with it.
+        :func:`~cuepoint.models.library_track.plan_identities` decides every
+        match, resolving the whole export together so the order of tracks in
+        the file never matters (it takes the two lookups as dictionaries, the
+        single-track :func:`~cuepoint.models.library_track.resolve_identity`
+        as callables). The refresh preview uses the same function, so the two
+        cannot drift.
 
         **Identity is resolved against the library as it was before this import
         began.** The maps are built once, up front, and a row already written by
@@ -1060,8 +1062,10 @@ class TrackRepository(ITrackRepository):
             # Updates first. A relink gives up its row's old TrackID, and a new
             # track in this export may take it: inserted before the relink is
             # written, it meets the row still holding that id and the unique
-            # TrackID fails the whole import. An update never collides with a
-            # row this way — a relink's new id is one no row held at the start.
+            # TrackID fails the whole import. A relink's new id may be one a
+            # row held at the start, but every id that changes hands was parked
+            # under a placeholder first (_park_contested_track_ids), so the
+            # updates cannot collide with it.
             if update_rows:
                 flush_updates(conn)
             conn.executemany(_INSERT_SQL, insert_rows)

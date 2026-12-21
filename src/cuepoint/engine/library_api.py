@@ -35,7 +35,11 @@ from cuepoint.models.filter_rule import (
     field_spec,
 )
 from cuepoint.models.collection import KIND_COLLECTION, KIND_SET
-from cuepoint.models.library_track import LibraryTrack, QueueTrack
+from cuepoint.models.library_track import (
+    LibraryTrack,
+    QueueTrack,
+    is_placeholder_track_id,
+)
 from cuepoint.models.track_clean_state import MatchProposal, TrackCleanState
 from cuepoint.models.track_metadata import (
     OVERRIDE_FIELDS,
@@ -204,7 +208,13 @@ def track_to_dict(
     cuepoint_rating = metadata.rating if metadata is not None else None
     payload: Dict[str, Any] = {
         "id": track.id,
-        "rekordbox_track_id": track.rekordbox_track_id,
+        # A row that lost its TrackID to another track in an import keeps an
+        # internal placeholder; it is not an id Rekordbox knows.
+        "rekordbox_track_id": (
+            ""
+            if is_placeholder_track_id(track.rekordbox_track_id)
+            else track.rekordbox_track_id
+        ),
         "title": track.title,
         "artist": track.artist,
         "remixer": track.remixer,

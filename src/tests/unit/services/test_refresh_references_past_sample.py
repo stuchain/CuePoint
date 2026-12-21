@@ -16,8 +16,34 @@ the refresh can never be applied from the app.
 from __future__ import annotations
 
 
+import pytest
+
 from cuepoint.exceptions.cuepoint_exceptions import ValidationError
-from tests.unit.engine.test_engine_clean_api import library_db, resolve  # noqa: F401
+from cuepoint.services import database_service as database_service_module
+from cuepoint.utils.di_container import get_container, reset_container
+
+
+@pytest.fixture
+def library_db(tmp_path, monkeypatch):
+    """A sandboxed library database with services bootstrapped over it."""
+    from cuepoint.services.bootstrap import bootstrap_services
+
+    monkeypatch.setattr(
+        database_service_module,
+        "default_database_path",
+        lambda: tmp_path / "cuepoint.db",
+    )
+    reset_container()
+    bootstrap_services()
+    yield
+    reset_container()
+
+
+def resolve(name: str):
+    from cuepoint.services import interfaces
+
+    return get_container().resolve(getattr(interfaces, name))
+
 
 N = 502  # more than DEFAULT_DETAIL_LIMIT removed
 
@@ -36,7 +62,7 @@ def _xml(ids):
     )
 
 
-def test_preview_warns_about_references_the_apply_will_demand(tmp_path, library_db):  # noqa: F811
+def test_preview_warns_about_references_the_apply_will_demand(tmp_path, library_db):
     service = resolve("ILibraryImportService")
     xml = tmp_path / "collection.xml"
     xml.write_text(_xml(range(1, N + 2)), encoding="utf-8")  # N+1 tracks
@@ -61,5 +87,7 @@ def test_preview_warns_about_references_the_apply_will_demand(tmp_path, library_
         assert exc.error_code == "LIBRARY_REFRESH_NEEDS_CONFIRMATION"
         applied_without_confirmation = False
 
-    # tick box), yet the apply refused for lack of a confirmation.
+    # The preview must show the reference (so the dialog offers the tick box);
+    # otherwise the apply would be refused for lack of a confirmation the
+    # person was never able to give.
     assert diff.references.has_references or applied_without_confirmation

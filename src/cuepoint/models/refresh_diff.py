@@ -21,7 +21,8 @@ of it.
 The classification must match what an import would actually do
 --------------------------------------------------------------
 The diff resolves identity with the same
-:func:`~cuepoint.models.library_track.resolve_identity` the import uses, and
+:func:`~cuepoint.models.library_track.plan_identities` the import uses (every
+track of the export matched together, so file order never matters), and
 applies the same rule about a library row being claimed only once. If the two
 ever disagreed the preview would be a lie — it would promise one thing and the
 apply would do another, which is worse than having no preview at all.

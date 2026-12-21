@@ -295,16 +295,20 @@ def resolve_identity(
 
 
 def _detail_score(row: LibraryTrack, incoming: LibraryTrack) -> int:
-    """Count the details that travel with a file: title, artist, duration."""
+    """Count the details that travel with a file: title, artist, duration.
+
+    A detail scores only when both sides have it. Two empty values are no
+    evidence the rows are the same file, so untagged tracks all score zero.
+    """
     score = 0
-    if (row.title or "").strip().casefold() == (
-        incoming.title or ""
-    ).strip().casefold():
-        score += 1
-    if (row.artist or "").strip().casefold() == (
-        incoming.artist or ""
-    ).strip().casefold():
-        score += 1
+    for left, right in (
+        (row.title, incoming.title),
+        (row.artist, incoming.artist),
+    ):
+        a = (left or "").strip().casefold()
+        b = (right or "").strip().casefold()
+        if a and b and a == b:
+            score += 1
     if (
         row.duration_seconds is not None
         and incoming.duration_seconds is not None
@@ -312,6 +316,17 @@ def _detail_score(row: LibraryTrack, incoming: LibraryTrack) -> int:
     ):
         score += 1
     return score
+
+
+#: Marks a TrackID a row gave up during an import. The row keeps a unique
+#: placeholder (``<old id>~replaced~<row id>``) because the column is NOT NULL;
+#: it is not a Rekordbox id and must never be shown or written out as one.
+REPLACED_TRACK_ID_MARK = "~replaced~"
+
+
+def is_placeholder_track_id(rekordbox_track_id: Optional[str]) -> bool:
+    """True for the placeholder an import leaves on a row that lost its TrackID."""
+    return REPLACED_TRACK_ID_MARK in str(rekordbox_track_id or "")
 
 
 def plan_identities(
@@ -331,7 +346,9 @@ def plan_identities(
     2. Every other possibility (TrackID with a different path, path with a
        different TrackID) is weighed together. Candidates are taken best first:
        most details agreeing (title, artist, duration - what travels with the
-       file), then a TrackID match over a path match, then the lowest row id.
+       file), then, when a track's TrackID and path point at different rows, the path
+       (the file the data belongs to) over the TrackID, otherwise a TrackID match
+       over a path match, then the lowest row id.
        The order of tracks in the export never matters.
 
     A row is claimed at most once; an incoming track left without a row is new.
@@ -372,13 +389,34 @@ def plan_identities(
             continue
         row = by_rekordbox_id.get(ids[index]) if ids[index] else None
         if row is not None and row.id not in claimed:
+            # When the path names a different row, the two disagree: the file
+            # at that path is what the data belongs to, so on equal details the
+            # path candidate goes first. Untouched ID-only candidates stay first.
+            other = by_normalized_path.get(paths[index]) if paths[index] else None
+            contested = other is not None and other.id != row.id
             candidates.append(
-                (-_detail_score(row, track), 0, row.id or 0, index, row, "rekordbox_id")
+                (
+                    -_detail_score(row, track),
+                    1 if contested else 0,
+                    row.id or 0,
+                    index,
+                    row,
+                    "rekordbox_id",
+                )
             )
         row = by_normalized_path.get(paths[index]) if paths[index] else None
         if row is not None and row.id not in claimed:
+            other_id = by_rekordbox_id.get(ids[index]) if ids[index] else None
+            contested = other_id is not None and other_id.id != row.id
             candidates.append(
-                (-_detail_score(row, track), 1, row.id or 0, index, row, "path")
+                (
+                    -_detail_score(row, track),
+                    0 if contested else 1,
+                    row.id or 0,
+                    index,
+                    row,
+                    "path",
+                )
             )
     candidates.sort(key=lambda c: c[:4])
     for _score, _kind, _row_id, index, row, matched_by in candidates:

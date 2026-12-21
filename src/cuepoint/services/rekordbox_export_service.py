@@ -107,7 +107,7 @@ from cuepoint.data.rekordbox_export import (
 from cuepoint.exceptions.cuepoint_exceptions import ValidationError
 from cuepoint.models.collection import Collection
 from cuepoint.utils.long_path import os_path
-from cuepoint.models.library_track import utc_now_iso
+from cuepoint.models.library_track import is_placeholder_track_id, utc_now_iso
 from cuepoint.models.rekordbox_export import (
     EXPORT_CANCELLED,
     EXPORT_FAILED,
@@ -666,6 +666,10 @@ class RekordboxExportService(IRekordboxExportService):
         updates: Dict[str, TrackExportValues] = {}
         rekordbox_ids: Dict[int, str] = {}
         for values in self._tracks.iter_export_values():
+            if is_placeholder_track_id(values.rekordbox_track_id):
+                # Lost its TrackID in an import: there is no Rekordbox entry
+                # to write it into, and its key must not stand for one.
+                continue
             rekordbox_ids[values.track_id] = values.rekordbox_track_id
             updates[values.rekordbox_track_id] = _export_values(values, notation)
 

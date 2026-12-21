@@ -811,7 +811,7 @@ class LibraryImportService(ILibraryImportService):
 
         **The classification has to match what an import would actually do.**
         Identity is resolved with the same
-        :func:`~cuepoint.models.library_track.resolve_identity`, against the same
+        :func:`~cuepoint.models.library_track.plan_identities`, against the same
         kind of snapshot, with the same rule that a library row is claimed at
         most once. A preview computed a different way would eventually promise
         one thing while the apply did another, which is worse than no preview.
