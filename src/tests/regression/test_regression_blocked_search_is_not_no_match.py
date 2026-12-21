@@ -207,3 +207,25 @@ def test_a_candidate_that_was_read_means_the_search_answered(monkeypatch, offlin
 
     assert _search_failure_kind(failures, [scored]) is None
     assert _search_failure_kind(failures, []) == search_health.KIND_BLOCKED
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        search_health.KIND_RATE_LIMITED,
+        search_health.KIND_NETWORK,
+        search_health.KIND_TIMEOUT,
+    ],
+)
+def test_a_search_cut_short_by_a_temporary_failure_is_a_failed_search(kind):
+    """N4: a weak first answer must not hide a rate limit or a lost connection.
+
+    The later queries never ran, so the track is not "answered" and "match the
+    rest" must try it again. A blocked page (above) keeps its older rule.
+    """
+    from cuepoint.services.processor_service import _search_failure_kind
+
+    weak = SimpleNamespace(reject_reason="low_score", score=41.0)
+    with search_health.collect() as failures:
+        search_health.note("beatport-api", kind, "cut short")
+    assert _search_failure_kind(failures, [weak]) == kind

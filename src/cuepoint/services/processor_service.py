@@ -76,6 +76,16 @@ from cuepoint.utils.run_performance_collector import (
 from cuepoint.utils.quoting import quoted
 
 
+#: Failures that cut a search short and will pass; the track is worth asking again.
+_TEMPORARY_FAILURE_KINDS = frozenset(
+    {
+        search_health.KIND_RATE_LIMITED,
+        search_health.KIND_NETWORK,
+        search_health.KIND_TIMEOUT,
+    }
+)
+
+
 def _search_failure_kind(
     failures: "search_health.FailureLog", candidates: List[Any]
 ) -> Optional[str]:
@@ -84,11 +94,15 @@ def _search_failure_kind(
     A search failed when a backend reported a failure and nothing usable came
     back: no candidates at all, or only candidates whose pages could not be read.
     Candidates that were read and scored mean the search answered, whatever else
-    went wrong on the way.
+    went wrong on the way, except when the failure is a temporary one (a rate
+    limit, a lost connection, a timeout): the queries after it never ran, so
+    the weak answers that came first are not the whole search (N4).
     """
     kind = failures.worst_kind()
     if kind is None:
         return None
+    if kind in _TEMPORARY_FAILURE_KINDS:
+        return kind
     if any(getattr(c, "reject_reason", None) != "no_title" for c in candidates):
         return None
     return kind
