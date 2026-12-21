@@ -219,8 +219,14 @@ export function QueuePanel({ onClose }: QueuePanelProps) {
   // the tab order: the selected one, else the playing one, else the first.
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const rowElements = useRef(new Map<string, HTMLElement>());
+  // A selected row that is gone (deleted, or scrolled out of the held window) must not take the
+  // only Tab stop with it: fall back to the playing row, else the first.
+  const selectedHere = selectedId !== null && items.some((candidate) => candidate.id === selectedId);
   const activeId =
-    selectedId ?? items.find((candidate) => candidate.status === "playing")?.id ?? items[0]?.id ?? null;
+    (selectedHere ? selectedId : null) ??
+    items.find((candidate) => candidate.status === "playing")?.id ??
+    items[0]?.id ??
+    null;
 
   /** Selects the row at a queue index and brings focus to it, scrolling it into view. */
   const select = useCallback(
