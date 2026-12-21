@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **The followed-artists check stops when Beatport says "slow down", refuses the sign-in, or cannot be reached.** It used to go on through every follow, sending two requests and waiting for each, and marked each one with what was really a general problem. The check now ends with that answer (N2).
 - **Screens no longer miss changes after the engine restarts.** The engine's change counters now start from a value of their own each session, so a number from before the restart is never reused (X5).
 - **"Mark seen" and "Unfollow" no longer make every library page re-read its data**, and Discover "new" counts update right away (D6).
 - **The Save to files progress bar keeps moving past five minutes.** When the engine ends the live progress feed, the window asks for progress instead of freezing (J4).

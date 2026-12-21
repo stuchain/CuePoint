@@ -2872,10 +2872,20 @@ export interface FollowCheckFailure {
   message: string;
 }
 
+/** How a check ended: "ok", cancelled, or the Beatport answer that stopped it (the same for every follow). */
+export type FollowCheckOutcome =
+  | "ok"
+  | "no_token"
+  | "cancelled"
+  | "rate_limited"
+  | "rejected"
+  | "forbidden"
+  | "unavailable";
+
 /** A follows check job's result. `no_token` also fails the job with BEATPORT_NO_TOKEN. */
 export interface FollowCheckResult {
-  outcome: "ok" | "no_token" | "cancelled";
-  state: "ok" | "no_token" | "cancelled";
+  outcome: FollowCheckOutcome;
+  state: FollowCheckOutcome;
   checked: number;
   from_cache: number;
   failed: FollowCheckFailure[];

@@ -394,22 +394,59 @@ class TestChecking:
         service.add("artist", 8, "Dixon")
         service.add("label", 900, "Innervisions")
         world.failures.append(
-            lambda path, params, n: 403 if params.get("artist_id") == 8 else None
+            lambda path, params, n: 500 if params.get("artist_id") == 8 else None
         )
         result = service.check()
         assert result["outcome"] == "ok"
         assert [
             (f["kind"], f["beatport_id"], f["state"]) for f in result["failed"]
-        ] == [("artist", 8, "forbidden")]
+        ] == [("artist", 8, "unavailable")]
         assert result["checked"] == 2
         listed = {f["beatport_id"]: f for f in service.follows()["follows"]}
-        assert listed[8]["state"]["state"] == "forbidden"
+        assert listed[8]["state"]["state"] == "unavailable"
         assert listed[8]["checked_at"] is None
         assert listed[100]["state"] is None and listed[100]["checked_at"] is not None
         feed = service.feed()
         assert [(s["beatport_id"], s["state"]) for s in feed["states"]] == [
-            (8, "forbidden")
+            (8, "unavailable")
         ]
+
+    @pytest.mark.parametrize(
+        "status,state", [(429, "rate_limited"), (403, "forbidden"), (401, "rejected")]
+    )
+    def test_a_general_refusal_stops_the_check(self, service, world, status, state):
+        """The same answer for every follow ends the check; no later follow is asked (N2)."""
+        for n in range(5):
+            service.add("artist", 100 + n, f"Artist {n}")
+        world.failures.append(lambda path, params, n: status)
+        result = service.check()
+        assert result["outcome"] == state and result["state"] == state
+        assert result["checked"] == 0
+        # Asked once (the client may retry a 429), never for the other four.
+        assert len({params.get("artist_id") for _, params in world.requests}) <= 1
+        # It is the check's outcome, not any follow's state.
+        assert all(f["state"] is None for f in service.follows()["follows"])
+        assert service.feed()["states"] == []
+
+    def test_three_failures_in_a_row_stop_the_check(self, service, world):
+        for n in range(6):
+            service.add("artist", 100 + n, f"Artist {n}")
+        world.failures.append(lambda path, params, n: 500)
+        result = service.check()
+        assert result["outcome"] == "unavailable"
+        assert len(result["failed"]) == 3
+
+    def test_a_failure_between_good_reads_does_not_stop_the_check(self, service, world):
+        for n in range(4):
+            service.add("artist", 100 + n, f"Artist {n}")
+        world.failures.append(
+            lambda path, params, n: 500
+            if params.get("artist_id") in (100, 102)
+            else None
+        )
+        result = service.check()
+        assert result["outcome"] == "ok"
+        assert len(result["failed"]) == 2
 
     def test_a_later_good_check_clears_the_state(self, service, world):
         service.add("artist", 8, "Dixon")

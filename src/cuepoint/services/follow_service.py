@@ -67,11 +67,15 @@ from cuepoint.models.discovery_run import (
 )
 from cuepoint.models.entity_page import (
     MAX_ENTITY_WINDOW,
+    STATE_FORBIDDEN,
     STATE_NO_TOKEN,
     STATE_OK,
+    STATE_RATE_LIMITED,
+    STATE_REJECTED,
     STATE_UNAVAILABLE,
 )
 from cuepoint.models.follow import FOLLOW_LOOKBACK_DAYS, Follow
+from cuepoint.services.beatport_api_client import MAX_CONSECUTIVE_FAILURES
 from cuepoint.services.discovery_service import local_date
 from cuepoint.services.interfaces import (
     IActivityService,
@@ -111,6 +115,10 @@ _NOUN = {"artist": "artist", "label": "label"}
 #: Each follow's last refusal, by ``(kind, id)``: ``{state, message}``.
 _STATES: Dict[Tuple[str, int], Dict[str, str]] = {}
 _STATES_LOCK = threading.Lock()
+
+#: Beatport answers that say the same to every follow (the discovery run stops at
+#: them too): the check stops, and they are its outcome, not a follow's state.
+_GENERAL_STATES = frozenset({STATE_REJECTED, STATE_FORBIDDEN, STATE_RATE_LIMITED})
 
 
 def forget_states() -> None:
@@ -651,7 +659,9 @@ class FollowService(IFollowService):
         refused alike.
 
         Returns ``{outcome, state, checked, from_cache, failed, total}``:
-        ``outcome`` is ``ok``, ``no_token`` or ``cancelled``; ``failed`` lists
+        ``outcome`` is ``ok``, ``cancelled``, or the state that stopped the check
+        (``no_token``, ``rejected``, ``forbidden``, ``rate_limited``, or
+        ``unavailable`` after three failures in a row); ``failed`` lists
         ``{kind, beatport_id, name, state, message}`` for the follows refused
         (not for ``no_token``, which is the outcome). An error other than
         Beatport's refusals is that follow's ``unavailable``.
@@ -661,6 +671,7 @@ class FollowService(IFollowService):
         checked = cached = 0
         failed: List[Dict[str, Any]] = []
         outcome = "ok"
+        in_a_row = 0
         if on_progress is not None:
             on_progress(0, total)
         for done, follow in enumerate(follows):
@@ -691,6 +702,7 @@ class FollowService(IFollowService):
                     False,
                 )
             if state == STATE_OK:
+                in_a_row = 0
                 with _STATES_LOCK:
                     _STATES.pop(key, None)
                 checked += 1
@@ -703,10 +715,15 @@ class FollowService(IFollowService):
                 break
             else:
                 entry = {"state": state, "message": message}
+                # A rate limit, a refused sign-in or a blocked account repeats for
+                # every follow, so it is the check's outcome and not this follow's
+                # state, and no later follow is asked (N2; discovery stops alike).
+                general = state in _GENERAL_STATES
                 # A follow removed while it was being read gets no state.
                 if self._follows.get(follow.kind, follow.beatport_id) is not None:
-                    with _STATES_LOCK:
-                        _STATES[key] = entry
+                    if not general:
+                        with _STATES_LOCK:
+                            _STATES[key] = entry
                     failed.append(
                         {
                             "kind": follow.kind,
@@ -721,6 +738,15 @@ class FollowService(IFollowService):
                     follow.beatport_id,
                     state,
                 )
+                if general:
+                    outcome = state
+                    break
+                in_a_row = in_a_row + 1 if state == STATE_UNAVAILABLE else 0
+                if in_a_row >= MAX_CONSECUTIVE_FAILURES:
+                    # A network that failed this often in a row is not coming
+                    # back within the check.
+                    outcome = STATE_UNAVAILABLE
+                    break
             if on_progress is not None:
                 on_progress(done + 1, total)
         return {

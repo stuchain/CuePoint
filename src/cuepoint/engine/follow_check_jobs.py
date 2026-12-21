@@ -15,6 +15,10 @@ How it ends
 - **Failed** with ``BEATPORT_NO_TOKEN`` and ``state: "no_token"`` in the result,
   when no token is configured, so the tab can offer Settings (DEC-098). No job
   is refused at the start for it: the answer arrives the way every other does.
+- **Succeeded** with the result's ``outcome`` naming the Beatport answer that
+  stopped the check (``rate_limited``, ``rejected``, ``forbidden``, or
+  ``unavailable`` after three failures in a row): it was the same for every
+  follow, so no later follow was asked (N2).
 - **Cancelled** when stopped, with what had been read kept in the cache.
 """
 
