@@ -99,6 +99,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Keys page heading and caption now write keys as you chose in Keys written as ("Tracks in Am" under Musical, not "Tracks in 8A"). (F1)
 - Prepare's key-clash warning, the transition strip's key tooltip and Clean's candidate details now write keys as you chose in Keys written as; a screen reader hears the long name ("A minor"). (F2)
 - Switching to another Set while a track move is still saving no longer leaves the new Set stuck on "Loading the Set". (F3)
+- Deleting the custom theme you are using now switches the app to the default theme instead of leaving it painted in the deleted one. (F4)
 
 ## [1.0.6] - 2026-12-18
 

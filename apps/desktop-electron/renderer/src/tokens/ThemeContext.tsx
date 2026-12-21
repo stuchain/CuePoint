@@ -69,15 +69,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const deleteCustomTheme = useCallback(
     (id: string) => {
+      // Asked before the theme goes: once it is gone the stored id reads as the default (F4).
+      const bare = id.replace(/^custom:/, "");
+      const inUse = activeThemeId === `custom:${bare}` || getStoredThemeId() === `custom:${bare}`;
       deleteStoredCustomTheme(id);
       refreshCustomThemes();
-      const current = getStoredThemeId();
-      const bare = id.replace(/^custom:/, "");
-      if (current === `custom:${bare}` || current === id) {
-        setTheme("neoDark");
-      }
+      if (inUse) setTheme("neoDark");
     },
-    [refreshCustomThemes, setTheme],
+    [activeThemeId, refreshCustomThemes, setTheme],
   );
 
   const previewCustomColors = useCallback((colors: CustomThemeColors) => {
