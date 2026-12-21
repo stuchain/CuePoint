@@ -1948,7 +1948,7 @@ function sweepLeftoverTemps(): void {
     (folder): folder is string => typeof folder === "string",
   );
   void sweepTempFilesAsync(new Set(folders)).catch(() => undefined);
-  // B6: the engine copies earlier runs unpacked into the temp folder (Windows only; never rejects).
+  // B6: the engine copies earlier runs unpacked into the temp folder (every system; never rejects).
   void sweepEngineCopies(app.getPath("temp"));
 }
 

@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The engine started by hand refuses to run without CUEPOINT_TOKEN unless CUEPOINT_DEV_NO_AUTH=1 is set, refuses requests whose Host is not this computer, and answers unsupported methods and oversized headers in its usual JSON error (K5, I4).**
 - **Exporting the review list to CSV or Excel, and the command line's result CSVs, no longer turn a title that starts with = + - or @ into a spreadsheet formula (K2).**
 - **An error that keeps repeating is reported once per launch instead of on every retry (Y2).**
+- On Mac and Linux, an engine copy left in the temp folder after a forced stop is cleaned up at the next start, once it is more than ten minutes old. (M3)
 - Documented how to start the Linux AppImage on Ubuntu 24.04 and later, where the sandbox can stop it from starting (an AppArmor profile, or `--no-sandbox` at your own risk). (V3)
 - On Windows, a pinned CuePoint shortcut and the open window should now show as one taskbar button. (V2)
 - On a Mac the app menu says "Hide CuePoint" and "Quit CuePoint" (not the package name), and two docs name the right fallback log folder. (V1)

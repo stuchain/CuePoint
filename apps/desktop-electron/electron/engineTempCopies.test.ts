@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ENGINE_MARKER, STALE_ENGINE_COPY_MS, staleEngineCopies, sweepEngineCopies } from "./engineTempCopies";
+import { ENGINE_MARKER, STALE_ENGINE_COPY_MS, STALE_ENGINE_COPY_POSIX_MS, staleEngineCopies, sweepEngineCopies } from "./engineTempCopies";
 
 const NOW = 1_700_000_000_000;
 const OLD = NOW - STALE_ENGINE_COPY_MS - 1;
@@ -55,11 +55,22 @@ describe("sweeping the temp folder (B6)", () => {
     expect(fs.readdirSync(dir).sort()).toEqual(["_MEI2002", "_MEI2003"]);
   });
 
-  it("does nothing off Windows, where the engine is not a one-file build", async () => {
+  it("off Windows (M3) takes only a copy older than ten minutes, and leaves a younger one", async () => {
     const dir = temp();
-    copy(dir, "_MEI3001", true, STALE_ENGINE_COPY_MS * 10);
-    expect(await sweepEngineCopies(dir, NOW, "darwin")).toEqual([]);
-    expect(fs.readdirSync(dir)).toEqual(["_MEI3001"]);
+    copy(dir, "_MEI3001", true, STALE_ENGINE_COPY_POSIX_MS * 2);
+    copy(dir, "_MEI3002", true, STALE_ENGINE_COPY_MS * 5); // five minutes: could be a live engine
+    copy(dir, "_MEI3003", false, STALE_ENGINE_COPY_POSIX_MS * 2); // another program's
+    for (const platform of ["darwin", "linux"] as const) {
+      if (platform === "linux") copy(dir, "_MEI3001", true, STALE_ENGINE_COPY_POSIX_MS * 2);
+      expect(await sweepEngineCopies(dir, NOW, platform)).toEqual(["_MEI3001"]);
+    }
+    expect(fs.readdirSync(dir).sort()).toEqual(["_MEI3002", "_MEI3003"]);
+  });
+
+  it("never takes a copy owned by another user", () => {
+    expect(
+      staleEngineCopies([{ name: "_MEI4001", mtimeMs: OLD - STALE_ENGINE_COPY_POSIX_MS, engine: true, ownedByUs: false }], NOW),
+    ).toEqual([]);
   });
 
   it("never rejects on a temp folder it cannot read", async () => {

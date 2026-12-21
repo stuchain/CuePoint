@@ -9,12 +9,22 @@
  * folder is first renamed, which Windows refuses while any process has a file in it open (a running
  * engine has its DLLs loaded), and only a renamed folder is deleted. A copy younger than a minute is
  * left alone, since it may be the engine this start is unpacking.
+ *
+ * Off Windows (M3) the one-file engine leaves its copy after a forced kill too. There a rename is
+ * never refused, so the sweep is stricter instead: only a folder owned by this user and older than
+ * ten minutes, and it runs once at launch, before any engine of this run could be that old.
  */
 import fs from "node:fs";
 import path from "node:path";
 
 /** How old a copy must be before it is taken: an engine still unpacking is younger. */
 export const STALE_ENGINE_COPY_MS = 60_000;
+
+/**
+ * On macOS and Linux a rename is not refused for a folder in use, so the Windows test does not
+ * protect a running engine there. A copy must be this much older, and owned by this user.
+ */
+export const STALE_ENGINE_COPY_POSIX_MS = 10 * 60_000;
 
 /** The file every packaged engine carries at the root of its unpacked copy (`build/engine-sidecar.spec`). */
 export const ENGINE_MARKER = "cuepoint_build.json";
@@ -27,18 +37,24 @@ export interface TempEntry {
   mtimeMs: number;
   /** The folder holds `ENGINE_MARKER`. */
   engine: boolean;
+  /** Owned by the user running the app (always true on Windows, where ownership is not checked). */
+  ownedByUs?: boolean;
 }
 
 /**
  * The folders in the temp listing to take: CuePoint engine copies older than a minute, and any copy
  * an earlier sweep renamed but did not finish deleting. Pure, so it is unit tested.
  */
-export function staleEngineCopies(entries: readonly TempEntry[], now: number): string[] {
+export function staleEngineCopies(
+  entries: readonly TempEntry[],
+  now: number,
+  minAgeMs: number = STALE_ENGINE_COPY_MS,
+): string[] {
   return entries
     .filter(
       (entry) =>
-        (entry.name.startsWith("_MEI") && entry.name.endsWith(TAKEN_SUFFIX)) ||
-        (/^_MEI\d+$/.test(entry.name) && entry.engine && now - entry.mtimeMs > STALE_ENGINE_COPY_MS),
+        (entry.name.startsWith("_MEI") && entry.name.endsWith(TAKEN_SUFFIX) && entry.ownedByUs !== false) ||
+        (/^_MEI\d+$/.test(entry.name) && entry.engine && entry.ownedByUs !== false && now - entry.mtimeMs > minAgeMs),
     )
     .map((entry) => entry.name);
 }
@@ -55,7 +71,13 @@ function listTemp(dir: string): TempEntry[] {
     if (!entry.isDirectory() || !entry.name.startsWith("_MEI")) continue;
     const full = path.join(dir, entry.name);
     try {
-      found.push({ name: entry.name, mtimeMs: fs.statSync(full).mtimeMs, engine: fs.existsSync(path.join(full, ENGINE_MARKER)) });
+      const stat = fs.statSync(full);
+      found.push({
+        name: entry.name,
+        mtimeMs: stat.mtimeMs,
+        engine: fs.existsSync(path.join(full, ENGINE_MARKER)),
+        ownedByUs: typeof process.getuid === "function" ? stat.uid === process.getuid() : true,
+      });
     } catch {
       // Gone between the listing and the look.
     }
@@ -73,9 +95,9 @@ export async function sweepEngineCopies(
   now: number = Date.now(),
   platform: NodeJS.Platform = process.platform,
 ): Promise<string[]> {
-  if (platform !== "win32") return [];
+  const minAge = platform === "win32" ? STALE_ENGINE_COPY_MS : STALE_ENGINE_COPY_POSIX_MS;
   const deleted: string[] = [];
-  for (const name of staleEngineCopies(listTemp(dir), now)) {
+  for (const name of staleEngineCopies(listTemp(dir), now, minAge)) {
     const from = path.join(dir, name);
     const taken = name.endsWith(TAKEN_SUFFIX) ? from : from + TAKEN_SUFFIX;
     try {
