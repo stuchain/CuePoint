@@ -2286,7 +2286,15 @@ export class EngineSupervisor {
     }
 
     const abort = new AbortController();
-    this.jobStreams.set(key, { abort, refs: 1 });
+    const entry = { abort, refs: 1 };
+    this.jobStreams.set(key, entry);
+    // A stream main aborted (its last follower left) has no end to announce: the page already
+    // dropped those listeners, and a newer stream for the same job may be using the same job id.
+    const announceEnd = (): void => {
+      if (!abort.signal.aborted && !sender.isDestroyed()) {
+        sender.send("engine:jobEventEnd", { jobId });
+      }
+    };
 
     void this.readyClient()
       .then((client) => client.streamJobEvents(jobId, abort.signal, (event) => {
@@ -2294,20 +2302,13 @@ export class EngineSupervisor {
           sender.send("engine:jobEvent", { jobId, event });
         }
       }))
-      .then(() => {
-        if (!sender.isDestroyed()) {
-          sender.send("engine:jobEventEnd", { jobId });
-        }
-      })
-      .catch(() => {
-        if (!sender.isDestroyed()) {
-          sender.send("engine:jobEventEnd", { jobId });
-        }
-      })
+      .then(announceEnd)
+      .catch(announceEnd)
       .finally(() => {
         // The job reached a terminal state, so the stream is over for everyone
-        // watching it however many of them there were.
-        this.jobStreams.delete(key);
+        // watching it however many of them there were. Only this stream's own entry: a newer
+        // stream for the same job must stay findable.
+        if (this.jobStreams.get(key) === entry) this.jobStreams.delete(key);
       });
 
     return () => this.unsubscribeJobEvents(jobId, senderId);
