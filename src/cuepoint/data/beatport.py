@@ -409,7 +409,9 @@ def is_track_url(u: str) -> bool:
         u: URL string to check.
 
     Returns:
-        True if URL matches Beatport track URL pattern, False otherwise.
+        True if URL is an http(s) link on beatport.com (or a subdomain) whose
+        path is /track/<name>/<number> (an optional two-letter language prefix
+        such as /de is allowed), False otherwise.
 
     Example:
         >>> is_track_url("https://www.beatport.com/track/title/123456")
@@ -417,7 +419,28 @@ def is_track_url(u: str) -> bool:
         >>> is_track_url("https://www.beatport.com/artist/artist-name")
         False
     """
-    return bool(re.search(r"beatport\.com/track/[^/]+/\d+", u))
+    if not is_beatport_url(u):
+        return False
+    path = urlparse(u).path
+    return bool(re.match(r"^(?:/[a-z]{2})?/track/[^/]+/\d+", path))
+
+
+def is_beatport_url(u: object) -> bool:
+    """True for an http(s) link whose host is exactly beatport.com or a subdomain.
+
+    A link that only contains "beatport.com" somewhere (in its path or query, or
+    as the end of another host's name) is not Beatport's, and must not be fetched.
+    """
+    if not isinstance(u, str):
+        return False
+    try:
+        parsed = urlparse(u.strip())
+        host = (parsed.hostname or "").lower()
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    return host == "beatport.com" or host.endswith(".beatport.com")
 
 
 def get_last_cache_hit() -> bool:
@@ -550,6 +573,10 @@ def request_html(url: str) -> Optional[BeautifulSoup]:
                 _last_cache_hit = False
             if resp is not None:
                 note_http_status(getattr(resp, "status_code", None))
+                final = getattr(resp, "url", None)
+                if isinstance(final, str) and final and not is_beatport_url(final):
+                    # A redirect that left Beatport: its page is not Beatport's (K1).
+                    return None
             return resp
         except requests.RequestException as exc:
             _last_cache_hit = False
@@ -846,6 +873,10 @@ def parse_track_page(
     if known is not None:
         # Returned by a catalog search with everything a page would give.
         return known
+
+    if not is_beatport_url(url):
+        # Never fetch a page that is not on Beatport (K1).
+        return "", "", None, None, None, None, None, None, None
 
     for _stale_retry in range(2):
         soup = request_html(url)
@@ -1639,7 +1670,7 @@ def ddg_track_urls(idx: int, query: str, max_results: int) -> List[str]:
                     # If this still hangs, the parallel processing timeout (90s) will catch it.
                     for r in ddgs.text(search_q, region=ddg_region, max_results=mr):
                         href = r.get("href") or r.get("url") or ""
-                        if "beatport.com/track/" in href:
+                        if is_track_url(href):
                             urls.append(href)
                     # For remix queries, don't break early - we need to find specific tracks
                     # Only break early for non-remix queries with many results
@@ -1862,11 +1893,7 @@ def ddg_track_urls(idx: int, query: str, max_results: int) -> List[str]:
                         try:
                             for r in ddgs.text(broad_q, region="us-en", max_results=10):
                                 href = r.get("href") or r.get("url") or ""
-                                if (
-                                    href
-                                    and "beatport.com/track/" in href
-                                    and href not in seen
-                                ):
+                                if href and is_track_url(href) and href not in seen:
                                     seen.add(href)
                                     out.append(href)
                         except Exception as e:
