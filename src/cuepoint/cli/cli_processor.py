@@ -506,6 +506,12 @@ class CLIProcessor:
             if score < 70:
                 needs_review = True
 
+            # Held by the matcher (a longer title, another remixer, ...): its
+            # score is capped under auto-accept, and the reason says so.
+            reason = getattr(result.best_match, "reject_reason", "") or ""
+            if reason.startswith("review_"):
+                needs_review = True
+
             # Low artist similarity (if artist is present)
             if artists_present and artist_sim < 35:
                 beatport_artists = result.beatport_artists or ""

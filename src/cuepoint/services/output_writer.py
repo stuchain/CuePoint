@@ -767,6 +767,11 @@ def _get_review_indices(results: List[TrackResult]) -> Set[int]:
         if result.match_score is not None and result.match_score < 70:
             needs_review = True
 
+        # Held by the matcher for a person to look at (score capped under auto-accept)
+        reason = getattr(result.best_match, "reject_reason", "") or ""
+        if reason.startswith("review_"):
+            needs_review = True
+
         # Check artist similarity (if artists present)
         if result.artist and result.artist.strip():
             if result.artist_sim is not None and result.artist_sim < 50:
