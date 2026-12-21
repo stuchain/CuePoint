@@ -122,6 +122,8 @@ export function usePlayerShortcuts(): void {
 
       if (isTypingTarget(event.target)) return;
       if (!hasShortcutModifier(event) || event.shiftKey) return;
+      // Behind an open dialog or menu the arrow shortcuts are not for the player either.
+      if (dialogOrMenuOpen()) return;
       // Mod+Up/Down in a table, tree or list moves through it (to the first or last row), not the
       // volume (M461): the list has the focus, so the key is its.
       if (
