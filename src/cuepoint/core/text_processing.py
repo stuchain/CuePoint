@@ -82,6 +82,50 @@ def search_fold(text: Optional[str]) -> str:
     return _strip_accents(str(text).casefold().translate(SEARCH_FOLD_TABLE))
 
 
+def _strip_latin_accents(s: str) -> str:
+    """Remove accents from Latin letters only, and keep every other script whole.
+
+    ``_strip_accents`` would also take the breve off a Cyrillic "й", the tonos
+    off a Greek "ά" and the voicing mark off a Japanese "が", turning one letter
+    into another. Marks that follow a Latin letter are dropped; the rest stay,
+    and the text is recomposed.
+    """
+    if s.isascii():
+        return s
+    out: List[str] = []
+    after_latin = False
+    for ch in unicodedata.normalize("NFKD", s):
+        if unicodedata.combining(ch):
+            if after_latin:
+                continue
+        else:
+            o = ord(ch)
+            after_latin = ch.isalpha() and (o < 0x250 or 0x1E00 <= o <= 0x1EFF)
+        out.append(ch)
+    return unicodedata.normalize("NFC", "".join(out))
+
+
+def _keep_letters(s: str) -> str:
+    """Replace everything that is not a letter, digit, mark, space, & or / by a space.
+
+    Letters and digits of every script count (C6): a Cyrillic, Greek or Japanese
+    title stays a title instead of normalizing to nothing.
+    """
+    if s.isascii():
+        return re.sub(r"[^a-z0-9\s&/]+", " ", s)
+    return "".join(
+        ch
+        if (
+            ch.isalnum()
+            or ch in "&/"
+            or ch.isspace()
+            or unicodedata.category(ch)[0] == "M"
+        )
+        else " "
+        for ch in s
+    )
+
+
 def normalize_text(s: str) -> str:
     """
     Normalize text for fuzzy comparison
@@ -103,8 +147,10 @@ def normalize_text(s: str) -> str:
     """
     if not s:
         return ""
-    s = _strip_accents(html.unescape(s))  # Remove accents and HTML entities
-    s = s.lower().strip()  # Convert to lowercase
+    # Case-fold (so "STRASSE" and "straße" meet), fold the letters NFKD does not
+    # take apart the way people type them (ø -> o), then drop Latin accents.
+    s = html.unescape(s).casefold().translate(SEARCH_FOLD_TABLE)
+    s = _strip_latin_accents(s).strip()
     s = (
         s.replace("—", " ").replace("–", " ").replace("‐", " ").replace("-", " ")
     )  # Normalize dashes
@@ -122,8 +168,8 @@ def normalize_text(s: str) -> str:
         flags=re.I,
     )
 
-    # Keep only alphanumeric, spaces, &, /
-    s = re.sub(r"[^a-z0-9\s&/]+", " ", s)
+    # Keep only letters and digits (of any script), spaces, &, /
+    s = _keep_letters(s)
     s = re.sub(r"\s+", " ", s).strip()  # Normalize whitespace
 
     # Remove mix type keywords that weren't in parentheses
@@ -153,7 +199,7 @@ def sanitize_title_for_search(title: str) -> str:
     - Numeric prefixes like [2-3], [3], [F]
     - Parenthetical mix type indicators
     - Complex artist-title patterns (extracts just the title part)
-    - Non-Latin characters (keeps basic Latin with accents)
+    - Symbols and emoji (letters of every script are kept)
 
     Critical: This function ensures we NEVER search with prefixes like [F], [3]
     These are Rekordbox-specific markers that don't exist in Beatport titles.
@@ -220,8 +266,11 @@ def sanitize_title_for_search(title: str) -> str:
     # Remove single-letter bracket tokens like (F) or [F]
     t = re.sub(r"\s*[\[(]\s*[A-Za-z]\s*[\])]\s*", " ", t)
 
-    # Remove non-Latin characters (keeps basic Latin with accents)
-    t = re.sub(r"[^\x00-\x7F\u0100-\u017F\u0180-\u024F\u1E00-\u1EFF]", " ", t)
+    # Remove symbols and emoji; keep letters, digits and marks of every script
+    # (a Cyrillic, Greek or Japanese title is still a title).
+    t = "".join(
+        ch if ch.isascii() or unicodedata.category(ch)[0] in "LNM" else " " for ch in t
+    )
     t = re.sub(r"\s{2,}", " ", t).strip()
     return t
 
@@ -341,10 +390,10 @@ def _artist_token_overlap(a: str, b: str) -> bool:
     """
 
     def toks(x: str) -> set:
-        x = _strip_accents(x.lower())
+        x = _strip_latin_accents(x.casefold().translate(SEARCH_FOLD_TABLE))
         x = re.sub(r"\([^)]*\)", " ", x)
         x = re.sub(r"(feat\.?|ft\.?|featuring)\b", " ", x)
-        x = re.sub(r"[^a-z0-9\s]+", " ", x)
+        x = _keep_letters(x).replace("&", " ").replace("/", " ")
         return set(filter(None, re.split(r"\s+", x)))
 
     A, B = toks(a), toks(b)

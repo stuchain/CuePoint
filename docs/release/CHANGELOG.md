@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Asking for one DJ's remix no longer gets another DJ's remix, or the original, without asking.** If the remix you named is not on Beatport, a different remix or the original could be accepted automatically with a wrong key. It now goes to review, and the named remix still wins when Beatport has it.
 - **Asking for a Dub, VIP or Radio Edit now gets that mix, not the Original.** A title that names one of these mixes is matched to the Beatport track with that mix when it exists; before, the Original could win over the Dub you asked for, and a Radio Edit was a coin toss against other mixes.
 - **The same title by an artist who shares one word with yours (Marco V and Marco Carola, Lane 8 and Lane 9) is no longer accepted without asking.** Accepting automatically now needs a whole artist name in common, or a very close match; otherwise the track goes to review. Collaborations that include your artist still pass.
+- **Tracks with titles in Cyrillic, Greek, Japanese and other non-Latin scripts can match.** Before, such a title sent no search and scored zero even against an identical Beatport title, and a Latin title with a Cyrillic artist was rejected. Titles and artists now keep the letters of every script when matching.
 
 ## [1.0.6] - 2026-12-18
 

@@ -610,7 +610,7 @@ def best_beatport_match(
             for bt in candidates:
                 if ql.startswith(bt + " "):
                     tail = ql[len(bt) :].strip()
-                    m = re.match(r"^([a-z0-9'+.&-]{2,})\b", tail)
+                    m = re.match(r"^([\w'+.&-]{2,})\b", tail)
                     if m:
                         w = normalize_text(m.group(1))
                         return w in artist_word_set

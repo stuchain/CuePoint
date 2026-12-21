@@ -371,3 +371,48 @@ def test_c5_the_right_artist_wins_when_both_are_there():
 def test_c5_whole_artist_in_common_is_still_auto_accepted(artist, cand_artists):
     result = _run("Sunrise", artist, [("Sunrise", cand_artists)])
     assert _auto_accepted(result), result.match_score
+
+
+# ------------------------------------------------------------ C6 non-Latin
+
+
+@pytest.mark.parametrize(
+    "title,artist",
+    [("Кино", "Мумий Тролль"), ("Ψυχή", "Μαρίνα"), ("夜に駆ける", "YOASOBI")],
+)
+def test_c6_exact_non_latin_title_can_match(title, artist):
+    result = _run(title, artist, [(title, artist)])
+    assert result.matched, "exact Beatport candidate rejected: " + ", ".join(
+        f"{c.reject_reason} t={c.title_sim}" for c in result.candidates
+    )
+    assert _auto_accepted(result), result.match_score
+
+
+def test_c6_latin_title_with_a_cyrillic_artist_matches():
+    result = _run("Moscow", "Мумий Тролль", [("Moscow", "Мумий Тролль")])
+    assert _auto_accepted(result), result.match_score
+
+
+def test_c6_non_latin_titles_make_a_search():
+    from cuepoint.core.text_processing import sanitize_title_for_search
+
+    assert sanitize_title_for_search("Кино (Original Mix)") == "Кино"
+    assert sanitize_title_for_search("夜に駆ける") == "夜に駆ける"
+    assert sanitize_title_for_search("Ψυχή ★") == "Ψυχή"
+
+
+def test_c6_a_different_non_latin_title_is_not_a_match():
+    result = _run("Кино", "Мумий Тролль", [("Звезда", "Мумий Тролль")])
+    assert not _auto_accepted(result)
+
+
+def test_c6_normalize_keeps_letters_of_every_script_and_stays_idempotent():
+    from cuepoint.core.text_processing import normalize_text
+
+    assert normalize_text("Кино") == "кино"
+    assert normalize_text("Йод") == "йод"  # the breve is part of the letter
+    assert normalize_text("Café") == "cafe"  # Latin accents still fold
+    assert normalize_text("Røyksopp") == "royksopp"
+    for text in ("Кино (feat. X)", "夜に駆ける", "Ψυχή", "Straße", "Café del Mar"):
+        once = normalize_text(text)
+        assert normalize_text(once) == once
