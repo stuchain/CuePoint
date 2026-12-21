@@ -183,10 +183,21 @@ const JOB_DONE_WORDS: Record<string, string> = {
   waveform_analysis: "Analyzed waveforms",
 };
 
-/** The strip's line for a job that has ended: "Done · Matched on Beatport", or "Stopped · …" when the person stopped it. */
-export function jobDoneLine(job: EngineJobSummary | null, stopped = false): string {
+/** How a job ended, for the strip's last line: finished, stopped by the person, or failed. */
+export type JobEnding = "done" | "stopped" | "failed";
+
+/**
+ * The strip's line for a job that has ended: "Done · Matched on Beatport", "Stopped · …" when
+ * it was stopped, "Couldn't finish · …" when it failed. A boolean still means stopped or not.
+ */
+export function jobDoneLine(job: EngineJobSummary | null, ending: boolean | JobEnding = "done"): string {
+  const how: JobEnding = ending === true ? "stopped" : ending === false ? "done" : ending;
+  if (how === "failed") {
+    const verb = job && Object.hasOwn(JOB_VERBS, job.type) ? JOB_VERBS[job.type]! : "";
+    return verb ? `Couldn't finish · ${verb}` : "Couldn't finish";
+  }
   const word = job && Object.hasOwn(JOB_DONE_WORDS, job.type) ? JOB_DONE_WORDS[job.type]! : "";
-  const head = stopped ? "Stopped" : "Done";
+  const head = how === "stopped" ? "Stopped" : "Done";
   return word ? `${head} · ${word}` : head;
 }
 

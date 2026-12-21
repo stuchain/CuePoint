@@ -13,7 +13,7 @@ import { ActivityButton } from "./ActivityButton";
 import { ActivityPanel } from "./ActivityPanel";
 import { closeActivity, openActivity, useActivityOpen } from "./activityState";
 import { isDialogOpen } from "./shellKeyboard";
-import { jobDoneLine, jobLabel, jobPercent, jobStopLabel, jobTitle, useActiveJob } from "./useActiveJob";
+import { jobDoneLine, jobLabel, type JobEnding, jobPercent, jobStopLabel, jobTitle, useActiveJob } from "./useActiveJob";
 import { useBeatportSignIn } from "./useBeatportSignIn";
 import { useStartBeatportSignIn } from "./useStartBeatportSignIn";
 import { useEngineStatus } from "./useEngineStatus";
@@ -191,12 +191,32 @@ export function announcedQuarter(percent: number | null): number {
   return percent === null ? 0 : Math.floor(Math.min(100, Math.max(0, percent)) / 25) * 25;
 }
 
+/**
+ * How a job that left the list ended, or null when that cannot be told (nothing is said then,
+ * rather than a "Done" that may be false). The last live state is used when it was final;
+ * otherwise the engine is asked.
+ */
+async function endingOf(job: EngineJobSummary | null, stopped: boolean): Promise<JobEnding | null> {
+  if (stopped) return "stopped";
+  if (!job) return "done";
+  const fromState = (state: string | undefined): JobEnding | null =>
+    state === "succeeded" ? "done" : state === "failed" ? "failed" : state === "cancelled" ? "stopped" : null;
+  const known = fromState(job.state);
+  if (known) return known;
+  try {
+    const found = await window.cuepoint?.getJob?.(job.id);
+    return fromState(found?.state);
+  } catch {
+    return null;
+  }
+}
+
 export function StatusStrip() {
   const status = useEngineStatus();
   // The message, not the snapshot: the strip must not repaint every time the
   // playback position moves (PLAYER-06).
   const playerMessage = usePlayerStatusMessage();
-  const { job, jobs, activeCount } = useActiveJob();
+  const { job, jobs, activeCount, failed: jobsUnreadable } = useActiveJob();
   const beatport = useBeatportSignIn();
   const [listOpen, setListOpen] = useState(false);
   // The popover belongs to "+N more"; once that is gone it must not come back
@@ -218,21 +238,34 @@ export function StatusStrip() {
   const hadJob = useRef(false);
   useEffect(() => {
     const has = job !== null;
+    // The engine could not be reached, so the list is empty only because nothing was read: that
+    // is not the job ending. Wait for the next answer (the engine's own banner says the rest).
+    if (!has && jobsUnreadable) return;
     if (hadJob.current && !has) {
       const ended = lastJob.current;
-      setDone(jobDoneLine(ended, ended !== null && stoppedJobs.current.has(ended.id)));
-      setFinished((n) => n + 1);
-      const pulse = window.setTimeout(() => setFinished(0), 800);
-      const hold = window.setTimeout(() => setDone(null), DONE_HOLD_MS);
       hadJob.current = has;
+      let cancelled = false;
+      let pulse = 0;
+      let hold = 0;
+      const show = (ending: JobEnding) => {
+        if (cancelled) return;
+        setDone(jobDoneLine(ended, ending));
+        setFinished((n) => n + 1);
+        pulse = window.setTimeout(() => setFinished(0), 800);
+        hold = window.setTimeout(() => setDone(null), DONE_HOLD_MS);
+      };
+      void endingOf(ended, stoppedJobs.current.has(ended?.id ?? "")).then((ending) => {
+        if (ending !== null) show(ending);
+      });
       return () => {
+        cancelled = true;
         window.clearTimeout(pulse);
         window.clearTimeout(hold);
       };
     }
     if (has) setDone(null);
     hadJob.current = has;
-  }, [job]);
+  }, [job, jobsUnreadable]);
   const activityOpen = useActivityOpen();
 
   const percent = jobPercent(job);

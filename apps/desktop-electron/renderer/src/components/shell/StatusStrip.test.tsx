@@ -55,6 +55,7 @@ afterAll(() => {
 
 let getEngineStatus: ReturnType<typeof vi.fn>;
 let listJobs: ReturnType<typeof vi.fn>;
+let getJob: ReturnType<typeof vi.fn>;
 let subscribeJobEvents: ReturnType<typeof vi.fn>;
 let sseHandler: ((event: unknown) => void) | null;
 let unsubscribed: number;
@@ -63,6 +64,7 @@ function bridge(overrides: Record<string, unknown> = {}) {
   (window as unknown as { cuepoint?: unknown }).cuepoint = {
     getEngineStatus,
     listJobs,
+    getJob,
     subscribeJobEvents,
     ...overrides,
   };
@@ -76,6 +78,8 @@ beforeEach(() => {
   unsubscribed = 0;
   getEngineStatus = vi.fn().mockResolvedValue({ connected: true, version: "1.0.0" });
   listJobs = vi.fn().mockResolvedValue({ jobs: [], active_count: 0 });
+  // A job that left the list is asked after; finished well unless a test says otherwise.
+  getJob = vi.fn().mockResolvedValue({ id: "job-1", state: "succeeded" });
   subscribeJobEvents = vi.fn((_id: string, onEvent: (event: unknown) => void) => {
     sseHandler = onEvent;
     return () => {
@@ -589,6 +593,37 @@ describe("the strip is one row, always (C231, M367, D25)", () => {
     await vi.advanceTimersByTimeAsync(DONE_HOLD_MS);
     await waitFor(() => expect(strip().querySelector(".cp-status__done")).toBeNull());
     expect(screen.getByText("Ready")).toBeVisible();
+  });
+
+  it("says Couldn't finish · … for a job that failed, never Done (E1)", async () => {
+    listJobs.mockResolvedValue({ jobs: [job()], active_count: 1 });
+    getJob.mockResolvedValue({ id: "job-1", state: "failed" });
+    render(<StatusStrip />);
+    await screen.findByText("Matching on Beatport · 3 of 10");
+
+    listJobs.mockResolvedValue({ jobs: [], active_count: 0 });
+    await vi.advanceTimersByTimeAsync(4100);
+    await waitFor(() =>
+      expect(strip().querySelector(".cp-status__done")).toHaveTextContent("Couldn't finish · Matching on Beatport"),
+    );
+    expect(screen.queryByText(/Done/)).not.toBeInTheDocument();
+  });
+
+  it("says nothing when an unreachable engine empties the job list (E1)", async () => {
+    listJobs.mockResolvedValue({ jobs: [job()], active_count: 1 });
+    render(<StatusStrip />);
+    await screen.findByText("Matching on Beatport · 3 of 10");
+
+    listJobs.mockRejectedValue(new Error("engine down"));
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(strip().querySelector(".cp-status__done")).toBeNull();
+    expect(screen.queryByText(/Done/)).not.toBeInTheDocument();
+
+    // Back up, the job is not known to have ended well: no "Done" either.
+    getJob.mockRejectedValue(new Error("unknown job"));
+    listJobs.mockResolvedValue({ jobs: [], active_count: 0 });
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(strip().querySelector(".cp-status__done")).toBeNull();
   });
 
   it("says Stopped · … for a job the person stopped", async () => {

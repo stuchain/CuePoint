@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tracks with titles in Cyrillic, Greek, Japanese and other non-Latin scripts can match.** Before, such a title sent no search and scored zero even against an identical Beatport title, and a Latin title with a Cyrillic artist was rejected. Titles and artists now keep the letters of every script when matching. Accented Latin titles (Café, Über) are now searched with their accents, as Beatport spells them.
 - **Play Next, reordering and removing the next track now play the right track.** The old "next" track no longer plays first, a removed one no longer starts, and a track moved up no longer waits its old turn (M5).
 - **On a Mac, reopening the window from the Dock no longer restarts a healthy engine,** so a match or save running in the background keeps going (M7).
+- **The status bar no longer says "Done" when a job failed.** A failed import shows "Couldn't finish · …", and nothing is claimed when the engine could not be reached (E1).
 
 ## [1.0.6] - 2026-12-18
 
