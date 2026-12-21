@@ -117,7 +117,7 @@ function make(extra: ConstructorParameters<typeof EngineSupervisor>[0] = {}): En
 const run = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
   spawned.length = 0;
   treeStops.length = 0;
   incidents.length = 0;
