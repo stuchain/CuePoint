@@ -533,7 +533,10 @@ def make_handler(
                 self._send_json(
                     code,
                     error_payload(
-                        "METHOD_NOT_ALLOWED" if code == 405 else "INVALID_REQUEST",
+                        # The stdlib answers a method it has no handler for with 501.
+                        "METHOD_NOT_ALLOWED"
+                        if code in (405, 501)
+                        else "INVALID_REQUEST",
                         text,
                     ),
                 )
@@ -642,7 +645,8 @@ def make_handler(
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(body)
+            if getattr(self, "command", None) != "HEAD":
+                self.wfile.write(body)
 
         def _send_image(self, body: bytes) -> None:
             self.send_response(200)

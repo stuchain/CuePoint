@@ -112,7 +112,7 @@ def test_i2_int_beyond_sqlite_range_is_not_a_500(engine, path, body):
     [
         "/api/v1/waveforms/detail?track_id=%D9%A1",
         "/api/v1/waveforms/detail?track_id=%C2%B2",
-        "/api/v1/waveforms?track_ids=%D9%A1",
+        "/api/v1/waveforms?track_ids=%D9%A1&width=120",
         "/api/v1/waveforms?track_ids=1&width=%D9%A1%D9%A2%D9%A3",
     ],
 )

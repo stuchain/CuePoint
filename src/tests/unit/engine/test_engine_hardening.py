@@ -99,3 +99,22 @@ def test_an_over_long_header_answers_json(engine):
     assert status == 431
     assert content_type == "application/json"
     assert json.loads(body)["error"]["code"] == "INVALID_REQUEST"
+
+
+@pytest.mark.parametrize("method", ["PATCH", "OPTIONS"])
+def test_an_unsupported_method_says_so(engine, method):
+    status, content_type, body = _call(engine, method)
+    assert status == 501
+    assert content_type == "application/json"
+    assert json.loads(body)["error"]["code"] == "METHOD_NOT_ALLOWED"
+
+
+def test_head_gets_headers_and_no_body(engine):
+    with socket.create_connection(("127.0.0.1", engine), timeout=5) as sock:
+        sock.sendall(b"HEAD /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        data = b""
+        while chunk := sock.recv(4096):
+            data += chunk
+    head, _, body = data.partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.")
+    assert body == b""

@@ -106,6 +106,7 @@ npm run electron:start
 | --- | --- |
 | `CUEPOINT_HOME` | Directory for CuePoint's state (config, library database, backups, logs). Defaults to `~/.cuepoint`; point it elsewhere to try a second profile |
 | `CUEPOINT_PYTHON` | The Python the desktop app starts the engine with in development. Defaults to the repository's `.venv`, then `python3` |
+| `CUEPOINT_DEV_NO_AUTH` | Set to `1` to run the engine by hand without `CUEPOINT_TOKEN`; without either it refuses to start |
 | `CUEPOINT_RENDERER_URL` | The renderer dev server `npm run electron:dev` loads. Defaults to `http://localhost:5173` |
 | `CUEPOINT_MPV_PATH` | Path to an mpv binary to use instead of the bundled player sidecar |
 | `CUEPOINT_PARENT_PID` | Set by the desktop app to its own process id; the engine exits when that process has gone. Leave unset when running the engine by hand |
