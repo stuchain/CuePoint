@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Two quick Play requests: a slow one on a big list no longer replaces the track you picked after it. (Q3)
 - Pressing Reload twice on the recovery page opens one window, and closing a stray extra window no longer stops Beatport sign-in renewal. (Y4)
 - Shutting down or logging off Windows with CuePoint open no longer makes the next start say it did not close properly. (L2)
-- "Show in folder" only reveals a local absolute path; a network path or a web address from the window is ignored. (M9)
+- "Show in folder" only reveals a full file path, on this computer or a network share; a web address or anything else from the window is ignored. (M9)
 - A job's progress no longer stops updating when one follower of it leaves and another joins in the same moment. (M1)
 - Stopping the engine no longer leaves a late force-kill aimed at its old process number. (M2)
 - A computer that sleeps while CuePoint is starting no longer makes it give up on the engine when it wakes. (L3)

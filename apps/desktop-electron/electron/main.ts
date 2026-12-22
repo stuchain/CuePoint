@@ -1505,7 +1505,7 @@ function registerIpcHandlers(): void {
     },
   );
   handle("shell:showItemInFolder", (_event, filePath: unknown) => {
-    // A local absolute path only; a network path or a URL could make Explorer contact a remote share.
+    // An absolute file path only (a network share included); a URL or a relative path is ignored.
     const local = revealablePath(filePath);
     if (local !== null) shell.showItemInFolder(local);
   });

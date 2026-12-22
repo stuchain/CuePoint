@@ -93,10 +93,19 @@ describe("revealablePath (M9)", () => {
     }
   });
 
-  it("refuses non-strings, relative paths, network paths and URLs", () => {
+  it("accepts the network paths a library on a share holds (M9 review)", () => {
+    for (const ok of [
+      "\\\\NAS\\Music\\a.mp3", "//NAS/Music/a.mp3", "\\\\192.168.1.5\\share\\a.mp3",
+      "\\\\?\\UNC\\server\\share\\a.mp3",
+    ]) {
+      expect(revealablePath(ok)).toBe(ok);
+    }
+  });
+
+  it("refuses non-strings, relative paths, device paths and URLs", () => {
     for (const bad of [
-      42, null, "", "a.mp3", "../a.mp3", "\\\\server\\share\\a.mp3", "//server/share/a.mp3",
-      "\\\\?\\UNC\\server\\share", "file:///etc/passwd", "smb://host/share", "https://example.com/a", "/ok\0bad",
+      42, null, "", "a.mp3", "../a.mp3", "\\a.mp3", "\\\\server", "\\\\.\\pipe\\name", "\\\\?\\GLOBALROOT\\Device",
+      "file:///etc/passwd", "smb://host/share", "https://example.com/a", "/ok\0bad",
     ]) {
       expect(revealablePath(bad)).toBeNull();
     }
