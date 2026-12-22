@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sweepTempFilesAsync, writeAtomic } from "./atomicWrite";
-import { sweepEngineCopies } from "./engineTempCopies";
+import { createOnceSweep } from "./engineTempCopies";
 import { EngineSupervisor, engineNeedsStart, resolvePreloadPath, type EngineDiagnostics } from "./engineSupervisor";
 import { RESTORE_FILES_LIMIT, TagWriteRelease } from "./tagWriteRelease";
 import { BEATPORT_PARTITION, BeatportAuth, ElectronSignInHost } from "./beatportAuth";
@@ -1948,9 +1948,10 @@ function sweepLeftoverTemps(): void {
     (folder): folder is string => typeof folder === "string",
   );
   void sweepTempFilesAsync(new Set(folders)).catch(() => undefined);
-  // B6: the engine copies earlier runs unpacked into the temp folder (every system; never rejects).
-  void sweepEngineCopies(app.getPath("temp"));
 }
+
+/** B6: the engine copies earlier runs unpacked into the temp folder (every system; never rejects). */
+const sweepEngineCopiesOnce = createOnceSweep(() => app.getPath("temp"));
 
 async function createWindow(options: { startEngine?: boolean } = {}): Promise<void> {
   /**
@@ -1973,6 +1974,8 @@ async function createWindow(options: { startEngine?: boolean } = {}): Promise<vo
    */
   // Not again for the window the recovery page's Reload opens: the engine is already up.
   if (options.startEngine !== false) {
+    // Once a run, and listed before this run's engine unpacks its own copy (M3).
+    sweepEngineCopiesOnce();
     void engine.start().then(
       (status) => breadcrumb("engine", status.connected ? "started" : "start did not connect"),
       (error: unknown) => {

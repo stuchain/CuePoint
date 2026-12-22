@@ -12,7 +12,9 @@
  *
  * Off Windows (M3) the one-file engine leaves its copy after a forced kill too. There a rename is
  * never refused, so the sweep is stricter instead: only a folder owned by this user and older than
- * ten minutes, and it runs once at launch, before any engine of this run could be that old.
+ * ten minutes, and it runs once per process, before the first engine of the run is spawned
+ * (`createOnceSweep`), so it can never take a folder a running engine of this run is using.
+ * PyInstaller names the folder `_MEI<digits>` on Windows, `_MEI` and six letters or digits elsewhere.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -49,12 +51,14 @@ export function staleEngineCopies(
   entries: readonly TempEntry[],
   now: number,
   minAgeMs: number = STALE_ENGINE_COPY_MS,
+  platform: NodeJS.Platform = process.platform,
 ): string[] {
+  const copyName = platform === "win32" ? /^_MEI\d+$/ : /^_MEI[A-Za-z0-9]{6}$/;
   return entries
     .filter(
       (entry) =>
         (entry.name.startsWith("_MEI") && entry.name.endsWith(TAKEN_SUFFIX) && entry.ownedByUs !== false) ||
-        (/^_MEI\d+$/.test(entry.name) && entry.engine && entry.ownedByUs !== false && now - entry.mtimeMs > minAgeMs),
+        (copyName.test(entry.name) && entry.engine && entry.ownedByUs !== false && now - entry.mtimeMs > minAgeMs),
     )
     .map((entry) => entry.name);
 }
@@ -97,7 +101,7 @@ export async function sweepEngineCopies(
 ): Promise<string[]> {
   const minAge = platform === "win32" ? STALE_ENGINE_COPY_MS : STALE_ENGINE_COPY_POSIX_MS;
   const deleted: string[] = [];
-  for (const name of staleEngineCopies(listTemp(dir), now, minAge)) {
+  for (const name of staleEngineCopies(listTemp(dir), now, minAge, platform)) {
     const from = path.join(dir, name);
     const taken = name.endsWith(TAKEN_SUFFIX) ? from : from + TAKEN_SUFFIX;
     try {
@@ -110,4 +114,20 @@ export async function sweepEngineCopies(
     }
   }
   return deleted;
+}
+
+/**
+ * A sweep that runs at its first call and never again. `main.ts` calls it before it starts the
+ * engine, so the temp folder is listed before any copy of this run exists (M3).
+ */
+export function createOnceSweep(
+  dir: () => string,
+  sweep: (dir: string) => Promise<unknown> = sweepEngineCopies,
+): () => void {
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    void sweep(dir());
+  };
 }
