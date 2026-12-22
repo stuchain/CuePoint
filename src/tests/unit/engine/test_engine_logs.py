@@ -60,6 +60,12 @@ def test_logs_endpoint_returns_sanitized_filtered_content(monkeypatch):
 
         monkeypatch.setattr(AppPaths, "logs_dir", staticmethod(_logs_dir))
         monkeypatch.setattr(AppPaths, "cache_dir", staticmethod(_cache_dir))
+        # Clear cache also removes the old Windows cache folders; keep those in temp too.
+        monkeypatch.setattr(
+            AppPaths,
+            "legacy_cache_dirs",
+            staticmethod(lambda: [Path(tmp) / "old-artwork"]),
+        )
 
         logs_dir.mkdir(parents=True, exist_ok=True)
         cache_dir.mkdir(parents=True, exist_ok=True)

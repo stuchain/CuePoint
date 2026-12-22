@@ -147,6 +147,30 @@ def _sandbox_cuepoint_home(_cuepoint_home_sandbox, monkeypatch):
 
 
 @pytest.fixture(scope="session")
+def _windows_appdata_sandbox(tmp_path_factory):
+    """Temp folders standing in for the user's real %APPDATA% and %LOCALAPPDATA%."""
+    root = tmp_path_factory.mktemp("appdata")
+    return root / "Roaming", root / "Local"
+
+
+@pytest.fixture(autouse=True)
+def _never_touch_the_real_appdata(_windows_appdata_sandbox, monkeypatch):
+    """Point %APPDATA% and %LOCALAPPDATA% at temp folders for every test.
+
+    ``CUEPOINT_HOME`` covers ``~/.cuepoint``, but on Windows the cache, the
+    artwork thumbnails and the old cache folders live under %LOCALAPPDATA%.
+    A test that called Clear cache without redirecting them deleted a real
+    user's thumbnails. Tests that need other values still set their own.
+    """
+    roaming, local = _windows_appdata_sandbox
+    roaming.mkdir(parents=True, exist_ok=True)
+    local.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("APPDATA", str(roaming))
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    yield
+
+
+@pytest.fixture(scope="session")
 def _user_config_sandbox(tmp_path_factory):
     """One temp location standing in for the user's real config.yaml."""
     return tmp_path_factory.mktemp("cuepoint-config") / "config.yaml"
