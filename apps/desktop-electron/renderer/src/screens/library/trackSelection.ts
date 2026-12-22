@@ -130,7 +130,7 @@ export function extend(
   lastId: number,
 ): Selection {
   // Each shift action is the selection from before the first range plus this
-  // range (like Finder and Explorer), so Ctrl picks survive and a nearer
+  // range, so Ctrl picks survive and a nearer
   // shift-click shrinks the range.
   const base = selection.base ?? { ...selection, base: undefined };
   if (base.all) {

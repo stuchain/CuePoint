@@ -4,10 +4,11 @@
  * By Beatport track id, never by row index, for the Library's reason
  * (DEC-045): an index means nothing once the window moves. A plain click
  * selects one row, Ctrl or Cmd adds or removes one, and Shift adds the rows
- * between the last plain click and this one to what is selected. That is the
- * Library's rule exactly (`useTrackSelection`): the anchor stays where it began,
- * so shift-clicking twice extends from the same place, and the row last clicked
- * is the one the Inspector and the wheel follow. Shift with nothing to extend
+ * between the last plain click and this one to what is selected. As in the
+ * Library, the anchor stays where it began, so shift-clicking twice extends from
+ * the same place, and the row last clicked is the one the Inspector and the
+ * wheel follow. Unlike the Library (`useTrackSelection`), a nearer Shift-click
+ * does not shrink the range here: it only adds. Shift with nothing to extend
  * from is a plain click.
  *
  * **The selected rows are kept, not only their ids.** Every action on a
