@@ -893,6 +893,11 @@ class _DecideMatch(_Applier):
     is left as it is and counted unchanged, and so is a track never matched.
     Overriding a person's decision is a per-track act, which is the protection
     DEC-067 exists for.
+
+    One exception, for accepting only: a track a user ticked that a newer search
+    disagrees with is listed as To check, and accepting it here confirms the
+    same candidate again, which ends the dispute (B4,
+    :meth:`~cuepoint.services.match_state.MatchStateService.accept_proposed`).
     """
 
     def __init__(self, states: IMatchStateService, *, accepting: bool) -> None:
