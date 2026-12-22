@@ -289,19 +289,18 @@ export function useTrackWindow(query: LibraryQuery): TrackWindow {
       }
 
       for (const [first, lastPage] of runs) {
-        for (let page = first; page <= lastPage; page += 1) inFlight.current.add(page);
+        // This request's own list: it is swapped for a new set when the question changes, so a
+        // late answer is told apart even after the same question is asked again.
+        const ownInFlight = inFlight.current;
+        for (let page = first; page <= lastPage; page += 1) ownInFlight.add(page);
         const offset = first * PAGE_SIZE;
         const limit = (lastPage - first + 1) * PAGE_SIZE;
         const askedFor = identity;
 
         void bridge(browseParams(query, offset, limit))
           .then((response: LibrarySearchResponse) => {
-            // The lists are swapped when the question changes: a late answer to
-            // an old question must not touch the new question's lists.
-            if (askedFor === queryRef.current) {
-              for (let page = first; page <= lastPage; page += 1) {
-                inFlight.current.delete(page);
-              }
+            for (let page = first; page <= lastPage; page += 1) {
+              ownInFlight.delete(page);
             }
             // Two ways a response can be stale: the query moved on, or the
             // engine answered a different question than it was asked.
@@ -337,9 +336,9 @@ export function useTrackWindow(query: LibraryQuery): TrackWindow {
             reportUnexpected(cause);
             // An old question's failure says nothing about the new question's
             // pages: stop before touching the lists.
-            if (askedFor !== queryRef.current) return;
+            if (ownInFlight !== inFlight.current) return;
             for (let page = first; page <= lastPage; page += 1) {
-              inFlight.current.delete(page);
+              ownInFlight.delete(page);
               // Remembered, so a failing page is not asked for again on every
               // scroll event until the user retries.
               failedPages.current.add(page);

@@ -745,3 +745,33 @@ describe("getRowNow (E3)", () => {
     expect(result.current.source.getRow(0)?.title).toBe("Track 1");
   });
 });
+
+describe("a failure from before a sort was changed and changed back (Q5)", () => {
+  it("says nothing about the pages asked for since", async () => {
+    const rejects: Array<(e: Error) => void> = [];
+    let hold = true;
+    browseLibrary.mockImplementation(async (params: Call & Record<string, unknown>) => {
+      if (hold && (params.q ?? "") === "" && (params.offset ?? 0) >= PAGE_SIZE * 5) {
+        return new Promise((_, reject) => rejects.push(reject));
+      }
+      return respond(params);
+    });
+    const { result, rerender } = renderHook(({ q }) => useTrackWindow(query({ q })), {
+      initialProps: { q: "" },
+    });
+    await waitFor(() => expect(result.current.total).toBe(TOTAL));
+    act(() => result.current.source.requestWindow?.(PAGE_SIZE * 6, PAGE_SIZE * 6 + 20));
+    rerender({ q: "techno" });
+    await waitFor(() => expect(result.current.answered).toBe(true));
+    hold = false;
+    rerender({ q: "" });
+    await waitFor(() => expect(result.current.answered).toBe(true));
+    await act(async () => {
+      rejects[0]!(new Error("engine busy"));
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe("ready");
+    act(() => result.current.source.requestWindow?.(PAGE_SIZE * 6, PAGE_SIZE * 6 + 20));
+    await waitFor(() => expect(result.current.source.getRow(PAGE_SIZE * 6)).toBeTruthy());
+  });
+});
