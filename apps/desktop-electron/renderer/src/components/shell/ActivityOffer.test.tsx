@@ -407,3 +407,30 @@ describe("an interrupted match's entry (CLEAN-14)", () => {
     expect(within(entry).queryByRole("button")).toBeNull();
   });
 });
+
+describe("the pressed button while it works (A6)", () => {
+  it("keeps Resume a focus stop", async () => {
+    bridge.getResumableMatches = vi.fn().mockResolvedValue({ jobs: [{ job_id: "m-1", remaining: 12 }], total: 1 });
+    bridge.resumeCleanMatch = vi.fn(() => new Promise(() => {}));
+    events = [event(1, "clean.match.interrupted", { job_id: "m-1", remaining: 12, planned: 50 }, "A match stopped")];
+    render(<ActivityPanel open onClose={() => undefined} />);
+    const entry = await row("A match stopped");
+    await within(entry).findByText("12 tracks left to match.");
+    await userEvent.click(within(entry).getByRole("button", { name: "Resume" }));
+    const busy = within(entry).getByRole("button", { name: "Resuming…" });
+    expect(busy).not.toBeDisabled();
+    expect(document.activeElement).toBe(busy);
+  });
+
+  it("moves focus to the busy offer button once the question is answered", async () => {
+    bridge.revertBatch = vi.fn(() => new Promise(() => {}));
+    events = [event(1, "library.batch", { batch_id: "b-1", operation: "set_rating", changed: 3 }, "Rated 3 tracks")];
+    render(<ActivityPanel open onClose={() => undefined} />);
+    const entry = await row("Rated 3 tracks");
+    await userEvent.click(within(entry).getByRole("button", { name: "Undo all of these" }));
+    await userEvent.click(within(entry).getByRole("button", { name: "Undo" }));
+    const busy = within(entry).getByRole("button", { name: "Undoing…" });
+    expect(busy).not.toBeDisabled();
+    expect(document.activeElement).toBe(busy);
+  });
+});

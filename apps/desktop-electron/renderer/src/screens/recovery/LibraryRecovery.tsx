@@ -238,12 +238,12 @@ export function LibraryRecovery({
     ];
   } else if (status.state === "upgrade_failed") {
     buttons = [
-      <Button key="retry" variant="primary" loading={working === "retry"} disabled={busy} onClick={() => void tryAgain()}>
+      <Button key="retry" variant="primary" loading={working === "retry"} disabled={busy && working !== "retry"} onClick={() => void tryAgain()}>
         Try again
       </Button>,
       ...(way
         ? [
-            <Button key="copy" variant="secondary" loading={working === "restore"} disabled={busy} onClick={() => void restore(way.name)}>
+            <Button key="copy" variant="secondary" loading={working === "restore"} disabled={busy && working !== "restore"} onClick={() => void restore(way.name)}>
               Restore that copy
             </Button>,
           ]
@@ -252,7 +252,7 @@ export function LibraryRecovery({
     ];
   } else if (status.state === "needs_space") {
     buttons = [
-      <Button key="retry" variant="primary" loading={working === "retry"} disabled={busy} onClick={() => void tryAgain()}>
+      <Button key="retry" variant="primary" loading={working === "retry"} disabled={busy && working !== "retry"} onClick={() => void tryAgain()}>
         Try again
       </Button>,
     ];
@@ -260,7 +260,7 @@ export function LibraryRecovery({
     buttons = [
       ...(way
         ? [
-            <Button key="restore" variant="primary" loading={working === "restore"} disabled={busy} onClick={() => void restore(way.name)}>
+            <Button key="restore" variant="primary" loading={working === "restore"} disabled={busy && working !== "restore"} onClick={() => void restore(way.name)}>
               Restore this backup
             </Button>,
           ]

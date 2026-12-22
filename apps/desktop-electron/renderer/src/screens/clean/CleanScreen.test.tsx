@@ -904,6 +904,16 @@ describe("duplicates", () => {
     expect(state).not.toHaveClass("cp-empty-state--compact");
     expect(state?.querySelector(".cp-empty-state__icon")).not.toBeNull();
   });
+
+  it("keeps the pressed Keep this one a focus stop while it works (A6)", async () => {
+    bridge.keepDuplicateTrack = vi.fn(() => new Promise(() => {}));
+    renderClean("duplicates");
+    const [first, second] = await screen.findAllByRole("button", { name: /^Keep Twin/ });
+    fireEvent.click(first!);
+    await waitFor(() => expect(first).toHaveAttribute("aria-disabled", "true"));
+    expect(first).not.toBeDisabled();
+    expect(second).toBeDisabled();
+  });
 });
 
 describe("opening one track from the Library (CLEAN-13)", () => {

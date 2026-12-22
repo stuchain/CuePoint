@@ -232,7 +232,11 @@ export function Modal(props: ModalProps) {
       const focusable = [...(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter(
         // A control inside a closed disclosure (`hidden`) is not a Tab stop; counting it as the last one let
         // Tab walk out of the dialog from the real last one.
-        (element) => element.getAttribute("aria-disabled") !== "true" && !element.closest("[hidden], [inert]"),
+        // An aria-disabled control that holds focus (the busy main button) stays in the list, or
+        // Tab from it walks out of the dialog.
+        (element) =>
+          (element.getAttribute("aria-disabled") !== "true" || element === document.activeElement) &&
+          !element.closest("[hidden], [inert]"),
       );
       if (focusable.length === 0) return;
       const first = focusable[0]!;

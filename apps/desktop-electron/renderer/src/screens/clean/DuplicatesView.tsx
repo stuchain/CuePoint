@@ -71,6 +71,7 @@ interface GroupCardProps {
 }
 
 function GroupCard({ group, busy, onAnswer, onTag, onCollect, onReveal, onPlay, onKeep, onCheckMatch }: GroupCardProps) {
+  const [pressed, setPressed] = useState<number | null>(null);
   const first = group.members[0];
   // The group is named for its track, and the signal that put it together is said at its right (D18).
   const heading = first ? trackIdentity(first.title, first.artist) : signalLabel(group.signal);
@@ -144,8 +145,13 @@ function GroupCard({ group, busy, onAnswer, onTag, onCollect, onReveal, onPlay, 
                       size="sm"
                       variant="secondary"
                       aria-label={`Keep ${member.title}: mark this group as not duplicates`}
-                      disabled={busy}
-                      onClick={() => onKeep(group, member)}
+                      // The pressed one stays a focus stop while its answer is out (A6).
+                      softDisabled={busy && pressed === member.id}
+                      disabled={busy && pressed !== member.id}
+                      onClick={() => {
+                        setPressed(member.id);
+                        onKeep(group, member);
+                      }}
                     >
                       Keep this one
                     </Button>
@@ -517,7 +523,7 @@ export function DuplicatesView({ health, onHealthChanged, onCheckMatch }: Duplic
         <Button
           variant="secondary"
           className="cp-btn--framed"
-          disabled={jobs.running !== null}
+          disabled={jobs.running !== null && jobs.running !== "scan"}
           loading={jobs.running === "scan"}
           onClick={scan}
         >

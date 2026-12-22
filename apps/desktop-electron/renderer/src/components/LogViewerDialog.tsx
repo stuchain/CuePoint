@@ -171,7 +171,7 @@ export function LogViewerDialog({ open, onClose }: LogViewerDialogProps) {
         <div className="cp-button-row log-viewer-dialog__actions">
           {/* Auto-refresh reads the log every two seconds, so a manual Refresh beside it says the same thing twice. */}
           {autoRefresh ? null : (
-            <Button variant="secondary" disabled={loading} loading={loading} onClick={() => void refresh()}>
+            <Button variant="secondary" loading={loading} onClick={() => void refresh()}>
               Refresh
             </Button>
           )}

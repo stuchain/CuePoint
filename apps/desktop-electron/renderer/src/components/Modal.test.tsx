@@ -783,3 +783,24 @@ describe("Modal accessibility (HARDEN-08)", () => {
     await expectNoAxeViolations();
   });
 });
+
+describe("Tab while the main button is busy (A6)", () => {
+  it("stays inside the dialog from the focused, aria-disabled button", async () => {
+    const user = userEvent.setup();
+    const dialog = (loading: boolean) => (
+      <>
+        <Modal open title="Save" onClose={() => {}} primaryAction={{ label: "Save", onClick: () => {}, loading }}>
+          <input aria-label="Name" />
+        </Modal>
+        <button type="button">Behind</button>
+      </>
+    );
+    const view = render(dialog(false));
+    const save = screen.getByRole("button", { name: "Save" });
+    save.focus();
+    view.rerender(dialog(true));
+    expect(document.activeElement).toBe(save);
+    await user.tab();
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+  });
+});

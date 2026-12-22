@@ -344,3 +344,19 @@ describe("the recovery screen accessibility (HARDEN-08)", () => {
     await expectNoAxeViolations();
   });
 });
+
+describe("the pressed button while it works (A6)", () => {
+  it.each([
+    [{}, "Restore this backup", "Choose another backup"],
+    [{ state: "upgrade_failed" as const, preUpgradeBackup: { name: "pre.db", createdAt: TODAY_941, reason: "pre-upgrade" } }, "Try again", "Restore that copy"],
+  ])("stays a focus stop, and the others are greyed (%#)", async (overrides, pressed, sibling) => {
+    restore.mockReturnValue(new Promise(() => {}));
+    recheck.mockReturnValue(new Promise(() => {}));
+    show(overrides);
+    await user().click(screen.getByRole("button", { name: pressed }));
+    const button = screen.getByRole("button", { name: pressed });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: sibling })).toBeDisabled();
+  });
+});

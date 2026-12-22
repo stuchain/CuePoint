@@ -160,6 +160,8 @@ export function ActivityOffer({ event, onDone }: ActivityOfferProps) {
       const start = window.cuepoint?.revertBatch;
       if (!start) return;
       setBusy(true);
+      // The question goes away: focus lands on the offer button, which says it is working (A6).
+      kept.current = true;
       setAsking(false);
       let begun = false;
       try {
@@ -187,6 +189,7 @@ export function ActivityOffer({ event, onDone }: ActivityOfferProps) {
       const start = window.cuepoint?.startTagRestore;
       if (!start) return;
       setBusy(true);
+      kept.current = true;
       setAsking(false);
       const results: TagRestoreResult[] = [];
       let begun = false;
@@ -225,7 +228,7 @@ export function ActivityOffer({ event, onDone }: ActivityOfferProps) {
             variant="secondary"
             size="sm"
             className="cp-activity__action"
-            disabled={busy}
+            softDisabled={busy}
             onClick={() => void resume(offer.jobId)}
           >
             {busy ? "Resuming…" : "Resume"}
@@ -272,7 +275,7 @@ export function ActivityOffer({ event, onDone }: ActivityOfferProps) {
             variant="secondary"
             size="sm"
             className="cp-activity__action"
-            disabled={busy}
+            softDisabled={busy}
             onClick={() => setAsking(true)}
           >
             {busy ? "Undoing…" : "Undo all of these"}
@@ -314,7 +317,7 @@ export function ActivityOffer({ event, onDone }: ActivityOfferProps) {
             variant="write"
             size="sm"
             className="cp-activity__action"
-            disabled={busy}
+            softDisabled={busy}
             onClick={() => setAsking(true)}
           >
             {busy ? "Undoing…" : "Undo"}

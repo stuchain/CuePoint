@@ -868,7 +868,7 @@ describe("Find in a folder (DEC-073)", () => {
       view.rerender(<Host mode="hidden" />);
       view.rerender(<Host mode="visible" />);
 
-      await waitFor(() => expect(screen.getByRole("button", { name: "Find in a folder…" })).toBeDisabled());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Find in a folder…" })).toHaveAttribute("aria-busy", "true"));
     });
   });
 
@@ -876,5 +876,17 @@ describe("Find in a folder (DEC-073)", () => {
     const rule = /\.cp-badge\.clean-found-chip\s*\{([^}]*)\}/.exec(css)![1]!;
     expect(rule).toMatch(/--chip-tone:\s*var\(--accent-success\)/);
     expect(rule).toMatch(/--chip-text:\s*var\(--success-text\)/);
+  });
+});
+
+describe("the pressed button while its job runs (A6)", () => {
+  it("stays a focus stop", async () => {
+    bridge.startFileCheck!.mockReturnValue(new Promise(() => {}));
+    renderView(CHECKED);
+    await screen.findByText("Track 1");
+    const button = screen.getByRole("button", { name: "Check again" });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveAttribute("aria-busy", "true"));
+    expect(button).not.toBeDisabled();
   });
 });

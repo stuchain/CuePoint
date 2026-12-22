@@ -118,3 +118,19 @@ describe("LogViewerDialog accessibility (HARDEN-08)", () => {
     await expectNoAxeViolations();
   });
 });
+
+describe("Refresh while it reads (A6)", () => {
+  it("stays a focus stop", async () => {
+    let calls = 0;
+    installBridge({
+      getCuepointLog: vi.fn(() => (++calls === 1 ? Promise.resolve({ cuepoint_log: "one" }) : new Promise(() => {}))),
+    });
+    const user = userEvent.setup();
+    render(<LogViewerDialog open onClose={() => {}} />);
+    await screen.findByText(/one/);
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    await user.click(refresh);
+    expect(refresh).toHaveAttribute("aria-disabled", "true");
+    expect(refresh).not.toBeDisabled();
+  });
+});

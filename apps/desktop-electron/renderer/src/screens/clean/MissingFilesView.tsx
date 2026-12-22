@@ -711,7 +711,7 @@ export function MissingFilesView({
     <Button
       variant="secondary"
       className="cp-btn--framed"
-      disabled={running}
+      disabled={running && jobs.running !== "check-all"}
       loading={jobs.running === "check-all"}
       onClick={() => check("check-all", WHOLE_LIBRARY_SELECTION)}
     >
@@ -721,7 +721,7 @@ export function MissingFilesView({
     <Button
       variant="secondary"
       className="cp-btn--framed"
-      disabled={running}
+      disabled={running && jobs.running !== "check-again"}
       loading={jobs.running === "check-again"}
       onClick={() =>
         check(
@@ -739,7 +739,7 @@ export function MissingFilesView({
     <Button
       variant="secondary"
       className="cp-btn--framed"
-      disabled={running || findBlocked}
+      disabled={(running && jobs.running !== "find" && !finding) || findBlocked}
       loading={jobs.running === "find" || finding}
       title={
         findBlocked
@@ -761,7 +761,7 @@ export function MissingFilesView({
     <Button
       variant="secondary"
       className="cp-btn--framed"
-      disabled={running}
+      disabled={running && jobs.running !== "artwork_scan"}
       loading={jobs.running === "artwork_scan"}
       onClick={readArtwork}
     >
@@ -843,7 +843,7 @@ export function MissingFilesView({
             Here,{" "}
             <Button
               variant="secondary"
-              disabled={running}
+              disabled={running && jobs.running !== "refresh-check" && jobs.running !== "refresh-apply"}
               loading={jobs.running === "refresh-check" || jobs.running === "refresh-apply"}
               onClick={() => void checkForChanges()}
             >
@@ -919,7 +919,7 @@ export function MissingFilesView({
         >
           <Button
             variant="secondary"
-            disabled={running || findBlocked}
+            disabled={(running && jobs.running !== "find" && !finding) || findBlocked}
             loading={jobs.running === "find" || finding}
             title={findBlocked ? unreadableReason : undefined}
             onClick={() => find(batchSelection(selection.selection, query), selection.count)}
