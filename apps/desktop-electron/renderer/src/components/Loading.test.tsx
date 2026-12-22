@@ -74,3 +74,21 @@ describe("useLoadingGate", () => {
     expect(result.current).toBe(false);
   });
 });
+
+/** The clock stepping back an hour (NTP, a manual change). Fake `performance` does not move with it. */
+const clockStepsBack = () => vi.setSystemTime(Date.now() - 3_600_000);
+
+describe("a backwards clock step (L1)", () => {
+  it("does not keep the loading look up for the size of the step", () => {
+    const { result, rerender } = renderHook(({ loading }) => useLoadingGate(loading), { initialProps: { loading: true } });
+    act(() => {
+      vi.advanceTimersByTime(LOADING_DELAY_MS);
+    });
+    clockStepsBack();
+    rerender({ loading: false });
+    act(() => {
+      vi.advanceTimersByTime(LOADING_MINIMUM_MS);
+    });
+    expect(result.current).toBe(false);
+  });
+});

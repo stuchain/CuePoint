@@ -428,3 +428,28 @@ describe("resetJobsStoreForTests", () => {
     expect(finished).not.toHaveBeenCalled();
   });
 });
+
+/** The clock stepping back an hour (NTP, a manual change). Fake `performance` does not move with it. */
+const clockStepsBack = () => vi.setSystemTime(Date.now() - 3_600_000);
+
+describe("a backwards clock step (L1)", () => {
+  it("does not take an old answer for a fresh one", async () => {
+    const listJobs = install(() => ({ jobs: [] }));
+    subscribeActiveJobs(() => {}, 10_000);
+    await settle();
+    await vi.advanceTimersByTimeAsync(5_000);
+    clockStepsBack();
+    subscribeActiveJobs(() => {}, 10_000);
+    await settle();
+    expect(listJobs).toHaveBeenCalledTimes(2);
+  });
+
+  it("still gives up on a poll that never answers", async () => {
+    const listJobs = install(() => new Promise<Answer>(() => {}));
+    subscribeActiveJobs(() => {}, 1000);
+    await settle();
+    clockStepsBack();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(listJobs.mock.calls.length).toBeGreaterThan(1);
+  });
+});

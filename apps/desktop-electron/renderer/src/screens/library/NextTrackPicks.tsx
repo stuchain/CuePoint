@@ -390,7 +390,7 @@ export function NextTrackPicks({
       const state = asked.current;
       // One gesture (two clicks, a held key) is one skip, however long the calls take.
       const last = state.playedAt.get(id);
-      if (last === Infinity || (last !== undefined && Date.now() - last < PLAY_NOW_COOLDOWN_MS)) return;
+      if (last === Infinity || (last !== undefined && performance.now() - last < PLAY_NOW_COOLDOWN_MS)) return;
       const skip = async () => {
         state.playedAt.set(id, Infinity);
         try {
@@ -398,7 +398,7 @@ export function NextTrackPicks({
         } catch {
           onMessage?.(couldNot("play that track"));
         } finally {
-          state.playedAt.set(id, Date.now());
+          state.playedAt.set(id, performance.now());
         }
       };
       if (state.queued.has(id)) {
@@ -434,7 +434,7 @@ export function NextTrackPicks({
   // The row that has focus, so that when a re-read drops it the focus can go to its neighbour.
   const lastFocus = useRef<{ el: HTMLElement; index: number; kind: string } | null>(null);
   const restoring = useRef(false);
-  const lastPointerRead = useRef(0);
+  const lastPointerRead = useRef(-Infinity);
 
   useLayoutEffect(() => {
     const last = lastFocus.current;
@@ -482,7 +482,7 @@ export function NextTrackPicks({
   };
 
   const onSectionPointerEnter = () => {
-    const now = Date.now();
+    const now = performance.now();
     if (now - lastPointerRead.current < POINTER_REREAD_MS) return;
     lastPointerRead.current = now;
     rereadUpcoming();

@@ -465,3 +465,22 @@ describe("useEngineRead and a Beatport sign-in change", () => {
     expect(world.authListener).toBeNull();
   });
 });
+
+/** The clock stepping back an hour (NTP, a manual change). Fake `performance` does not move with it. */
+const clockStepsBack = () => vi.setSystemTime(Date.now() - 3_600_000);
+
+describe("a backwards clock step (L1)", () => {
+  it("still reads again once an answer is older than its age limit", async () => {
+    const { read, calls } = reader<string>();
+    const options = { domains: ["library" as const], maxAgeMs: 1_000 };
+    const first = renderHook(() => useEngineRead("aged", read, options));
+    await act(async () => calls[0].resolve("v"));
+    first.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    clockStepsBack();
+    renderHook(() => useEngineRead("aged", read, options));
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+});

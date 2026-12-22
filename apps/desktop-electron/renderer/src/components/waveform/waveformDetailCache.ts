@@ -160,7 +160,7 @@ export class WaveformDetailCache {
       handle: { done, cancel: () => undefined },
       cancelled: false,
       timer: null,
-      startedAt: Date.now(),
+      startedAt: performance.now(),
       finish,
     };
     state.handle.cancel = () => {
@@ -187,7 +187,7 @@ export class WaveformDetailCache {
     const bridge = this.bridge();
     // A view follows this track now, or the engine is wanted for another one.
     if (!bridge?.detail || this.following.has(trackId) || this.shown.has(trackId)) return stop();
-    if (Date.now() - state.startedAt >= PREFETCH_TIMEOUT_MS) return stop();
+    if (performance.now() - state.startedAt >= PREFETCH_TIMEOUT_MS) return stop();
     if (this.following.size > 0) return later();
     const handedOver = () => state.cancelled || this.following.has(trackId) || this.shown.has(trackId);
     try {
@@ -229,7 +229,7 @@ export class WaveformDetailCache {
 
   private begin(trackId: number): void {
     this.tokens += 1;
-    this.following.set(trackId, { token: this.tokens, timer: null, requests: 0, startedAt: Date.now() });
+    this.following.set(trackId, { token: this.tokens, timer: null, requests: 0, startedAt: performance.now() });
     void this.step(trackId);
   }
 
@@ -298,7 +298,7 @@ export class WaveformDetailCache {
       this.following.delete(trackId);
       return;
     }
-    if (Date.now() - following.startedAt >= DETAIL_TIMEOUT_MS) {
+    if (performance.now() - following.startedAt >= DETAIL_TIMEOUT_MS) {
       this.fail(trackId, TIMED_OUT);
       return;
     }

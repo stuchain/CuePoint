@@ -33,13 +33,13 @@ export function useLoadingGate(loading: boolean, delay = LOADING_DELAY_MS, minim
     if (loading) {
       if (shown) return;
       const timer = window.setTimeout(() => {
-        shownAt.current = Date.now();
+        shownAt.current = performance.now();
         setShown(true);
       }, delay);
       return () => window.clearTimeout(timer);
     }
     if (!shown) return;
-    const timer = window.setTimeout(() => setShown(false), Math.max(0, minimum - (Date.now() - shownAt.current)));
+    const timer = window.setTimeout(() => setShown(false), Math.max(0, minimum - (performance.now() - shownAt.current)));
     return () => window.clearTimeout(timer);
   }, [loading, shown, delay, minimum]);
   return shown;

@@ -141,15 +141,15 @@ function read(result: {
 function poll(): void {
   const list = window.cuepoint?.listJobs;
   if (!list) return;
-  if (inFlightSince !== null && Date.now() - inFlightSince < STUCK_MS) return;
-  inFlightSince = Date.now();
+  if (inFlightSince !== null && performance.now() - inFlightSince < STUCK_MS) return;
+  inFlightSince = performance.now();
   const mine = epoch;
   const seq = ++pollSeq;
   void list({ state: "active", limit: 5 })
     .then((result) => {
       if (mine !== epoch || seq <= readSeq) return;
       readSeq = seq;
-      snapshotAt = Date.now();
+      snapshotAt = performance.now();
       read(result);
     })
     .catch(() => {
@@ -158,7 +158,7 @@ function poll(): void {
       // failed poll also says nothing about whether a job ended.
       if (mine !== epoch || seq <= readSeq) return;
       readSeq = seq;
-      snapshotAt = Date.now();
+      snapshotAt = performance.now();
       snapshot = { ...EMPTY, loaded: true, failed: true };
       for (const listener of [...pollers.keys()]) listener(snapshot);
     })
@@ -218,9 +218,9 @@ export function subscribeActiveJobs(
   pollers.set(entry, pollMs);
   schedule();
   if (wasPolling) {
-    if (snapshot.loaded && Date.now() - snapshotAt <= FRESH_MS) listener(snapshot);
+    if (snapshot.loaded && performance.now() - snapshotAt <= FRESH_MS) listener(snapshot);
     // A poll that went out a moment ago answers for this newcomer too.
-    else if (inFlightSince !== null) again ||= Date.now() - inFlightSince > FRESH_MS;
+    else if (inFlightSince !== null) again ||= performance.now() - inFlightSince > FRESH_MS;
     else poll();
   }
   return () => {
@@ -238,7 +238,7 @@ export function subscribeActiveJobs(
 export function pollActiveJobsNow(): void {
   if (timer === null) return;
   // The poll already out may have been asked before the job started.
-  if (inFlightSince !== null && Date.now() - inFlightSince < STUCK_MS) again = true;
+  if (inFlightSince !== null && performance.now() - inFlightSince < STUCK_MS) again = true;
   else poll();
 }
 

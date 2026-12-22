@@ -180,7 +180,7 @@ function start(entry: Entry): Promise<void> {
       if (seq !== entry.seq) return;
       entry.value = value;
       entry.has = true;
-      entry.at = Date.now();
+      entry.at = performance.now();
       entry.error = undefined;
       finish();
     },
@@ -208,7 +208,7 @@ function ensure(key: string, read: () => Promise<unknown>, domains: readonly Rea
     if (entry.stale) entry.again = true;
     return;
   }
-  const old = !entry.has || entry.stale || Date.now() - entry.at > maxAgeMs;
+  const old = !entry.has || entry.stale || performance.now() - entry.at > maxAgeMs;
   if (old) void start(entry);
 }
 

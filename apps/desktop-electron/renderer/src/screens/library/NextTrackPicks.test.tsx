@@ -764,6 +764,32 @@ describe("Plays well next: review fixes", () => {
     expect(queueWindow.mock.calls.length - afterEnter).toBeLessThanOrEqual(1);
   });
 
+  it("still re-reads on pointer entry after the clock steps back (L1)", async () => {
+    const { queueWindow } = install({ suggestions: [2, 3, 4].map(suggestion) });
+    const { container } = render(<NextTrackPicks track={row(1)} />);
+    await screen.findByText("Track 2");
+    await act(async () => {});
+    const section = container.querySelector("section")!;
+    const wall = Date.now();
+    const steady = performance.now();
+    const date = vi.spyOn(Date, "now").mockReturnValue(wall);
+    const monotonic = vi.spyOn(performance, "now").mockReturnValue(steady);
+    try {
+      fireEvent.pointerEnter(section);
+      await act(async () => {});
+      const before = queueWindow.mock.calls.length;
+      // Five seconds later, with the computer's clock an hour back.
+      date.mockReturnValue(wall - 3_600_000);
+      monotonic.mockReturnValue(steady + 5_000);
+      fireEvent.pointerEnter(section);
+      await act(async () => {});
+      expect(queueWindow.mock.calls.length).toBeGreaterThan(before);
+    } finally {
+      date.mockRestore();
+      monotonic.mockRestore();
+    }
+  });
+
   it("reuses the in-flight request when the tab is hidden and shown before the first answer", async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => { release = resolve; });

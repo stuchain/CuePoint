@@ -394,3 +394,17 @@ describe("WaveformDetailCache.prefetch", () => {
     expect(entry.kind === "detail" && entry.detail.state).toBe("ready");
   });
 });
+
+/** The clock stepping back an hour (NTP, a manual change). Fake `performance` does not move with it. */
+const clockStepsBack = () => vi.setSystemTime(Date.now() - 3_600_000);
+
+describe("a backwards clock step (L1)", () => {
+  it("still gives up on a detail that never arrives", async () => {
+    const { cache } = setup((id) => detail(id, "working"));
+    cache.show(4);
+    await flush();
+    clockStepsBack();
+    await vi.advanceTimersByTimeAsync(DETAIL_TIMEOUT_MS + 10 * POLL_MS);
+    expect(cache.read(4).kind).toBe("error");
+  });
+});

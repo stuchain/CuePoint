@@ -105,3 +105,19 @@ describe("the notes", () => {
     setNoticeShowing(false);
   });
 });
+
+/** The clock stepping back an hour (NTP, a manual change). Fake `performance` does not move with it. */
+const clockStepsBack = () => vi.setSystemTime(Date.now() - 3_600_000);
+
+describe("a backwards clock step (L1)", () => {
+  it("does not lengthen a note's hold", () => {
+    showStripNotice("stepped back");
+    setNoticeShowing(true);
+    clockStepsBack();
+    setNoticeShowing(false);
+    setNoticeShowing(true);
+    vi.advanceTimersByTime(NOTICE_HOLD_MS);
+    expect(getStripMessages().notice).toBeNull();
+    setNoticeShowing(false);
+  });
+});

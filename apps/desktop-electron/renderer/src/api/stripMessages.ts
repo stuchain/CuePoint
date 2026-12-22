@@ -93,7 +93,7 @@ export function noteIfDiskFull(error: unknown): void {
 
 function armNotice(): void {
   if (noticeTimer !== null || snapshot.notice === null || !noticeShowing) return;
-  noticeArmedAt = Date.now();
+  noticeArmedAt = performance.now();
   noticeTimer = setTimeout(showNext, noticeLeftMs);
 }
 
@@ -101,7 +101,7 @@ function disarmNotice(): void {
   if (noticeTimer === null) return;
   clearTimeout(noticeTimer);
   noticeTimer = null;
-  noticeLeftMs = Math.max(0, noticeLeftMs - (Date.now() - noticeArmedAt));
+  noticeLeftMs = Math.max(0, noticeLeftMs - (performance.now() - noticeArmedAt));
 }
 
 function showNext(): void {
