@@ -218,6 +218,10 @@ export const HEALTH_POLL_MS = 250;
 export const SLOW_START_TOTAL_MS = 300_000;
 /** How often `/health` is asked once the first budget is spent: the engine is slow, not to be nagged. */
 export const SLOW_HEALTH_POLL_MS = 2_000;
+/** A health wait found this far past its end (beyond one poll) lingers for news of a wake. */
+export const LATE_POLL_MS = 5_000;
+/** How long it lingers. */
+export const WAKE_GRACE_MS = 1_000;
 /** How long a request made while the engine starts waits for it before failing as "engine not running". */
 export const READY_HOLD_MS = 120_000;
 
@@ -452,6 +456,21 @@ export interface EngineDiagnostics {
 }
 
 export class EngineSupervisor {
+  /** Wakes from sleep told by `watchPower`, and when the last one was (`performance.now`). */
+  private wakes = 0;
+  private wokeAt = -1;
+
+  /**
+   * A start the computer slept over waits its whole budget again on waking: on Windows the steady
+   * clock may count through sleep (L3). `main.ts` passes `powerMonitor` once the app is ready.
+   */
+  watchPower(monitor: { on(event: "resume", listener: () => void): unknown }): void {
+    monitor.on("resume", () => {
+      this.wakes += 1;
+      this.wokeAt = performance.now();
+    });
+  }
+
   constructor(private readonly options: EngineSupervisorOptions = {}) {
     this.incidents = new IncidentTracker("engine", options.reporter);
   }
@@ -939,7 +958,7 @@ export class EngineSupervisor {
       );
       const totalMs = Math.max(budgetMs, this.options.slowStartTotalMs ?? SLOW_START_TOTAL_MS);
       ok = await this.pollHealth(
-        Math.max(0, totalMs - (performance.now() - this.spawnedAt)),
+        Math.max(0, totalMs - (performance.now() - Math.max(this.spawnedAt, this.wokeAt))),
         this.options.slowHealthPollMs ?? SLOW_HEALTH_POLL_MS,
         child,
         seq,
@@ -2363,11 +2382,25 @@ export class EngineSupervisor {
     if (!this.port) return false;
     const url = `http://127.0.0.1:${this.port}/health`;
     // A clock that does not jump: the wall clock leaps over sleep and would end the wait at once.
-    const deadline = performance.now() + timeoutMs;
-    while (performance.now() < deadline) {
+    let deadline = performance.now() + timeoutMs;
+    let wakes = this.wakes;
+    for (;;) {
       // Also when a restart has replaced the child this launch spawned: this poll would be asking
       // the old port for the whole budget, and its caller would never be told it had failed.
       if (!this.child || this.child !== child || seq !== this.launchSeq) return false;
+      if (this.wakes !== wakes) {
+        wakes = this.wakes;
+        deadline = performance.now() + timeoutMs;
+      }
+      const over = performance.now() - deadline;
+      if (over >= 0) {
+        // Far past the end, more than a poll can run over: the computer may have slept, and the
+        // wake may be told after the timers that fell due meanwhile have run.
+        if (over <= delayMs + LATE_POLL_MS) return false;
+        await new Promise((r) => setTimeout(r, WAKE_GRACE_MS));
+        if (this.wakes === wakes) return false;
+        continue;
+      }
       // One ask never outlasts what is left of the budget (nor 10 s): an engine that accepts the
       // connection and never answers must not hold the wait, and so a restart, for good (HARDEN-05).
       const abort = new AbortController();
@@ -2401,7 +2434,6 @@ export class EngineSupervisor {
       }
       await new Promise((r) => setTimeout(r, delayMs));
     }
-    return false;
   }
 }
 

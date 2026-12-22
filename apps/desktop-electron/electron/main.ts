@@ -2188,6 +2188,7 @@ app.whenReady().then(onlyIfFirst(firstInstance, () => {
   });
   registerIpcHandlers();
   registerRecoveryHandlers();
+  engine.watchPower(powerMonitor);
   void createWindow();
 }));
 
