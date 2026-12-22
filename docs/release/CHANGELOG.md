@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Name filters in Clean's playlists, the pickers, Discover's scope dialog and genre list, and suggestions now ignore accents, so "cafe" finds "Café" and "ame" finds "Âme". (A5)
 - Pressing Reset to defaults in Settings no longer drops keyboard focus when the button goes away; focus moves to the notification's Undo, and to the section's heading once the notification goes. (A3)
 - After jumping into a notification with Alt+T, pressing Undo or the close button now puts keyboard focus back where it was instead of dropping it to the page. (A2)
-- Pressing Escape in a search box inside a dialog now clears the search instead of closing the dialog. The search box's clear button keeps focus in the box, and the selection bar's clear button moves focus to Select all or the table. (A1, A4)
+- Pressing Escape in a search box inside a dialog now clears the search instead of closing the dialog, while Enter still presses the dialog's main button. The search box's clear button keeps focus in the box, and the selection bar's clear button moves focus to Select all or the table. (A1, A4)
 - The waveform progress check no longer stacks requests while the engine is slow. (R3)
 - Each visit to the Library page no longer keeps a little memory that is never freed; long-lived handlers read rows through a stable reader instead of holding every loaded page. (E3)
 - After changing the sort or filter, rows could stay blank for good when a request from the old view failed late. The old request now leaves the new view's page lists alone. (Q5)

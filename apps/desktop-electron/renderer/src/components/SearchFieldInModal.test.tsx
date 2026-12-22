@@ -7,6 +7,10 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { useState } from "react";
+
+import { Modal } from "./Modal";
+import { SearchField } from "./SearchField";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 
 describe("A1: Escape inside a dialog's field", () => {
@@ -19,5 +23,34 @@ describe("A1: Escape inside a dialog's field", () => {
     await user.keyboard("{Escape}");
     expect(onClose).not.toHaveBeenCalled();
     expect(box).toHaveValue("");
+  });
+});
+
+function Scope({ onSave }: { onSave: () => void }) {
+  const [value, setValue] = useState("");
+  return (
+    <Modal open title="Scope" onClose={() => {}} primaryAction={{ label: "Save", onClick: onSave }}>
+      <SearchField thing="artists" value={value} onValueChange={setValue} />
+    </Modal>
+  );
+}
+
+describe("A1: a field with text claims Escape only", () => {
+  it("lets Enter press the dialog's main button, and keeps Tab inside", async () => {
+    const onSave = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <>
+        <Scope onSave={onSave} />
+        <button type="button">Behind</button>
+      </>,
+    );
+    await user.type(screen.getByRole("searchbox", { name: "Search artists" }), "daft{Enter}");
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const dialog = screen.getByRole("dialog");
+    for (let i = 0; i < 6; i += 1) {
+      await user.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
   });
 });

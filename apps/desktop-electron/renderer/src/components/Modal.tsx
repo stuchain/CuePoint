@@ -181,7 +181,7 @@ export function Modal(props: ModalProps) {
   // twice. A handler that already took the key calls preventDefault, and this then does nothing.
   const onDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Enter" || event.defaultPrevented || event.nativeEvent.isComposing) return;
-    if (!isTopRef.current()) return;
+    if (!isTopRef.current("other")) return;
     // Enter in a text field presses the one main button, if it can be pressed. A button, a
     // link, a multi-line box or a list keeps its own Enter.
     const target = event.target;
@@ -218,13 +218,13 @@ export function Modal(props: ModalProps) {
   useLayoutEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isTopRef.current()) return;
       if (event.key === "Escape") {
+        if (!isTopRef.current()) return;
         event.stopPropagation();
         if (!closeDisabledRef.current) onCloseRef.current();
         return;
       }
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab" || !isTopRef.current("other")) return;
 
       // Keep Tab inside the dialog. Without this, focus walks into the page
       // behind an aria-modal dialog, which is exactly what the attribute

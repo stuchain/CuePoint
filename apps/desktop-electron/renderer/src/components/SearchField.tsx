@@ -65,7 +65,8 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
   // While the field has focus and text, it is the newest layer: Escape clears it, and a dialog
   // around it stays open (A1). Without focus it holds nothing, so Escape still closes the dialog.
   const [focused, setFocused] = useState(false);
-  useLayerStack(!escapeClosesDialog && focused && value !== "");
+  // It claims Escape only: Enter still presses the dialog's main button, and Tab stays in the dialog.
+  useLayerStack(!escapeClosesDialog && focused && value !== "", { escapeOnly: true });
   const clear = () => {
     onValueChange("");
     // The × is drawn only while there is text, so pressing it would drop focus to the page.
