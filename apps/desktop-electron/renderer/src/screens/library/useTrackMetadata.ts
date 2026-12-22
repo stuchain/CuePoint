@@ -116,6 +116,8 @@ export function useTrackMetadata({
   const trackRef = useRef(trackId);
   /** The track whose note write is on its way to the engine, or null (W1). */
   const savingNotesFor = useRef<number | null>(null);
+  /** The track whose note the box holds. */
+  const boxTrack = useRef(trackId);
 
   // A fresh read replaces everything: the panel is showing a different track,
   // or the same one re-read, and either way the engine's answer is newer than
@@ -127,7 +129,13 @@ export function useTrackMetadata({
     setShown(metadata);
     const typing = waiting.current !== null || savingNotesFor.current === trackId;
     if (!typing) {
-      setNotes(metadata.notes ?? "");
+      // The engine holds the note trimmed: the same track's box keeps what was typed, so a
+      // trailing space or newline is not lost before the next word (W1).
+      const same = boxTrack.current === trackId;
+      boxTrack.current = trackId;
+      setNotes((box) =>
+        same && normalizeNotes(box) === (metadata.notes ?? null) ? box : (metadata.notes ?? ""),
+      );
       setNotesState("idle");
     }
   }, [metadata, trackId]);
@@ -236,8 +244,6 @@ export function useTrackMetadata({
         .then(() => {
           if (savingNotesFor.current === id) savingNotesFor.current = null;
           if (showing && alive.current) {
-            // Nothing newer is waiting: the box takes the note the engine now holds (W1).
-            if (waiting.current === null) setNotes(value ?? "");
             setNotesState("saved");
           }
         })

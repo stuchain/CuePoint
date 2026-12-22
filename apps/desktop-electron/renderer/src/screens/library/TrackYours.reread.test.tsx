@@ -81,6 +81,36 @@ describe("W: a re-read of the same track while a note is typed", () => {
   });
 });
 
+describe("W1 review: the box stays as typed after a save", () => {
+  const type = (value: string) => fireEvent.change(screen.getByLabelText("Notes"), { target: { value } });
+  const field = () => (screen.getByLabelText("Notes") as HTMLTextAreaElement).value;
+  const save = () =>
+    act(async () => {
+      vi.advanceTimersByTime(NOTES_DEBOUNCE_MS + 10);
+    });
+
+  it("keeps a trailing space or newline when the trimmed note is saved", async () => {
+    vi.useFakeTimers();
+    render(yours({ ...BLANK }));
+    type("warm \n");
+    await save();
+    expect(setTrackMetadata).toHaveBeenLastCalledWith({ trackId: 12, notes: "warm" });
+    expect(field()).toBe("warm \n");
+  });
+
+  it("keeps it when the track is read again with the saved note", async () => {
+    vi.useFakeTimers();
+    const view = render(yours({ ...BLANK }));
+    type("warm ");
+    await save();
+    view.rerender(yours({ ...BLANK, notes: "warm" }));
+    expect(field()).toBe("warm ");
+    // A different note from the engine still replaces the box.
+    view.rerender(yours({ ...BLANK, notes: "changed elsewhere" }));
+    expect(field()).toBe("changed elsewhere");
+  });
+});
+
 describe("W: two tag removals racing, the first refused", () => {
   it("does not bring back a tag whose removal the engine took", async () => {
     let refuseFirst: (cause: Error) => void = () => undefined;
