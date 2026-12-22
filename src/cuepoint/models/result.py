@@ -12,9 +12,6 @@ from typing import Any, Dict, List, Optional
 
 from cuepoint.models.beatport_candidate import BeatportCandidate
 
-# Error string for playlist entries whose file path does not exist on disk
-FILE_NOT_FOUND_ERROR = "File not found"
-
 
 @dataclass
 class TrackResult:

@@ -144,4 +144,3 @@ class TestProcessorServiceErrorHandling:
         assert err.error_type == ErrorType.FILE_NOT_FOUND
         combined = f"{err.message} {err.details or ''}".lower()
         assert "not found" in combined
-
