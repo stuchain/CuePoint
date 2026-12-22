@@ -57,8 +57,8 @@ const ptBr: UiStrings = {
     linux: "Baixar para Linux",
   },
   downloadedTimes: {
-    one: "Baixado {count} vez, atualizações incluídas",
-    other: "Baixado {count} vezes, atualizações incluídas",
+    one: "Baixado {count} vez",
+    other: "Baixado {count} vezes",
   },
   unshipped: {
     compact: "Nota da prévia: ainda não está no app (chega com {step}).",

@@ -66,8 +66,8 @@ export const en = {
     linux: "Download for Linux",
   },
   downloadedTimes: {
-    one: "Downloaded {count} time, including updates",
-    other: "Downloaded {count} times, including updates",
+    one: "Downloaded {count} time",
+    other: "Downloaded {count} times",
   },
   unshipped: {
     compact: "Preview note: not in the app yet (ships with {step}).",
