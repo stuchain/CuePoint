@@ -128,6 +128,9 @@ class DataDeletionManager:
 
     @staticmethod
     def clear_cache(cache_dir: Optional[Path] = None) -> None:
+        if cache_dir is None:
+            for old in AppPaths.legacy_cache_dirs():
+                shutil.rmtree(old, ignore_errors=True)
         cache_dir = cache_dir or AppPaths.cache_dir()
         if cache_dir.exists():
             shutil.rmtree(cache_dir, ignore_errors=True)

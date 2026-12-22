@@ -245,7 +245,7 @@ def clear_artwork_cache() -> None:
 def default_artwork_cache_dir() -> Path:
     """Where thumbnails live: the platform's cache directory, under ``artwork``.
 
-    ``%LOCALAPPDATA%\\CuePoint`` on Windows, ``~/Library/Caches/CuePoint`` on
+    ``%LOCALAPPDATA%\\CuePoint\\cache`` on Windows, ``~/Library/Caches/CuePoint`` on
     macOS, ``~/.cache/CuePoint`` on Linux — the cache location every other
     CuePoint cache uses. When ``CUEPOINT_HOME`` is set the thumbnails follow it
     instead, under ``cache``, so a second profile, a portable install and the

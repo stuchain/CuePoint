@@ -188,6 +188,18 @@ class AppPaths:
         return AppPaths._ensure_dir(path)
 
     @staticmethod
+    def legacy_cache_dirs() -> List[Path]:
+        """Cache folders an earlier version left beside the data (Windows only).
+
+        The cache was ``%LOCALAPPDATA%/CuePoint`` itself before it got its own
+        subfolder. Only these known names are listed, never logs or checkpoints.
+        """
+        if not is_windows():
+            return []
+        data = AppPaths.data_dir()
+        return [data / name for name in ("artwork", "http_cache", "temp")]
+
+    @staticmethod
     def logs_dir() -> Path:
         """Get logs directory.
 
