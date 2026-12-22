@@ -17,8 +17,11 @@ import pytest
 
 from cuepoint.data.tag_fields import (
     FORMAT_ID3,
+    embed_front_cover,
+    picture_hash,
     predicted_value,
     read_tag_fields,
+    remove_picture,
     restore_tag_fields,
 )
 from cuepoint.data.tag_writer import write_key_comment_year_to_file
@@ -52,7 +55,10 @@ def _raw_v23_frame(frame_id: bytes, body: bytes) -> bytes:
     return frame_id + struct.pack(">I", len(body)) + b"\x00\x00" + body
 
 
-def _v23_mp3(path: Path) -> None:
+_PICTURE = b"\xff\xd8x\xff\xd9"
+
+
+def _v23_mp3(path: Path, picture: bool = True) -> None:
     """An MP3 with an ID3v2.3 tag as iTunes/foobar/MusicMatch leave them.
 
     Besides frames mutagen knows (Serato GEOB, Traktor PRIV, APIC, TXXX), it
@@ -79,9 +85,8 @@ def _v23_mp3(path: Path) -> None:
     )
     tags.add(PRIV(owner="TRAKTOR4", data=b"TRAKTOR" * 8))
     tags.add(TXXX(encoding=1, desc="REPLAYGAIN_TRACK_GAIN", text=["-6.5 dB"]))
-    tags.add(
-        APIC(encoding=0, mime="image/jpeg", type=3, desc="", data=b"\xff\xd8x\xff\xd9")
-    )
+    if picture:
+        tags.add(APIC(encoding=0, mime="image/jpeg", type=3, desc="", data=_PICTURE))
     tags.save(str(path), v2_version=3)
     data = path.read_bytes()
     size = 0
@@ -174,3 +179,111 @@ def test_preview_does_not_plan_a_year_write_that_only_cuts_the_date():
     before = {"TDRC": ["2019-05-04"]}
     after = predicted_value(FORMAT_ID3, "year", "2019", before)
     assert after == before, f"preview plans {before} -> {after} for the same year"
+
+
+def _stored(path: Path):
+    """The tag exactly as the file holds it, not upgraded on read."""
+    from mutagen.id3 import ID3
+
+    return ID3(str(path), translate=False)
+
+
+def _assert_v23_date_and_rvad(path: Path) -> None:
+    tags = _stored(path)
+    assert tags.version == (2, 3, 0)
+    assert "TDRC" not in tags, "a v2.4 date frame was left in a v2.3 tag"
+    assert [str(t) for t in tags["TYER"].text] == ["2019"]
+    assert [str(t) for t in tags["TDAT"].text] == ["0405"]
+    assert "RVAD" in _frame_ids(path)
+
+
+def test_undo_after_year_save_gives_back_the_v23_date_frames(tmp_path):
+    """T1: Undo must write TYER and TDAT again, not a TDRC v2.3 readers ignore."""
+    path = tmp_path / "v23.mp3"
+    _v23_mp3(path)
+    snapshot = read_tag_fields(str(path))
+    assert write_key_comment_year_to_file(str(path), None, None, "2021")[0] == "OK"
+
+    restore_tag_fields(str(path), {"year": snapshot.value("year")})
+
+    _assert_v23_date_and_rvad(path)
+
+
+def test_removing_the_cover_keeps_the_v23_date_frames(tmp_path):
+    path = tmp_path / "v23.mp3"
+    _v23_mp3(path)
+
+    assert remove_picture(str(path), picture_hash(_PICTURE)) is True
+
+    _assert_v23_date_and_rvad(path)
+
+
+def test_embedding_a_cover_keeps_the_v23_date_frames(tmp_path):
+    path = tmp_path / "v23.mp3"
+    _v23_mp3(path, picture=False)
+
+    embed_front_cover(str(path), _PICTURE, 1, 1)
+
+    _assert_v23_date_and_rvad(path)
+
+
+def test_undo_keeps_a_v24_sort_frame_a_v23_file_already_held(tmp_path):
+    """iTunes writes TSOP into v2.3 tags; converting the date must not drop it."""
+    from mutagen.id3 import TSOP
+
+    path = tmp_path / "v23.mp3"
+    _v23_mp3(path)
+    tags = _stored(path)
+    tags.add(TSOP(encoding=0, text=["Artist, The"]))
+    tags.save(str(path), v2_version=3)
+    snapshot = read_tag_fields(str(path))
+
+    restore_tag_fields(str(path), {"year": snapshot.value("year")})
+
+    assert [str(t) for t in _stored(path)["TSOP"].text] == ["Artist, The"]
+
+
+def _v22_mp3(path: Path) -> None:
+    """An MP3 with an ID3v2.2 tag (three-letter frames): title and year."""
+    _ffmpeg(path, "-c:a", "libmp3lame", "-id3v2_version", "0", "-write_id3v1", "0")
+    body = b""
+    for name, text in ((b"TT2", b"Title"), (b"TYE", b"2019")):
+        payload = b"\x00" + text
+        body += name + len(payload).to_bytes(3, "big") + payload
+    header = b"ID3\x02\x00\x00" + _syncsafe(len(body))
+    path.write_bytes(header + body + path.read_bytes())
+
+
+def _assert_v24_date(path: Path) -> None:
+    tags = _stored(path)
+    assert tags.version == (2, 4, 0)
+    assert "TYER" not in tags, "a v2.3 date frame was left in a v2.4 tag"
+    assert str(tags["TDRC"].text[0]) == "2019"
+
+
+@pytest.mark.parametrize("year", [None, "2019"])
+def test_saving_into_a_v22_file_leaves_no_v23_year_in_the_v24_tag(tmp_path, year):
+    path = tmp_path / "v22.mp3"
+    _v22_mp3(path)
+
+    assert write_key_comment_year_to_file(str(path), "8A", None, year)[0] == "OK"
+
+    _assert_v24_date(path)
+
+
+def test_undo_on_a_v22_file_leaves_no_v23_year_in_the_v24_tag(tmp_path):
+    path = tmp_path / "v22.mp3"
+    _v22_mp3(path)
+
+    restore_tag_fields(str(path), {"key": None, "genre": {"TCON": ["House"]}})
+
+    _assert_v24_date(path)
+
+
+def test_a_cover_on_a_v22_file_leaves_no_v23_year_in_the_v24_tag(tmp_path):
+    path = tmp_path / "v22.mp3"
+    _v22_mp3(path)
+
+    embed_front_cover(str(path), _PICTURE, 1, 1)
+
+    _assert_v24_date(path)

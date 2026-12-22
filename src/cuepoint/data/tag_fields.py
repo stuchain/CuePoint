@@ -480,7 +480,7 @@ def embed_front_cover(path: PathLike, jpeg: bytes, width: int, height: int) -> s
         if tag_format == FORMAT_ID3:
             from mutagen.id3 import APIC
 
-            audio, tags = _load_id3(work, suffix)
+            audio, tags = _load_id3(work, suffix, as_stored=True)
             if tags.getall("APIC"):
                 raise _HoldsPicture()
             tags.add(
@@ -552,7 +552,7 @@ def remove_picture(path: PathLike, sha256: str) -> bool:
 
     def apply(work: Path) -> bool:
         if tag_format == FORMAT_ID3:
-            audio, tags = _load_id3(work, suffix)
+            audio, tags = _load_id3(work, suffix, as_stored=True)
             for frame in tags.getall("APIC"):
                 if picture_hash(frame.data) == sha256:
                     del tags[frame.HashKey]
@@ -636,6 +636,29 @@ def _os(path: PathLike) -> str:
     return os_path(str(path), reserve=64) or ""
 
 
+#: Frames ``update_to_v23`` would delete that a v2.3 save writes as they are.
+#: TDRC is not one: it is the date, which the conversion carries over.
+_V24_ONLY_FRAMES = (
+    "ASPI",
+    "EQU2",
+    "RVA2",
+    "SEEK",
+    "SIGN",
+    "TDEN",
+    "TDOR",
+    "TDRL",
+    "TDTG",
+    "TIPL",
+    "TMCL",
+    "TMOO",
+    "TPRO",
+    "TSOA",
+    "TSOP",
+    "TSOT",
+    "TSST",
+)
+
+
 def _load_id3(
     path: PathLike, suffix: Optional[str] = None, as_stored: bool = False
 ) -> Tuple[Any, Any]:
@@ -663,11 +686,30 @@ def _load_id3(
 
 def _save_id3(path: PathLike, audio: Any, tags: Any) -> None:
     if audio is None:
-        # An MP3 read as stored goes back in its own version (v2.3 stays v2.3).
-        version = tags.version[1] if tags.version[1] in (3, 4) else 4
-        tags.save(_os(path), v2_version=version)
+        # An MP3 read as stored goes back in its own version (v2.3 stays v2.3);
+        # a v2.2 one, which mutagen cannot write, becomes v2.4.
+        if tags.version[1] == 3:
+            _update_to_v23(tags)
+            tags.save(_os(path), v2_version=3)
+        else:
+            if tags.version[1] < 3:
+                tags.update_to_v24()
+            tags.save(_os(path), v2_version=4)
     else:
         audio.save()
+
+
+def _update_to_v23(tags: Any) -> None:
+    """Turn the v2.4 date a restore set into the TYER and TDAT v2.3 has.
+
+    mutagen's ``update_to_v23`` also deletes every frame that is new in v2.4.
+    Those a v2.3 file already held (iTunes writes TSOP and the other sort orders
+    into one) are the user's, so they are put back.
+    """
+    held = [frame for name in _V24_ONLY_FRAMES for frame in tags.getall(name)]
+    tags.update_to_v23()
+    for frame in held:
+        tags.add(frame)
 
 
 def _load_vorbis(path: PathLike, tag_format: str) -> Any:

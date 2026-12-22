@@ -534,6 +534,9 @@ def _write_id3(
         audio["TBPM"] = TBPM(encoding=encoding, text=[str(bpm).strip()])
     if genre:
         audio["TCON"] = TCON(encoding=encoding, text=[str(genre).strip()])
+    if audio.version[1] < 3:
+        # A v2.2 tag is saved as v2.4, which has no TYER: translate it.
+        audio.update_to_v24()
     audio.save(str(path), v2_version=version)
     return (STATUS_OK, None)
 
