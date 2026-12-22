@@ -75,7 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The status bar no longer says "Done" when a job failed.** A failed import shows "Could not finish · …", and nothing is claimed when the engine could not be reached (E1).
 - **The Get started guide no longer starts a match while you are signed out of Beatport.** Its button reads "Sign in to match" and starts the sign-in, like Clean's (G2).
 - Two normal graphics restarts in a long session (after sleep or a driver update) no longer switch CuePoint to slower software drawing for good, and the setting is forgotten after a launch in which the graphics process did not crash. (H1)
-- Crash reporting on Windows looks at running processes every 15 minutes, and only while the window is shown, instead of every 3 minutes. (H2)
+- Crash reporting looks at running processes every 15 minutes, and only while the window is shown, instead of every 3 minutes. (H2)
 - A settings file that could not be read once (a byte-order mark, a brief antivirus lock) or that is damaged no longer turns error reporting back on or wipes your other settings; if it cannot be read at start-up, no error reports are sent until it can. (M8)
 
 ## [1.0.6] - 2026-12-18
