@@ -126,6 +126,8 @@ PLAYBACK_OPTIONS: Tuple[str, ...] = (
     "input-default-bindings",
     "input-media-keys",
     "media-controls",
+    "ytdl",
+    "load-scripts",
 )
 #: Options waveform analysis drives mpv with (WAVE-01). A test holds this to the
 #: arguments ``cuepoint.data.audio_decode`` actually passes.

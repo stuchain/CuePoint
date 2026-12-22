@@ -1064,6 +1064,8 @@ class TestAnalysisCheck:
         required = set(fps.load_manifest().required_options)
         assert set(fps.ANALYSIS_OPTIONS) <= required
         assert set(fps.PLAYBACK_OPTIONS) <= required
+        # Playback turns these off so only files play (K4).
+        assert {"ytdl", "load-scripts"} <= set(fps.PLAYBACK_OPTIONS)
 
     def test_bands_in_their_places_pass(self, monkeypatch, tmp_path):
         module = _decode_module()
