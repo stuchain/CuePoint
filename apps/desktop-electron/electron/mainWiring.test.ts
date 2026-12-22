@@ -18,3 +18,10 @@ describe("a Play that was overtaken (Q3 review)", () => {
     expect(handler.slice(handler.indexOf("} catch (error) {"))).toContain("!playRequests.isCurrent(ticket)");
   });
 });
+
+describe("closing the recovery page (Y4 review)", () => {
+  it("ends the sign-in renewal when no main window is left", () => {
+    const closed = section("recoveryWindow = win;", "setWindowOpenHandler");
+    expect(closed).toMatch(/if \(mainWindow === null\) beatportSignIn\?\.dispose\(\);/);
+  });
+});

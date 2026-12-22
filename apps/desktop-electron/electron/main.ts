@@ -503,6 +503,8 @@ function showRecoveryPage(): void {
   recoveryWindow = win;
   win.on("closed", () => {
     if (recoveryWindow === win) recoveryWindow = null;
+    // Closed with no app window behind it: a hidden renewal window must not keep the app open (Y4).
+    if (mainWindow === null) beatportSignIn?.dispose();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (event) => event.preventDefault());
