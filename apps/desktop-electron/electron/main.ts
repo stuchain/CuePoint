@@ -1658,6 +1658,10 @@ function registerIpcHandlers(): void {
           message: queueTruncationMessage(resolved),
         };
       } catch (error) {
+        // Overtaken meanwhile: its failure says nothing about the Play that won (Q3).
+        if (!playRequests.isCurrent(ticket)) {
+          return { ok: true as const, queued: 0, total: 0, truncated: false, message: null };
+        }
         return {
           ok: false as const,
           code: (error as { code?: string }).code ?? "player-error",
