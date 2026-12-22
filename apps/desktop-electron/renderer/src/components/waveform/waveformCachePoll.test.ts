@@ -58,3 +58,49 @@ describe("analysis poll", () => {
     expect(analysis.mock.calls.length).toBeLessThanOrEqual(1);
   });
 });
+
+describe("a read left over from before the poll stopped (R3)", () => {
+  it("does not clear the mark of the newer read", async () => {
+    const scheduled: (() => void)[] = [];
+    const answers: (() => void)[] = [];
+    const analysis = vi.fn(
+      () => new Promise((resolve) => answers.push(() => resolve({ value: { analysed: 0, failed: 0 }, refusal: null }))),
+    );
+    const get = vi.fn(async (params: WaveformsQuery) => ({
+      value: {
+        width: params.width ?? null,
+        paused: false,
+        waveforms: params.track_ids.map((id) => ({
+          track_id: id,
+          state: "waiting",
+          reason: null,
+          duration_ms: null,
+          loudness: null,
+          data: null,
+          marks: null,
+        })),
+        unknown: [],
+      },
+      refusal: null,
+    }));
+    const cache = new WaveformCache({
+      bridge: () => ({ get, analysis }) as never,
+      schedule: (run) => scheduled.push(run),
+      setInterval: () => 1,
+      clearInterval: () => undefined,
+    });
+    const release = cache.show([1], QUERY);
+    while (scheduled.length) scheduled.shift()!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    void cache.poll();
+    // Nothing is shown any more, so following stops; then the track is shown again.
+    release();
+    cache.show([1], QUERY);
+    void cache.poll();
+    expect(analysis).toHaveBeenCalledTimes(2);
+    answers[0]!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    void cache.poll();
+    expect(analysis).toHaveBeenCalledTimes(2);
+  });
+});

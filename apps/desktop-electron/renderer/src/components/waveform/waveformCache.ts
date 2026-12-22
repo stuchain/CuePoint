@@ -159,7 +159,7 @@ export class WaveformCache {
   private flushScheduled = false;
   private poller: unknown = null;
   private lastFinished: number | null = null;
-  private polling = false;
+  private polling: object | null = null;
   private lastRefresh = Number.NEGATIVE_INFINITY;
   private generation = 0;
 
@@ -354,7 +354,7 @@ export class WaveformCache {
       this.poller = null;
       this.lastFinished = null;
       // A read that never answered must not block the next time we follow.
-      this.polling = false;
+      this.polling = null;
     }
   }
 
@@ -366,8 +366,9 @@ export class WaveformCache {
     const analysis = this.bridge()?.analysis;
     if (!analysis) return;
     // A slow engine must not collect a request per tick: skip while one is out.
-    if (this.polling) return;
-    this.polling = true;
+    if (this.polling !== null) return;
+    const mine = {};
+    this.polling = mine;
     let status: WaveformAnalysisStatus;
     try {
       const answer = await analysis();
@@ -376,7 +377,8 @@ export class WaveformCache {
     } catch {
       return;
     } finally {
-      this.polling = false;
+      // Only its own mark: a read left over from an earlier follow must not clear the newer one.
+      if (this.polling === mine) this.polling = null;
     }
     const finished = status.analysed + status.failed;
     const moved = this.lastFinished === null || finished !== this.lastFinished;
