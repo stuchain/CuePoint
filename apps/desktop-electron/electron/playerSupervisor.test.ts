@@ -633,6 +633,48 @@ describe("transport", () => {
     expect(clients[0].commands).toContainEqual(["set_property", "pause", true]);
   });
 
+  describe("pausing while a track is still loading", () => {
+    /** Play a track whose `loadfile` answers only when `answer` is called. */
+    async function loading() {
+      const { supervisor, clients } = harness();
+      await supervisor.play("/music/a.flac");
+      let answer!: () => void;
+      clients[0].loadGates.push(new Promise<void>((resolve) => (answer = resolve)));
+      const played = supervisor.play("/music/b.flac");
+      await vi.waitFor(() => expect(clients[0].commands).toContainEqual(["loadfile", "/music/b.flac", "replace"]));
+      const pauses = () => clients[0].commands.filter((c) => c[1] === "pause").map((c) => c[2]);
+      return { supervisor, played, answer, pauses };
+    }
+
+    it("keeps a pause pressed before mpv has answered the load", async () => {
+      const { supervisor, played, answer, pauses } = await loading();
+      await supervisor.pause();
+      answer();
+      await played;
+      expect(pauses().at(-1)).toBe(true);
+      expect(supervisor.getSnapshot().playback).toMatchObject({ paused: true, playing: false });
+    });
+
+    it("keeps the last of a pause and a resume pressed meanwhile", async () => {
+      const { supervisor, played, answer, pauses } = await loading();
+      await supervisor.pause();
+      await supervisor.resume();
+      answer();
+      await played;
+      expect(pauses().at(-1)).toBe(false);
+      expect(supervisor.getSnapshot().playback).toMatchObject({ paused: false, playing: true });
+    });
+
+    it("still starts a track played after a pause", async () => {
+      const { supervisor, played, answer, pauses } = await loading();
+      answer();
+      await played;
+      await supervisor.pause();
+      await supervisor.play("/music/c.flac");
+      expect(pauses().at(-1)).toBe(false);
+    });
+  });
+
   describe("pause position", () => {
     it("pushes one paused snapshot carrying mpv's settled time-pos, not the last throttled one", async () => {
       const { supervisor, clients } = track(harness());

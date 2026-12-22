@@ -344,6 +344,8 @@ export class PlayerSupervisor {
   /** A pause is reading mpv's settled position; nothing is pushed until it has. */
   private pauseSettling = false;
   private pauseToken = 0;
+  /** Counts the pauses and resumes asked for, so a load can tell one came while it was in flight. */
+  private pauseRequests = 0;
   /** Hands a `time-pos` that arrives while a pause settles to that settle. */
   private pauseEvent: ((value: number) => void) | null = null;
   /** Counts `play` and `stopPlayback`, so a seek can tell its track was replaced. */
@@ -1360,6 +1362,7 @@ export class PlayerSupervisor {
     this.seekTarget = null;
     this.releasePause();
     this.trackEpoch += 1;
+    const pauseRequests = this.pauseRequests;
     this.playback = {
       ...this.playback,
       filePath,
@@ -1401,8 +1404,9 @@ export class PlayerSupervisor {
     if (this.opening === opening && this.openingEntryId === undefined) {
       this.openingEntryId = entryId ?? null;
     }
-    // A reacquire has already set the pause it wants.
-    if (!resume) await client.setPaused(false);
+    // A reacquire has already set the pause it wants, and a pause pressed while the file was
+    // loading is newer than this play: undoing it would leave the track running.
+    if (!resume && this.pauseRequests === pauseRequests) await client.setPaused(false);
     return entryId;
   }
 
@@ -1463,6 +1467,7 @@ export class PlayerSupervisor {
 
   private async setPaused(paused: boolean): Promise<void> {
     const client = this.requireClient();
+    this.pauseRequests += 1;
     await client.setPaused(paused);
     this.playback = { ...this.playback, paused, playing: !paused && this.playback.filePath !== null };
     if (paused) {
