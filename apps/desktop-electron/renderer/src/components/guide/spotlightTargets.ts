@@ -22,11 +22,13 @@ export interface ShowMeTarget {
   tipFor?: (found: HTMLElement) => { title: string; text: string } | null;
 }
 
-/** The first control on screen whose text is `text` (and, when given, that matches `within`). */
+/** The first control on screen, outside the guide, whose text is `text` (and, when given, that matches `within`). */
 function buttonCalled(text: string, within?: string): HTMLElement | null {
   const scope: ParentNode = within ? (document.querySelector(within) ?? document) : document;
   for (const button of scope.querySelectorAll<HTMLElement>("button")) {
     if (button.textContent?.trim() !== text) continue;
+    // The guide panel has buttons named like a page's ("Sign in to match"): never point at those (G1).
+    if (button.closest(".cp-guide")) continue;
     if (inHiddenPage(button) || !isShown(button)) continue;
     return button;
   }
@@ -70,7 +72,7 @@ export const SHOW_ME: Partial<Record<GuideStepId, ShowMeTarget>> = {
       found.textContent?.trim() === SIGN_IN_TO_MATCH_LABEL
         ? {
             title: "Sign in to match",
-            text: "You are signed out of Beatport, so matching cannot start. Press this to sign in, then tick a playlist and press Match.",
+            text: `You are signed out of Beatport, so matching cannot start. Press this to sign in, then tick a playlist and press ${MATCH_TICKED_LABEL}.`,
           }
         : null,
   },

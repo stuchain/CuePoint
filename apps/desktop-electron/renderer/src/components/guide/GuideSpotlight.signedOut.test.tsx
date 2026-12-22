@@ -6,9 +6,9 @@ import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { SIGN_IN_TO_MATCH_LABEL } from "../../screens/clean/match/matchPlaylists";
+import { MATCH_TICKED_LABEL, SIGN_IN_TO_MATCH_LABEL } from "../../screens/clean/match/matchPlaylists";
 import { GuideSpotlight } from "./GuideSpotlight";
-import { endShowMe, showMe } from "./spotlightTargets";
+import { endShowMe, SHOW_ME, showMe } from "./spotlightTargets";
 
 afterEach(() => {
   act(() => endShowMe());
@@ -29,5 +29,28 @@ describe("Show me on Match while signed out (G1)", () => {
     const tip = await screen.findByRole("group", { name: "Show me" }, { timeout: 3000 });
     expect(tip).not.toHaveTextContent("Open Clean's Playlists first");
     expect(document.querySelector(".cp-spotlight__outline")).not.toBeNull();
+  });
+});
+
+describe("Show me on Match with the guide's own button on screen (G1 review)", () => {
+  it("points at Clean's button, not the guide panel's", async () => {
+    render(
+      <MemoryRouter initialEntries={["/clean"]}>
+        <aside className="cp-guide">
+          <button type="button">{SIGN_IN_TO_MATCH_LABEL}</button>
+        </aside>
+        <button type="button" data-testid="clean">
+          {SIGN_IN_TO_MATCH_LABEL}
+        </button>
+        <GuideSpotlight />
+      </MemoryRouter>,
+    );
+    expect(SHOW_ME.match?.find()).toBe(screen.getByTestId("clean"));
+  });
+
+  it("names the button to press as it reads", () => {
+    const button = document.createElement("button");
+    button.textContent = SIGN_IN_TO_MATCH_LABEL;
+    expect(SHOW_ME.match?.tipFor?.(button)?.text).toContain(`press ${MATCH_TICKED_LABEL}.`);
   });
 });
