@@ -401,14 +401,16 @@ export function ReviewTab({
       setChoosing(true);
       try {
         await decide({ decision: "accept", track_id: row.track_id, candidate_id: candidateId });
-        setSaid(`Using this match for “${row.title}”: it will be synced.`);
+        const using = `Using this match for “${row.title}”: it will be synced.`;
+        setSaid(using);
         reread();
         onChanged();
         // The decision is made: the panel moves on to the next track that waits (Shift stays on this one).
         // With none left the panel closes, so it does not stay on the decided track (W2).
         if (!stay && panel !== null && !goToNextToCheck(row.track_id)) {
           setPanel(null);
-          setSaid("Nothing left to check.");
+          // One sentence: a second one would replace the first before it is read out.
+          setSaid(`${using} Nothing left to check.`);
         }
       } catch (cause) {
         reportUnexpected(cause);

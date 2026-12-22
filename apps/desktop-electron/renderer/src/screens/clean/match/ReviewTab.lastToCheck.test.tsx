@@ -60,6 +60,9 @@ describe("W: Use this match on the last track to check, under To check only", ()
     const still = screen.queryByRole("complementary", { name: /^Candidates for / });
     const position = still?.querySelector(".review-panel__position")?.textContent ?? null;
     expect(position, `panel still open at "${position}"`).toBeNull();
+    // Both facts in one sentence of the live region: the second must not replace the first.
+    const live = document.querySelector(".review__live");
+    expect(live).toHaveTextContent(/Using this match for .*it will be synced\. Nothing left to check\./);
   });
 
   it("the stale panel offers Use this match again, so the decided track is decided twice", async () => {
