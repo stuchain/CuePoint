@@ -111,3 +111,31 @@ def test_a_different_error_on_the_same_route_is_still_reported(engine, monkeypat
         _get(engine, "/api/v1/waveforms/analysis")
     sentry_sdk.flush(timeout=5)
     assert len(_Recorder.events) == 2
+
+
+def _raise_here(message: str) -> RuntimeError:
+    try:
+        raise RuntimeError(message)
+    except RuntimeError as exc:
+        return exc
+
+
+def _raise_there(message: str) -> RuntimeError:
+    try:
+        raise RuntimeError(message)
+    except RuntimeError as exc:
+        return exc
+
+
+def test_the_same_failure_in_two_job_types_is_reported_for_each(engine):
+    for job_type in ("waveforms", "file_check", "waveforms"):
+        engine_reporting.report_unexpected(_raise_here("boom"), job_type=job_type)
+    sentry_sdk.flush(timeout=5)
+    assert len(_Recorder.events) == 2
+
+
+def test_the_same_message_from_two_places_is_reported_for_each(engine):
+    for make in (_raise_here, _raise_there, _raise_here):
+        engine_reporting.report_unexpected(make("boom"), route="/api/v1/x")
+    sentry_sdk.flush(timeout=5)
+    assert len(_Recorder.events) == 2

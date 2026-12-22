@@ -292,22 +292,36 @@ def is_refusal(
     return isinstance(exc, JobTypeBusyError)
 
 
+def _raised_at(exc: BaseException) -> str:
+    """``file:line`` of the innermost traceback frame, or "" when never raised."""
+    trace = exc.__traceback__
+    if trace is None:
+        return ""
+    while trace.tb_next is not None:
+        trace = trace.tb_next
+    return f"{trace.tb_frame.f_code.co_filename}:{trace.tb_lineno}"
+
+
 def _capture_key(
-    exc: BaseException, route: Optional[str] = None
-) -> tuple[str, str, str]:
-    """What makes two failures the same report: type, message and route, not the object.
+    exc: BaseException,
+    route: Optional[str] = None,
+    job_type: Optional[str] = None,
+) -> tuple[str, str, str, str]:
+    """What makes two failures the same report, rather than the exception object.
 
-    Each failing request raises a fresh exception, so the object's identity would send one
-    report per retry of a request that keeps failing; Electron's main process and the window
-    report one error once per launch the same way.
+    Type, message, the line that raised it, and the route, or for a job (which has none) its
+    type. Each failing request raises a fresh exception, so the object's identity would send
+    one report per retry; Electron's main process and the window report one error once per
+    launch the same way.
     """
-    return (type(exc).__name__, str(exc)[:200], route or "")
+    where = route or (f"job:{job_type}" if job_type else "")
+    return (type(exc).__name__, str(exc)[:200], where, _raised_at(exc))
 
 
-def _event_route(event: Mapping[str, Any]) -> Optional[str]:
+def _event_tag(event: Mapping[str, Any], name: str) -> Optional[str]:
     tags = event.get("tags")
-    route = tags.get("route") if isinstance(tags, dict) else None
-    return route if isinstance(route, str) else None
+    value = tags.get(name) if isinstance(tags, dict) else None
+    return value if isinstance(value, str) else None
 
 
 def _remember_capture(event: Mapping[str, Any], hint: Mapping[str, Any] | None) -> None:
@@ -317,8 +331,11 @@ def _remember_capture(event: Mapping[str, Any], hint: Mapping[str, Any] | None) 
         return
     if not isinstance(event_id, str):
         return
+    key = _capture_key(
+        exc_info[1], _event_tag(event, "route"), _event_tag(event, "job_type")
+    )
     with _lock:
-        _captured[_capture_key(exc_info[1], _event_route(event))] = event_id
+        _captured[key] = event_id
         while len(_captured) > _CAPTURED_LIMIT:
             _captured.popitem(last=False)
 
@@ -579,7 +596,7 @@ def report_unexpected(
         import sentry_sdk
 
         with _lock:
-            known = _captured.get(_capture_key(exc, route)) or _captured.get(
+            known = _captured.get(_capture_key(exc, route, job_type)) or _captured.get(
                 _capture_key(exc)
             )
         if known:
@@ -609,10 +626,10 @@ def _hold_report(exc: BaseException, **context: Any) -> None:
     with _lock:
         if not _pending or len(_pending_reports) >= MAX_PENDING_REPORTS:
             return
-        route = context.get("route")
-        key = _capture_key(exc, route)
+        key = _capture_key(exc, context.get("route"), context.get("job_type"))
         if any(
-            _capture_key(held, held_context.get("route")) == key
+            _capture_key(held, held_context.get("route"), held_context.get("job_type"))
+            == key
             for held, held_context in _pending_reports
         ):
             return
