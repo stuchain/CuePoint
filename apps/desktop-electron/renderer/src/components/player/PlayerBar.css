@@ -32,9 +32,10 @@
  */
 .cp-player-bar {
   /* D27: the transport is ~36 px (a control and a half), the title outranks it; the right cluster is a
-     square the icon fits (M75): the control height, never under the lg icon. Both follow --scale. */
+     square the icon fits (M75): the control height, never under the lg icon or the 24px target floor,
+     which the snapped icon misses at 125% (--dpr 1.25). Both follow --scale. */
   --player-transport: round(nearest, calc(36px * var(--scale)), 1px);
-  --player-cluster: max(var(--control-height), var(--icon-size-lg));
+  --player-cluster: max(var(--control-height), var(--icon-size-lg), var(--target-min));
   display: flex;
   flex-wrap: wrap;
   align-items: center;

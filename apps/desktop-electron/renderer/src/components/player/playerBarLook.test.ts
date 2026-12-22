@@ -47,7 +47,7 @@ describe("the player bar keeps its look", () => {
     expect(standard["color"]).toBe("var(--fg-muted)");
     expect(standard["min-width"]).toBe("var(--player-cluster)");
     expect(standard["min-height"]).toBe("var(--player-cluster)");
-    expect(ruleDecls(playerBar, ".cp-player-bar")["--player-cluster"]).toBe("max(var(--control-height), var(--icon-size-lg))");
+    expect(ruleDecls(playerBar, ".cp-player-bar")["--player-cluster"]).toBe("max(var(--control-height), var(--icon-size-lg), var(--target-min))");
     expect(standard["padding"]).toBe("0");
   });
 
