@@ -51,7 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Arabic and Hebrew titles no longer jumble next to keys and counts in the track tables and the key wheel's caption, and long ones are cut off at the right end. (A7)
 - A button that is working (Match, Save, Follow, Sign in, Check for updates) no longer drops keyboard focus to the page while it works; it looks disabled and ignores clicks but stays in the Tab order. (A6)
 - Name filters in Clean's playlists, the pickers, Discover's scope dialog and genre list, and suggestions now ignore accents, so "cafe" finds "Café" and "ame" finds "Âme". (A5)
-- Pressing Reset to defaults in Settings no longer drops keyboard focus when the button goes away; focus moves to the notification's Undo. (A3)
+- Pressing Reset to defaults in Settings no longer drops keyboard focus when the button goes away; focus moves to the notification's Undo, and to the section's heading once the notification goes. (A3)
 - After jumping into a notification with Alt+T, pressing Undo or the close button now puts keyboard focus back where it was instead of dropping it to the page. (A2)
 - Pressing Escape in a search box inside a dialog now clears the search instead of closing the dialog. The search box's clear button keeps focus in the box, and the selection bar's clear button moves focus to Select all or the table. (A1, A4)
 - The waveform progress check no longer stacks requests while the engine is slow. (R3)

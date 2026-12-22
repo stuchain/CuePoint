@@ -1,3 +1,5 @@
+import type { MouseEvent } from "react";
+
 import { Button, useToast } from "../components";
 
 interface ResetToDefaultsProps {
@@ -19,13 +21,16 @@ export function ResetToDefaults({ section, onReset, atDefaults = false }: ResetT
   const { push, focusNewest } = useToast();
   if (atDefaults) return null;
 
-  const reset = () => {
+  const reset = (event: MouseEvent<HTMLButtonElement>) => {
+    // The section's heading stays when the button goes: where focus returns after the toast (A3).
+    const button = event.currentTarget;
+    const place = button.closest("section")?.querySelector<HTMLElement>("h2, h3, h4") ?? button.parentElement;
+    place?.setAttribute("tabindex", "-1");
     const undo = onReset();
     push(`${section} reset`, "info", { label: "Undo", onClick: undo });
     // The button is drawn only while a value differs, so it goes away with this press: focus moves
     // to the notification's Undo before it does, instead of falling to the page (A3).
-    focusNewest();
-    window.setTimeout(focusNewest, 0);
+    window.setTimeout(() => focusNewest(place ?? undefined), 0);
   };
 
   return (

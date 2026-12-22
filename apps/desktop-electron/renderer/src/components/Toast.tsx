@@ -65,8 +65,12 @@ interface ToastContextValue {
   dismissKey: (key: string) => void;
   /** Close every toast still showing: the window is about to be, or has just stopped being, a different screen. */
   dismissAll: () => void;
-  /** Moves focus to the newest toast's action (or its close button), so Undo is reachable from the keyboard (M456). False when none shows. */
-  focusNewest: () => boolean;
+  /**
+   * Moves focus to the newest toast's action (or its close button), so Undo is reachable from the
+   * keyboard (M456). False when none shows. `returnTo` is where focus goes when the toast goes
+   * away, for a caller whose focused control is about to be removed; left out, it is where focus is.
+   */
+  focusNewest: (returnTo?: HTMLElement) => boolean;
   /**
    * Presses Undo on the newest toast that offers one: Ctrl+Z and Edit › Undo (M456). Only an undo
    * action (`data-undo`) is ever pressed, never another action. False when no toast offers Undo.
@@ -166,11 +170,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     return shown && shown.length > 0 ? shown[shown.length - 1] : undefined;
   }, []);
 
-  const focusNewest = useCallback(() => {
+  const focusNewest = useCallback((returnTo?: HTMLElement) => {
     const toast = newestToast();
     if (!toast) return false;
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body && !stack.current?.contains(active)) {
+    if (returnTo) {
+      cameFrom.current = returnTo;
+    } else if (active instanceof HTMLElement && active !== document.body && !stack.current?.contains(active)) {
       cameFrom.current = active;
     }
     // Its action when it has one (Undo), else its close button.
@@ -210,7 +216,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const stackNode = (
-    <div className="cp-toast-stack" aria-live="polite" ref={stack} data-in-dialog={host ? "" : undefined}>
+    <div
+      className="cp-toast-stack"
+      aria-live="polite"
+      ref={stack}
+      data-in-dialog={host ? "" : undefined}
+      onBlur={(event) => {
+        // Focus moved out of the notifications: where it came from is no longer where to go back to.
+        // The window losing focus leaves the button focused, and keeps it.
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        if (document.activeElement !== event.target) cameFrom.current = null;
+      }}
+    >
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} onGone={remove} />
       ))}

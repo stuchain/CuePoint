@@ -39,3 +39,25 @@ describe("A2: focus after a toast reached with Alt+T", () => {
     expect(document.activeElement).toBe(opener);
   });
 });
+
+describe("A2: an old origin is forgotten once focus has left the notifications", () => {
+  it("does not jump back to it from a toast reached another way", async () => {
+    const user = userEvent.setup();
+    render(
+      <ToastProvider>
+        <Grab />
+        <button type="button">Somewhere else</button>
+      </ToastProvider>,
+    );
+    const opener = screen.getByRole("button", { name: "Row in the table" });
+    opener.focus();
+    act(() => api.push("Removed 3 tracks.", "info", { label: "Undo", onClick: vi.fn() }));
+    act(() => {
+      api.focusNewest();
+    });
+    act(() => screen.getByRole("button", { name: "Somewhere else" }).focus());
+    act(() => screen.getByRole("button", { name: "Undo" }).focus());
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).not.toBe(opener);
+  });
+});
