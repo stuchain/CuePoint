@@ -33,9 +33,9 @@ from cuepoint.core.mix_parser import (
     _extract_remixer_names_from_title,
     _parse_mix_flags,
 )
+from cuepoint.core.settings_overlay import settings_view as _settings
 from cuepoint.core.text_processing import normalize_text, sanitize_title_for_search
 from cuepoint.data.rekordbox import extract_artists_from_title
-from cuepoint.models.config import SETTINGS
 
 
 def _ordered_unique(seq: List[str]) -> List[str]:
@@ -342,40 +342,40 @@ def make_search_queries(
 
     # Title grams (linear prefixes only if configured)
     words_all = _word_tokens_local(t_clean)
-    if SETTINGS.get("LINEAR_PREFIX_ONLY", False):
+    if _settings.get("LINEAR_PREFIX_ONLY", False):
         uni = (
             [words_all[0]]
             if (
                 words_all
-                and SETTINGS.get("TITLE_GRAM_MAX", 3) >= 1
+                and _settings.get("TITLE_GRAM_MAX", 3) >= 1
                 and words_all[0] not in STOP
             )
             else []
         )
         bi = (
             _title_prefixes(words_all, k_min=2, k_max=2)
-            if SETTINGS.get("TITLE_GRAM_MAX", 3) >= 2
+            if _settings.get("TITLE_GRAM_MAX", 3) >= 2
             else []
         )
         tri = (
             _title_prefixes(words_all, k_min=3, k_max=3)
-            if SETTINGS.get("TITLE_GRAM_MAX", 3) >= 3
+            if _settings.get("TITLE_GRAM_MAX", 3) >= 3
             else []
         )
     else:
         uni = (
             [w for w in words_all if w not in STOP]
-            if SETTINGS.get("TITLE_GRAM_MAX", 3) >= 1
+            if _settings.get("TITLE_GRAM_MAX", 3) >= 1
             else []
         )
         bi = (
             [" ".join(words_all[i : i + 2]) for i in range(len(words_all) - 1)]
-            if SETTINGS.get("TITLE_GRAM_MAX", 3) >= 2
+            if _settings.get("TITLE_GRAM_MAX", 3) >= 2
             else []
         )
         tri = (
             [" ".join(words_all[i : i + 3]) for i in range(len(words_all) - 2)]
-            if SETTINGS.get("TITLE_GRAM_MAX", 3) >= 3
+            if _settings.get("TITLE_GRAM_MAX", 3) >= 3
             else []
         )
 
@@ -431,9 +431,9 @@ def make_search_queries(
                 remixer_variants.append(f"{rn} remix")
         a_variants = _ordered_unique_local(remixer_variants + a_variants)
 
-        if SETTINGS.get("ALLOW_GENERIC_ARTIST_REMIX_HINTS", False) and _parse_mix_flags(
-            original_title or ""
-        ).get("is_remix"):
+        if _settings.get(
+            "ALLOW_GENERIC_ARTIST_REMIX_HINTS", False
+        ) and _parse_mix_flags(original_title or "").get("is_remix"):
             for tok in toks:
                 a_variants.append(f"{tok} remix")
 
@@ -715,7 +715,7 @@ def make_search_queries(
                     _add(f'"{base_title_no_remix}" {r}')
                 # Also try with "remix" suffix (unquoted)
                 _add(f"{base_title_no_remix} {r} remix")
-                if SETTINGS.get("REVERSE_REMIX_HINTS", True):
+                if _settings.get("REVERSE_REMIX_HINTS", True):
                     _add(f"{r} remix {base_title_no_remix}")
                     if len(base_title_no_remix.split()) >= 1:
                         _add(f'{r} remix "{base_title_no_remix}"')
@@ -733,9 +733,9 @@ def make_search_queries(
                 for rr in rr_variants:
                     if rr.strip():
                         _add(f"{tb} {rr}")
-                        if SETTINGS.get("PRIORITY_REVERSE_STAGE", True) or SETTINGS.get(
-                            "REVERSE_REMIX_HINTS", True
-                        ):
+                        if _settings.get(
+                            "PRIORITY_REVERSE_STAGE", True
+                        ) or _settings.get("REVERSE_REMIX_HINTS", True):
                             _add(f"{rr} {tb}")
 
     # PRIORITY STAGE 0.8: Quoted full title variations
@@ -778,7 +778,7 @@ def make_search_queries(
         tb_q = (
             f'"{tb}"'
             if (
-                SETTINGS.get("QUOTED_TITLE_VARIANT", False)
+                _settings.get("QUOTED_TITLE_VARIANT", False)
                 and (has_parens or single_word_title)
             )
             else None
@@ -789,7 +789,7 @@ def make_search_queries(
             _add(f"{_Q(tb)} {a}")
             if tb_q:
                 _add(f"{tb_q} {a}")
-            if SETTINGS.get("PRIORITY_REVERSE_STAGE", True) or SETTINGS.get(
+            if _settings.get("PRIORITY_REVERSE_STAGE", True) or _settings.get(
                 "REVERSE_ORDER_QUERIES", False
             ):
                 _add(f"{a} {tb}")
@@ -803,7 +803,7 @@ def make_search_queries(
                 _add(f"{_Q(tb)} {a}")
                 if tb_q:
                     _add(f"{tb_q} {a}")
-                if SETTINGS.get("PRIORITY_REVERSE_STAGE", True) or SETTINGS.get(
+                if _settings.get("PRIORITY_REVERSE_STAGE", True) or _settings.get(
                     "REVERSE_ORDER_QUERIES", False
                 ):
                     _add(f"{a} {tb}")
@@ -822,8 +822,8 @@ def make_search_queries(
                     f"{_Q(tb)} {_Q(av)}",
                 ):
                     _add(q)
-                allow_rev = SETTINGS.get("REVERSE_ORDER_QUERIES", False)
-                if (not allow_rev) and SETTINGS.get("REVERSE_REMIX_HINTS", True):
+                allow_rev = _settings.get("REVERSE_ORDER_QUERIES", False)
+                if (not allow_rev) and _settings.get("REVERSE_REMIX_HINTS", True):
                     av_key = av.lower().strip()
                     if av_key in (
                         set(v.lower().strip() for v in remixers_from_title or [])
@@ -839,19 +839,19 @@ def make_search_queries(
                         _add(q)
             else:
                 if (not a_in) or (
-                    not SETTINGS.get("FULL_TITLE_WITH_ARTIST_ONLY", False)
+                    not _settings.get("FULL_TITLE_WITH_ARTIST_ONLY", False)
                 ):
                     for q in (tb, _Q(tb)):
                         _add(q)
 
     # (2) Grams only when FULL_TITLE_WITH_ARTIST_ONLY is False
-    if not SETTINGS.get("FULL_TITLE_WITH_ARTIST_ONLY", False):
+    if not _settings.get("FULL_TITLE_WITH_ARTIST_ONLY", False):
         for g in grams_all:
             for q in (g, _Q(g)):
                 _add(q)
 
-        if SETTINGS.get("CROSS_TITLE_GRAMS_WITH_ARTISTS", True):
-            if SETTINGS.get("CROSS_SMALL_ONLY", True):
+        if _settings.get("CROSS_TITLE_GRAMS_WITH_ARTISTS", True):
+            if _settings.get("CROSS_SMALL_ONLY", True):
                 uni_small = [w for w in words_all if w not in STOP]
                 bi_small = [
                     " ".join(words_all[i : i + 2]) for i in range(len(words_all) - 1)
@@ -871,7 +871,7 @@ def make_search_queries(
                         f"{_Q(g)} {_Q(av)}",
                     ):
                         _add(q)
-                    if SETTINGS.get("REVERSE_ORDER_QUERIES", False):
+                    if _settings.get("REVERSE_ORDER_QUERIES", False):
                         for q in (
                             f"{av} {g}",
                             f"{_Q(av)} {g}",
@@ -892,7 +892,7 @@ def make_search_queries(
                         _add(q)
 
     # Apply cap if configured
-    max_queries = SETTINGS.get("MAX_QUERIES_PER_TRACK", 200)
+    max_queries = _settings.get("MAX_QUERIES_PER_TRACK", 200)
     if max_queries and len(queries) > max_queries:
         queries = queries[:max_queries]
 

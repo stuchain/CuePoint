@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A search result that only pretends to be a Beatport page is no longer read as a Beatport track (K1).** Links must be on beatport.com itself, and a page that redirects elsewhere is ignored, so CuePoint never fetches another site's page.
 - **The command-line tool now looks for a relative `--xml` where you ran it (X3).** It used to look in the CuePoint folder; the default output folder for `--verify-outputs` is now also relative to where you ran it.
 - Removed two title-similarity rules in matching that could never run (C10); matching results are unchanged.
-- **The command-line `--auto-research` option now searches harder (C9).** The second pass with a bigger time budget and query count used to repeat the same search; its settings now reach the matcher for those tracks only.
+- **The command-line `--auto-research` option now searches harder (C9).** The second pass with a bigger time budget and query count used to repeat the same search; its settings, including the larger number of queries, now apply to those tracks only.
 - **The command-line CSV's Camelot key column is filled for signed-in matches (C8).** Keys written as "Am" or "F#m" are now converted, not left blank.
 - **A new match no longer fetches the same Beatport page twice (P2).** The extra request only added to the rate-limit load when signed out.
 - **A search cut short by a rate limit or a lost connection is no longer saved as "No match found" (N4).** The track is marked as a failed search, so "match the rest" tries it again. A blocked page keeps its old rule.

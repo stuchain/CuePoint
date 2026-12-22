@@ -36,6 +36,8 @@ from cuepoint.core.mix_parser import (
     _parse_mix_flags,
 )
 from cuepoint.core.query_generator import _artist_tokens
+from cuepoint.core.settings_overlay import settings_override
+from cuepoint.core.settings_overlay import settings_view as _settings
 from cuepoint.core.text_processing import (
     _artist_token_overlap,
     normalize_text,
@@ -53,34 +55,9 @@ from cuepoint.data.beatport import (
     track_urls,
 )
 from cuepoint.models.beatport_candidate import BeatportCandidate
-from cuepoint.models.config import NEAR_KEYS, SETTINGS
+from cuepoint.models.config import NEAR_KEYS
 from cuepoint.utils.performance import performance_collector
 from cuepoint.utils.utils import tlog, vlog
-
-#: Settings one track's search uses in place of the global ones (C9). A context
-#: variable, not a change to ``SETTINGS``: tracks are matched in parallel.
-_overrides: contextvars.ContextVar[Optional[Dict[str, Any]]] = contextvars.ContextVar(
-    "cuepoint_matcher_settings", default=None
-)
-
-
-class _SettingsView:
-    """``SETTINGS`` as this search sees it: its own overrides first."""
-
-    def get(self, key: str, default: Any = None) -> Any:
-        override = _overrides.get()
-        if override is not None and key in override:
-            return override[key]
-        return SETTINGS.get(key, default)
-
-    def __getitem__(self, key: str) -> Any:
-        override = _overrides.get()
-        if override is not None and key in override:
-            return override[key]
-        return SETTINGS[key]
-
-
-_settings = _SettingsView()
 
 
 def _norm_key(k: Optional[str]) -> Optional[str]:
@@ -502,11 +479,16 @@ def best_beatport_match(
 ]:
     """Find the best Beatport match for a track (see ``_best_beatport_match``).
 
-    ``settings`` are used for this search only, over the global ``SETTINGS``,
-    which are never changed (C9).
+    Args:
+        settings: Used for this search only, over the global ``SETTINGS``,
+            which are never changed (C9). The other arguments are those of
+            ``_best_beatport_match``.
+
+    Returns:
+        The best candidate (or None), all candidates, the query audit and the
+        index of the last query run.
     """
-    token = _overrides.set(dict(settings) if settings else None)
-    try:
+    with settings_override(settings):
         return _best_beatport_match(
             idx=idx,
             track_title=track_title,
@@ -519,8 +501,6 @@ def best_beatport_match(
             input_generic_phrases=input_generic_phrases,
             original_title=original_title,
         )
-    finally:
-        _overrides.reset(token)
 
 
 def _best_beatport_match(

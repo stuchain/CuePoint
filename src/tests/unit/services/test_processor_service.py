@@ -1493,3 +1493,33 @@ class TestPerTrackSettings:
         assert seen == {"cap": base + 20, "global_cap": base}
         assert SETTINGS["MAX_QUERIES_PER_TRACK"] == base
         assert matcher._settings.get("MAX_QUERIES_PER_TRACK") == base
+
+    def test_enhanced_settings_also_raise_the_query_cap_when_writing_queries(self):
+        from cuepoint.core import matcher
+        from cuepoint.models.config import SETTINGS
+        from cuepoint.services.matcher_service import MatcherService
+
+        seen = {}
+
+        def fake_search(**kwargs):
+            seen["queries"] = len(kwargs["queries"])
+            return (None, [], [], 0)
+
+        config = Mock()
+        config.get.side_effect = lambda key, default=None: default
+        service = ProcessorService(
+            beatport_service=Mock(),
+            matcher_service=MatcherService(),
+            logging_service=Mock(),
+            config_service=config,
+        )
+        track = Track(
+            title="Never Sleep Again Tonight (Keinemusik Extended Remix)",
+            artist="Tim Green, Adam Port, Rampa, Black Coffee",
+        )
+        enhanced = {**SETTINGS, "MAX_QUERIES_PER_TRACK": 60}
+        with patch.object(matcher, "_best_beatport_match", fake_search):
+            service.process_track(1, track, enhanced)
+            assert seen["queries"] > 40
+            service.process_track(1, track)
+            assert seen["queries"] <= 40

@@ -22,6 +22,7 @@ from cuepoint.core.mix_parser import (
     _parse_mix_flags,
 )
 from cuepoint.core.query_generator import make_search_queries
+from cuepoint.core.settings_overlay import settings_override
 from cuepoint.core.text_processing import sanitize_title_for_search
 from cuepoint.data import search_health
 from cuepoint.data.playlist_file import parse_m3u, read_title_artist_from_file
@@ -279,12 +280,24 @@ class ProcessorService(IProcessorService):
                 f"[{idx}] Artists inferred from title for scoring; search is title-only"
             )
 
-        # Generate queries
-        queries = make_search_queries(
-            title_for_search,
-            ("" if title_only_search else artists_for_scoring),
-            original_title=track.title,
+        # Settings this call was given that differ from the global ones reach the
+        # query writer and the matcher for this track only (C9); the global settings are never changed.
+        matcher_settings = {
+            key: value
+            for key, value in effective_settings.items()
+            if key in SETTINGS and value is not None and SETTINGS[key] != value
+        }
+        extra_kwargs: Dict[str, Any] = (
+            {"settings": matcher_settings} if matcher_settings else {}
         )
+
+        # Generate queries
+        with settings_override(matcher_settings):
+            queries = make_search_queries(
+                title_for_search,
+                ("" if title_only_search else artists_for_scoring),
+                original_title=track.title,
+            )
 
         self.logging_service.debug(f"[{idx}] Generated {len(queries)} queries")
 
@@ -295,18 +308,10 @@ class ProcessorService(IProcessorService):
         # Execute matching
         min_accept_score = effective_settings.get("MIN_ACCEPT_SCORE", 70)
 
-        # Settings this call was given that differ from the global ones reach the
-        # matcher for this track only (C9); the global settings are never changed.
-        matcher_settings = {
-            key: value
-            for key, value in effective_settings.items()
-            if key in SETTINGS and SETTINGS[key] != value
-        }
-        extra_kwargs: Dict[str, Any] = (
-            {"settings": matcher_settings} if matcher_settings else {}
-        )
-
-        with search_health.collect() as search_failures:
+        with (
+            settings_override(matcher_settings),
+            search_health.collect() as search_failures,
+        ):
             best, all_candidates, queries_audit, last_qidx = (
                 self.matcher_service.find_best_match(
                     **extra_kwargs,
