@@ -346,3 +346,10 @@ describe("SuggestInput", () => {
     if (active) expect(document.getElementById(active)).not.toBeNull();
   });
 });
+
+describe("an accented suggestion typed without its accent", () => {
+  it("is still offered", () => {
+    expect(matchSuggestions([{ value: "Café", label: "Café" }], "cafe").map((i) => i.value)).toEqual(["Café"]);
+    expect(matchSuggestions([{ value: "Café", label: "Café" }], "café")).toEqual([]);
+  });
+});

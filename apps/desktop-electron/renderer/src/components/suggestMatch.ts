@@ -15,6 +15,7 @@ export function matchSuggestions(
         foldForSearch(item.label).includes(needle)),
   );
   // Only the text itself left: nothing more to offer, and no list over what is below.
-  if (found.length === 1 && foldForSearch(found[0]!.value) === needle) return [];
+  // Compared unfolded: "Café" is still an offer to someone who typed "cafe".
+  if (found.length === 1 && found[0]!.value.toLowerCase() === typed.trim().toLowerCase()) return [];
   return found;
 }

@@ -14,6 +14,7 @@
  */
 import { useMemo, useRef, useState } from "react";
 
+import { foldForSearch } from "../../format/foldForSearch";
 import { PixelIcon } from "../../components/PixelIcon";
 import type { PixelIconName } from "../../components/pixelIcons";
 import { SearchField } from "../../components/SearchField";
@@ -61,7 +62,7 @@ interface Row {
 }
 
 function matches(label: string, needle: string): boolean {
-  return label.toLocaleLowerCase().includes(needle);
+  return foldForSearch(label).includes(needle);
 }
 
 /** Each row with the sources of the rows nested under it (the rows that follow it and are deeper). */
@@ -90,7 +91,7 @@ export function KeysSourcePicker({
   const [filter, setFilter] = useState("");
   // A group folded from its head (M171); a search opens every group it has a hit in.
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
-  const needle = filter.trim().toLocaleLowerCase();
+  const needle = foldForSearch(filter.trim());
   const search = useRef<HTMLInputElement>(null);
   // Ctrl+F goes to the search box, only while it is showing (C189).
   const hasSearch = flattenCollections(collections).length > 0 || playlists.length > 0;

@@ -1,4 +1,5 @@
 /** The Keys page's Sources box: the Library tree's rows with a tick box in front (Q18, Q20). */
+import userEvent from "@testing-library/user-event";
 import rawCss from "./keys.css?raw";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -220,5 +221,17 @@ describe("KeysSourcePicker", () => {
 
   it("does not bold its whole-library row, or any selected one (C82)", () => {
     expect(css).not.toMatch(/keys-sources__row--whole/);
+  });
+});
+
+describe("the source filter ignores accents (A5)", () => {
+  it("finds an accented playlist from plain letters", async () => {
+    renderPicker({
+      playlists: buildTree([
+        { id: 9, parent_id: null, name: "Âme Night", kind: "playlist", depth: 0, position: 0, path: "Âme Night", track_count: 4 },
+      ]),
+    });
+    await userEvent.type(screen.getByRole("searchbox"), "ame");
+    expect(screen.getByText("Âme Night")).toBeInTheDocument();
   });
 });
