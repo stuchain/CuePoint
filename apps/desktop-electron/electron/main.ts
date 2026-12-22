@@ -34,7 +34,7 @@ import { queueTruncationMessage, resolveQueueFromView } from "./queueResolver";
 import { chooseRekordboxExportDestination } from "./rekordboxExportDialog";
 import { currentBuildInfo } from "./buildInfo";
 import { isOwnPage, loadOwnPage } from "./navigationGuard";
-import { GPU_FALLBACK_FORGET_MS, createGpuCrashWatch, startsWithoutAcceleration } from "./gpuFallback";
+import { createGpuCrashWatch, createSoftwareLaunchForget, startsWithoutAcceleration } from "./gpuFallback";
 import { ErrorReportingChoice } from "./errorReporting";
 import {
   addReportingToken,
@@ -172,16 +172,19 @@ errorReporting.enabled();
 
 // A version whose graphics process kept crashing starts without graphics acceleration, which can
 // only be chosen before ready (ELECTRON-G, `gpuFallback.ts`).
+/** Told of child processes that went during a launch without acceleration. */
+let noteSoftwareLaunchChildGone: ReturnType<typeof createSoftwareLaunchForget> | null = null;
 if (startsWithoutAcceleration(mainSettingsStore().read().softwareGraphicsFor, app.getVersion())) {
   app.disableHardwareAcceleration();
-  // A launch that ran this long without acceleration forgets it, so the next one tries the graphics card again.
-  setTimeout(() => {
+  // A launch that ran this long without acceleration or a graphics crash forgets it, so the next
+  // one tries the graphics card again.
+  noteSoftwareLaunchChildGone = createSoftwareLaunchForget(() => {
     try {
       mainSettingsStore().update({ softwareGraphicsFor: null });
     } catch {
       // Kept: forgotten after a later launch.
     }
-  }, GPU_FALLBACK_FORGET_MS).unref();
+  });
 }
 
 /** The page's process died at least once this run: its first load failing then is not an error. */
@@ -2231,6 +2234,7 @@ const noteChildGone = createGpuCrashWatch(() => {
 app.on("child-process-gone", (_event, details) => {
   reportProcessGone(details.type, details);
   noteChildGone(details);
+  noteSoftwareLaunchChildGone?.(details);
 });
 
 // The player's state, as a trail: running, reconnecting, or why it gave up. Only

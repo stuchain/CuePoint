@@ -30,6 +30,26 @@ export const GPU_CRASH_WINDOW_MS = 60_000;
 /** A launch that ran this long without acceleration forgets the remembered fallback, so the next launch tries again. */
 export const GPU_FALLBACK_FORGET_MS = 10 * 60_000;
 
+/** A crash of the graphics process: not a clean exit, a kill or the planned restart (exit code 34). */
+function isGpuCrash(details: ChildGoneDetails): boolean {
+  if (details.type !== "GPU") return false;
+  if (details.reason === "clean-exit" || details.reason === "killed") return false;
+  return details.exitCode !== GPU_EXIT_ON_CONTEXT_LOST;
+}
+
+/**
+ * For a launch without acceleration: calls `forget` once it has run `GPU_FALLBACK_FORGET_MS`, so
+ * the next one tries the graphics card again, unless the graphics process crashed meanwhile. The
+ * returned function is told of each child process that went.
+ */
+export function createSoftwareLaunchForget(forget: () => void): (details: ChildGoneDetails) => void {
+  const timer: ReturnType<typeof setTimeout> = setTimeout(forget, GPU_FALLBACK_FORGET_MS);
+  timer.unref?.();
+  return (details) => {
+    if (isGpuCrash(details)) clearTimeout(timer);
+  };
+}
+
 /**
  * Counts the graphics process's crashes in this run and calls `onLimit` once, at the
  * `GPU_CRASH_LIMIT`th. A clean exit or a kill (the OS, a quit) is not a crash, nor is the
@@ -45,9 +65,7 @@ export function createGpuCrashWatch(
   let crashes = 0;
   const startedAt = now();
   return (details) => {
-    if (details.type !== "GPU") return;
-    if (details.reason === "clean-exit" || details.reason === "killed") return;
-    if (details.exitCode === GPU_EXIT_ON_CONTEXT_LOST) return;
+    if (!isGpuCrash(details)) return;
     if (now() - startedAt > windowMs) return;
     crashes += 1;
     if (crashes === limit) onLimit();

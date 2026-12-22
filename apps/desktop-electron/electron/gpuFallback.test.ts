@@ -1,6 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 
-import { GPU_CRASH_LIMIT, createGpuCrashWatch, startsWithoutAcceleration } from "./gpuFallback";
+import {
+  GPU_CRASH_LIMIT,
+  createGpuCrashWatch,
+  startsWithoutAcceleration,
+  createSoftwareLaunchForget,
+  GPU_FALLBACK_FORGET_MS,
+} from "./gpuFallback";
 
 describe("the graphics crash watch (ELECTRON-G)", () => {
   it("calls back once, at the second graphics crash", () => {
@@ -54,5 +60,36 @@ describe("the graphics crash watch: planned restarts and late crashes (H1)", () 
     note({ type: "GPU", reason: "crashed" });
     note({ type: "GPU", reason: "crashed" });
     expect(onLimit).not.toHaveBeenCalled();
+  });
+});
+
+describe("forgetting the fallback after a launch without acceleration (H1 review)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("forgets once the launch has run long enough", () => {
+    vi.useFakeTimers();
+    const forget = vi.fn();
+    createSoftwareLaunchForget(forget);
+    vi.advanceTimersByTime(GPU_FALLBACK_FORGET_MS);
+    expect(forget).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps it when the graphics process crashed during that launch", () => {
+    vi.useFakeTimers();
+    const forget = vi.fn();
+    const noteChildGone = createSoftwareLaunchForget(forget);
+    noteChildGone({ type: "GPU", reason: "crashed", exitCode: 1 });
+    vi.advanceTimersByTime(GPU_FALLBACK_FORGET_MS * 2);
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  it("is not stopped by another process or a clean exit", () => {
+    vi.useFakeTimers();
+    const forget = vi.fn();
+    const noteChildGone = createSoftwareLaunchForget(forget);
+    noteChildGone({ type: "Utility", reason: "crashed", exitCode: 1 });
+    noteChildGone({ type: "GPU", reason: "clean-exit", exitCode: 0 });
+    vi.advanceTimersByTime(GPU_FALLBACK_FORGET_MS);
+    expect(forget).toHaveBeenCalledTimes(1);
   });
 });
