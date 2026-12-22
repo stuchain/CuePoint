@@ -223,12 +223,14 @@ def test_a_queued_job_held_for_a_refresh_can_still_be_cancelled():
     assert not ran.is_set()
 
 
-def test_the_store_keeps_only_the_newest_finished_jobs():
+def test_the_store_keeps_only_the_newest_finished_jobs(monkeypatch):
     """Finished jobs, with their results, do not pile up in memory (J5)."""
     import time
 
+    from cuepoint.engine import jobs
     from cuepoint.engine.jobs import MAX_FINISHED_JOBS_KEPT, JobStore
 
+    monkeypatch.setattr(jobs, "FINISHED_JOB_GRACE_SECONDS", 0.0, raising=False)
     store = JobStore()
     created = []
     for _ in range(MAX_FINISHED_JOBS_KEPT + 30):
@@ -241,3 +243,55 @@ def test_the_store_keeps_only_the_newest_finished_jobs():
     assert len(kept) <= MAX_FINISHED_JOBS_KEPT + 1
     assert created[-1].id in kept
     assert created[0].id not in kept
+
+
+def _run_to_end(store, count):
+    jobs = []
+    for _ in range(count):
+        jobs.append(store.create_job(job_type="quick", runner=lambda job: None))
+        _wait_for_state(jobs[-1], "succeeded")
+    return jobs
+
+
+def _wait_for_state(job, state):
+    import time
+
+    deadline = time.monotonic() + 5
+    while job.state.value != state:
+        assert time.monotonic() < deadline
+        time.sleep(0.001)
+
+
+def test_a_long_early_job_is_still_readable_after_it_finishes(monkeypatch):
+    """Eviction goes by when a job finished, not when it was created (J5)."""
+    from cuepoint.engine import jobs
+    from cuepoint.engine.jobs import MAX_FINISHED_JOBS_KEPT, JobStore
+
+    monkeypatch.setattr(jobs, "FINISHED_JOB_GRACE_SECONDS", 0.0, raising=False)
+    store = JobStore()
+    release = threading.Event()
+    long_job = store.create_job(job_type="long", runner=lambda job: release.wait(5))
+    others = _run_to_end(store, MAX_FINISHED_JOBS_KEPT + 5)
+    release.set()
+    _wait_for_state(long_job, "succeeded")
+
+    _run_to_end(store, 1)
+
+    assert store.get(long_job.id) is long_job
+    assert store.get(others[0].id) is None
+
+
+def test_a_job_that_just_finished_is_kept_for_a_grace_time(monkeypatch):
+    """A stream still reading a job that just ended finds it (J5)."""
+    from cuepoint.engine import jobs
+    from cuepoint.engine.jobs import MAX_FINISHED_JOBS_KEPT, JobStore
+
+    monkeypatch.setattr(jobs, "FINISHED_JOB_GRACE_SECONDS", 60.0, raising=False)
+    store = JobStore()
+    created = _run_to_end(store, MAX_FINISHED_JOBS_KEPT + 5)
+
+    assert store.get(created[0].id) is created[0]
+
+    monkeypatch.setattr(jobs, "FINISHED_JOB_GRACE_SECONDS", 0.0)
+    _run_to_end(store, 1)
+    assert store.get(created[0].id) is None

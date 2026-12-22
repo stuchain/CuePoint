@@ -128,6 +128,8 @@ _PROGRESS_PERSIST_INTERVAL_SECONDS = 1.0
 
 #: How many finished jobs (with their results) the engine keeps in memory (J5).
 MAX_FINISHED_JOBS_KEPT = 200
+#: How long a job is kept after it ends, so whoever is following it can read the end.
+FINISHED_JOB_GRACE_SECONDS = 60.0
 
 #: How often a queued job asks whether a conflicting job has ended (J2).
 _CONFLICT_POLL_SECONDS = 0.1
@@ -158,6 +160,8 @@ class JobStore:
                 bootstrapped, so the repository cannot be passed in directly.
         """
         self._jobs: Dict[str, Job] = {}
+        #: When each finished job ended (monotonic), in the order they ended (J5).
+        self._finished_at: Dict[str, float] = {}
         self._lock = threading.Lock()
         self._controllers: Dict[str, Any] = {}
         self._repository = job_repository
@@ -338,18 +342,19 @@ class JobStore:
         return None
 
     def _forget_old_finished(self) -> None:
-        """Keep only the newest finished jobs in memory (J5). Lock held.
+        """Keep only the most recently finished jobs in memory (J5). Lock held.
 
         The database keeps the history; memory and the job-list poll should not
-        grow with every job of a long session.
+        grow with every job of a long session. The ones that ended first go
+        first, and none before its grace time is over.
         """
-        finished = [
-            job_id
-            for job_id, existing in self._jobs.items()
-            if existing.state.value not in _ACTIVE_STATES
-        ]
-        for job_id in finished[: max(0, len(finished) - MAX_FINISHED_JOBS_KEPT)]:
-            del self._jobs[job_id]
+        now = time.monotonic()
+        while len(self._finished_at) > MAX_FINISHED_JOBS_KEPT:
+            job_id, ended_at = next(iter(self._finished_at.items()))
+            if now - ended_at < FINISHED_JOB_GRACE_SECONDS:
+                return
+            del self._finished_at[job_id]
+            self._jobs.pop(job_id, None)
             self._last_progress_persist.pop(job_id, None)
 
     def _wait_for_conflicts(self, job: Job, conflicts_with: Sequence[str]) -> None:
@@ -584,6 +589,8 @@ class JobStore:
         with self._lock:
             if state is not None:
                 job.state = state
+                if state.value not in _ACTIVE_STATES:
+                    self._finished_at.setdefault(job.id, time.monotonic())
             if progress is not None:
                 job.progress = progress
             if error is not None:
