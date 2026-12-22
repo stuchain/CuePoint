@@ -19,7 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { waitForEngine } from "./engineReady";
-import { WINDOWS_INNER, setInnerSize } from "./windowSizes";
+import { WINDOWS_INNER, expectOuterSize, setInnerSize } from "./windowSizes";
 import { hasFetchedPlayer } from "./playerAvailable";
 import { launchElectron, packagedExecutable } from "./support/launchApp";
 
@@ -189,9 +189,7 @@ test.describe("the sizes (PAGES-14)", () => {
         writeLibrary(workspace),
       );
       await finished(win, started.job_id);
-      expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getSize())).toEqual([
-        1280, 800,
-      ]);
+      await expectOuterSize(app, 1280, 800);
 
       // --- no fractional border or shadow at 1.25× and 1.5×, on the Library and Settings
       for (const edgeScale of [1.25, 1.5]) {

@@ -239,7 +239,11 @@ class TestAnAnswer:
         assert path == "/Music/Björk – Jóga.flac"
         assert (computed.detail, computed.duration_ms) == (b"detail", 1)
         assert fake.spawns() == [pid]
-        assert made.pid == pid
+        if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+            # A venv's python.exe is a launcher there: the worker is its child, with its own id.
+            assert made.pid is not None
+        else:
+            assert made.pid == pid
         assert fake.fallback.calls == []
 
     def test_what_was_not_asked_for_is_not_made(self, fake):

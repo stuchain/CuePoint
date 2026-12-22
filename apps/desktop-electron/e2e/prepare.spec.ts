@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import { waitForEngine } from "./engineReady";
 import { clickRowAt } from "./rowClick";
 import { NO_PLAYER, hasPlayer } from "./playerAvailable";
-import { WINDOWS_INNER, setInnerSize } from "./windowSizes";
+import { WINDOWS_INNER, expectOuterSize, setInnerSize } from "./windowSizes";
 import { launchElectron } from "./support/launchApp";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -363,9 +363,7 @@ test.describe("the Prepare page at the default size (PREP-10)", () => {
 
       // --- the default window, the default scale ------------------------------
       // The window as main opens it: nothing here resizes it.
-      expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getSize())).toEqual([
-        1280, 800,
-      ]);
+      await expectOuterSize(app, 1280, 800);
       await win.reload();
       await win.locator("main.app-main .screen:visible").waitFor({ timeout: 30_000 });
       await win.getByRole("link", { name: "Prepare", exact: true }).click();

@@ -6,6 +6,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { DESTINATIONS, importCollection, launch, makeWorkspace, openDestination, ready, setLook, settle, writeExport } from "./a11yHarness";
+import { expectOuterSize } from "./windowSizes";
 
 const ws = makeWorkspace();
 test.afterAll(() => ws.cleanup());
@@ -18,7 +19,7 @@ test("headers fit and fields show at Large and Extra large in 1280 x 800", async
     const window = await ready(app);
     await importCollection(window, writeExport(ws.workspace));
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1280, 800));
-    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getSize())).toEqual([1280, 800]);
+    await expectOuterSize(app, 1280, 800);
     for (const scale of [2, 3]) {
       await setLook(window, { scale });
       for (const destination of DESTINATIONS) {
