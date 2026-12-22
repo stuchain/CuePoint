@@ -151,11 +151,6 @@ export class FailureReporter {
     this.windowMs = options.windowMs ?? FAILURE_COALESCE_MS;
   }
 
-  /** How many failures are waiting to be reported. Zero when none are. */
-  get pending(): number {
-    return this.count;
-  }
-
   record(failure: PlaybackFailure): void {
     if (this.disposed) return;
     this.count += 1;

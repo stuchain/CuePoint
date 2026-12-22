@@ -194,17 +194,6 @@ describe("coalescing", () => {
     expect(reports).toHaveLength(0);
   });
 
-  it("counts what is waiting, so the caller can tell a whole queue has failed", () => {
-    const { instance } = reporter();
-
-    expect(instance.pending).toBe(0);
-    instance.record({ title: "a", reason: null });
-    instance.record({ title: "b", reason: null });
-    expect(instance.pending).toBe(2);
-    vi.advanceTimersByTime(FAILURE_COALESCE_MS);
-    expect(instance.pending).toBe(0);
-  });
-
   it("stops reporting once disposed", () => {
     // A controller that has been torn down must not toast into a dead window.
     const { instance, reports } = reporter();
