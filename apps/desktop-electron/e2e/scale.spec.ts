@@ -126,10 +126,15 @@ async function settled(win: Page) {
   );
 }
 
-/** Every element whose computed border width or shadow offset, blur or spread is not a whole pixel. */
+/**
+ * Every element whose computed border width or shadow offset, blur or spread is not a whole pixel.
+ * A whole pixel of the screen counts too: at Windows 125% a hairline is 0.8 px, one device pixel (M493).
+ */
 async function fractionalEdges(win: Page): Promise<string[]> {
   return win.evaluate(() => {
-    const fractional = (value: string) => [...value.matchAll(/(-?\d*\.?\d+)px/g)].some(([, n]) => !Number.isInteger(Number(n)));
+    const whole = (n: number) => Math.abs(n - Math.round(n)) < 0.01;
+    const fractional = (value: string) =>
+      [...value.matchAll(/(-?\d*\.?\d+)px/g)].some(([, n]) => !whole(Number(n)) && !whole(Number(n) * window.devicePixelRatio));
     const found: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>("body *")) {
       const style = getComputedStyle(el);

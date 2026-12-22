@@ -21,8 +21,9 @@ async function fractionalDisplay(app: ElectronApplication): Promise<boolean> {
  * Sets the page's inner size (not the window's outer one) and waits for the page to be that size.
  *
  * On a display scaled by a fraction Windows' own frame rounds, and the page comes out a few pixels
- * short of what was asked for. The difference is then asked for on top, and what is left may be
- * one pixel, since not every size in CSS pixels is a whole number of device pixels.
+ * short of what was asked for. The size asked for is then moved half the difference at a time: asking
+ * for one pixel more can give several, so the whole difference would step over the right size and
+ * back. What is left may be one pixel, since not every size is a whole number of device pixels.
  */
 export async function setInnerSize(
   app: ElectronApplication,
@@ -31,7 +32,7 @@ export async function setInnerSize(
 ): Promise<void> {
   const within = (await fractionalDisplay(app)) ? 1 : 0;
   const ask = { ...size };
-  for (let attempt = 0; attempt < (within ? 4 : 1); attempt += 1) {
+  for (let attempt = 0; attempt < (within ? 10 : 1); attempt += 1) {
     await app.evaluate(({ BrowserWindow }, { width, height }) => {
       BrowserWindow.getAllWindows()[0]?.setContentSize(width, height);
     }, ask);
@@ -41,8 +42,9 @@ export async function setInnerSize(
     const got = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
     const off = { width: size.width - got.width, height: size.height - got.height };
     if (Math.abs(off.width) <= within && Math.abs(off.height) <= within) break;
-    ask.width += off.width;
-    ask.height += off.height;
+    const step = (short: number) => Math.sign(short) * Math.ceil(Math.abs(short) / 2);
+    ask.width += step(off.width);
+    ask.height += step(off.height);
   }
   await expect
     .poll(
