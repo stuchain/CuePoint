@@ -28,7 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A search cut short by a rate limit or a lost connection is no longer saved as "No match found" (N4).** The track is marked as a failed search, so "match the rest" tries it again. A blocked page keeps its old rule.
 - **Settings "Test" no longer blames your token when a network check blocks it (N3).** A Cloudflare or proxy block now says the request was blocked and to try another network.
 - **A Beatport rate limit is waited out once per search, not three times (N1).** A search told to slow down used to wait three times and send four requests, which stretched the limit; it now waits once and tries once more.
-- **Clear cache on Windows no longer deletes your logs (S3).** The cache now has its own folder inside CuePoint's local folder.
 - **Clear cache on Windows no longer deletes your logs (S3).** The cache now has its own folder inside CuePoint's local folder, and Clear cache also removes the old cache folders left behind.
 - **The support bundle now carries your real settings, with every token, secret, password and key removed at any depth (S2, S4, K3).** A sanitized bundle also takes your user name out of the folders in those settings. The log cleaner also hides a token written in any letter case or in quotes, and Basic sign-in values.
 - **Request bodies nested absurdly deep, ids or offsets too large to store, and odd digit characters in waveform requests now get a clear 400 answer instead of an error report (I1, I2, S6).**
@@ -48,7 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A job's progress no longer stops updating when one follower of it leaves and another joins in the same moment. (M1)
 - Stopping the engine no longer leaves a late force-kill aimed at its old process number. (M2)
 - A computer that sleeps while CuePoint is starting no longer makes it give up on the engine when it wakes. (L3)
-- Arabic and Hebrew titles no longer jumble next to keys and counts in the track tables and the key wheel's caption, and long ones are cut off at the right end. (A7)
 - Arabic and Hebrew titles no longer jumble next to keys and counts in the track tables, Prepare's transition hints, set list messages and the key wheel's caption, and long ones are cut off at the right end. (A7)
 - A button that is working (Match, Save, Follow, Sign in, Check for updates) no longer drops keyboard focus to the page while it works; it looks disabled and ignores clicks but stays in the Tab order. (A6)
 - Name filters in Clean's playlists, the Keys source list, the pickers, Discover's scope dialog and genre list, and suggestions now ignore accents, so "cafe" finds "Café" and "ame" finds "Âme". (A5)
