@@ -120,12 +120,15 @@ def test_a_restarted_engine_does_not_repeat_the_numbers_of_the_last_one(tmp_path
     assert numbers_before.isdisjoint(numbers_after)
 
 
-def test_the_first_number_of_a_session_is_time_based():
+def test_the_first_number_of_a_session_is_time_based(monkeypatch):
     """Two sessions started apart never begin at the same number (X5)."""
-    first = Revisions({})
-    later = Revisions({})
-    assert first._next() > 1_000_000_000_000_000 // 10
-    assert later._next() >= first._counter - 1
+    started_at = [1_800_000_000_000_000_000]
+    monkeypatch.setattr(revisions.time, "time_ns", lambda: started_at[0])
+    first = Revisions({})._next()
+    started_at[0] += 1_000_000_000
+    later = Revisions({})._next()
+    assert first == 1_800_000_000_000_000 + 1
+    assert later == first + 1_000_000
 
 
 def test_a_read_does_not_change_the_revision(files):
