@@ -54,7 +54,7 @@ import { HideOwnedSwitch } from "./HideOwnedSwitch";
 import { PushDialog } from "./PushDialog";
 import { runActions, type BeatportActionId } from "./beatportActions";
 import { FOLLOW_COLUMNS, FOLLOW_PERIOD_COLUMNS, FOLLOW_TABLE_LAYOUT_KEY } from "./beatportColumns";
-import { beatportUsable, refusalState, unusableReason } from "./beatportState";
+import { beatportNotice, beatportUsable, refusalState, unusableReason } from "./beatportState";
 import { DateField } from "./DateField";
 import { refusalText } from "./discoverFormat";
 import { NO_ENGINE, type DiscoverTools } from "./discoverTools";
@@ -265,6 +265,13 @@ export function FollowingView({ tools, active, onNewCount, onLeft }: FollowingVi
     if (result?.outcome === "no_token" || result?.outcome === "cancelled") return;
     if (!result && finished.state !== "succeeded") {
       if (asked) notify(finished.error?.message ?? "The check did not finish", "warning");
+      return;
+    }
+    // A check Beatport stopped says why, asked for or not: the list was not all read.
+    const stopped = result && result.outcome !== "ok" ? beatportNotice(result.outcome) : null;
+    if (stopped) {
+      const headline = stopped.headline.replace(/\.$/, "");
+      notify(stopped.hint ? `${headline}. ${stopped.hint}` : `${headline}.`, "warning");
       return;
     }
     if (asked) {

@@ -509,6 +509,34 @@ describe("review fixes", () => {
     expect(t.notify).not.toHaveBeenCalledWith("Checked for new releases.", "success");
   });
 
+  it.each([
+    ["rate_limited", "Beatport is limiting requests. Wait a little while."],
+    ["rejected", "Beatport sign-in ended or was refused."],
+    ["forbidden", "Beatport refused this sign-in."],
+    ["unavailable", "Beatport cannot be reached."],
+  ])("says why a check stopped on %s", async (outcome, words) => {
+    install({
+      getJobResults: vi.fn(async (id: string) => ({
+        id,
+        state: "succeeded",
+        result: {
+          outcome,
+          state: outcome,
+          checked: 0,
+          from_cache: 0,
+          failed: [{ kind: "artist", beatport_id: 1, name: "Amsel", state: outcome, message: "" }],
+          total: 3,
+        },
+      })),
+    });
+    const t = tools();
+    renderView({ tools: t });
+    await waitFor(() => expect(t.notify).toHaveBeenCalledWith(words, "warning"), LOADED);
+    fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(t.notify).toHaveBeenCalledTimes(2), LOADED);
+    expect(t.notify).toHaveBeenLastCalledWith(words, "warning");
+  });
+
   it("keeps the toast of Check again when an automatic check follows the same job", async () => {
     let manualStart: ((answer: unknown) => void) | null = null;
     let first = true;
