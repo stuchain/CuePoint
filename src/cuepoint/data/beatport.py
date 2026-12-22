@@ -410,8 +410,8 @@ def is_track_url(u: str) -> bool:
 
     Returns:
         True if URL is an http(s) link on beatport.com (or a subdomain) whose
-        path is /track/<name>/<number> (an optional two-letter language prefix
-        such as /de is allowed), False otherwise.
+        path is /track/<name>/<number> (an optional language prefix such as
+        /de or /pt-br is allowed), False otherwise.
 
     Example:
         >>> is_track_url("https://www.beatport.com/track/title/123456")
@@ -422,7 +422,7 @@ def is_track_url(u: str) -> bool:
     if not is_beatport_url(u):
         return False
     path = urlparse(u).path
-    return bool(re.match(r"^(?:/[a-z]{2})?/track/[^/]+/\d+", path))
+    return bool(re.match(r"^(?:/[a-z]{2}(?:-[A-Za-z]{2})?)?/track/[^/]+/\d+", path))
 
 
 def is_beatport_url(u: object) -> bool:
@@ -512,12 +512,17 @@ def request_html(url: str) -> Optional[BeautifulSoup]:
 
     Returns:
         BeautifulSoup object if successful, None if the request failed
-        after all retries.
+        after all retries, or the URL (or where it redirects) is not on
+        Beatport, in which case nothing off Beatport is asked for or read.
 
     Note:
         The cache hit status is tracked globally and can be retrieved using
         get_last_cache_hit() after calling this function.
     """
+    if not is_beatport_url(url):
+        # Never fetch a page that is not on Beatport (K1).
+        return None
+
     fixture = beatport_fixture.active()
     if fixture is not None:
         # End-to-end tests answer from files (CLEAN-14); the page is parsed as
@@ -553,10 +558,13 @@ def request_html(url: str) -> Optional[BeautifulSoup]:
             return True
         return False
 
+    left_beatport = False
+
     def _get(
         u: str, headers: Optional[Dict[str, str]] = None
     ) -> Optional[requests.Response]:
         global _last_cache_hit
+        nonlocal left_beatport
         try:
             resp = SESSION.get(u, timeout=to, allow_redirects=True, headers=headers)
             # Track cache hit status for performance metrics
@@ -572,11 +580,13 @@ def request_html(url: str) -> Optional[BeautifulSoup]:
             else:
                 _last_cache_hit = False
             if resp is not None:
-                note_http_status(getattr(resp, "status_code", None))
                 final = getattr(resp, "url", None)
                 if isinstance(final, str) and final and not is_beatport_url(final):
-                    # A redirect that left Beatport: its page is not Beatport's (K1).
+                    # A redirect that left Beatport: its page is not Beatport's,
+                    # and its status says nothing about Beatport (K1).
+                    left_beatport = True
                     return None
+                note_http_status(getattr(resp, "status_code", None))
             return resp
         except requests.RequestException as exc:
             _last_cache_hit = False
@@ -584,6 +594,8 @@ def request_html(url: str) -> Optional[BeautifulSoup]:
             return None
 
     resp = _get(url)
+    if left_beatport:
+        return None
     if not resp or resp.status_code != 200:
         if search_health.is_down(search_health.BACKEND_BEATPORT_WEB):
             return None
@@ -1821,7 +1833,7 @@ def ddg_track_urls(idx: int, query: str, max_results: int) -> List[str]:
                                 fallback_q, region=ddg_region, max_results=20
                             ):
                                 href = r.get("href") or r.get("url") or ""
-                                if href and "beatport.com" in href:
+                                if is_beatport_url(href):
                                     extra_pages.append(href)
                         except Exception as e:
                             logger.debug(
