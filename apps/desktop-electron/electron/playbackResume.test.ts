@@ -41,6 +41,7 @@ class FakeClient extends EventEmitter {
   readonly commands: unknown[][] = [];
   private handlers = new Map<string, (value: unknown) => void>();
   private nextEntry = 1;
+  loadError: Error | null = null;
   async connect() {}
   close() {}
   async command(c: unknown[]) {
@@ -54,7 +55,8 @@ class FakeClient extends EventEmitter {
   emitProperty(name: string, value: unknown) {
     this.handlers.get(name)?.(value);
   }
-  async loadFile(file: string, mode = "replace", start?: { seconds: number; paused: boolean }) {
+  async loadFile(file: string, mode = "replace", start?: { seconds: number }) {
+    if (this.loadError) throw this.loadError;
     this.commands.push(start ? ["loadfile", file, mode, start] : ["loadfile", file, mode]);
     return this.nextEntry++;
   }
@@ -164,16 +166,32 @@ describe("Play after every track failed and playback stopped", () => {
 });
 
 describe("Reacquiring a track after a tag write (Q6)", () => {
-  it("loads it paused at its position, never unpausing and never from 0:00", async () => {
+  it("pauses globally before loading at the position, so no per-file pause outlives the track", async () => {
     const { supervisor, clients } = harness();
     await supervisor.play("/music/a.flac", { seconds: 42.5, paused: true });
     const client = clients[0]!;
 
-    expect(client.commands.filter((c) => c[0] === "loadfile")).toEqual([
-      ["loadfile", "/music/a.flac", "replace", { seconds: 42.5, paused: true }],
+    expect(client.commands.filter((c) => c[0] === "loadfile" || c[1] === "pause")).toEqual([
+      ["set_property", "pause", true],
+      ["loadfile", "/music/a.flac", "replace", { seconds: 42.5 }],
     ]);
-    expect(client.commands).not.toContainEqual(["set_property", "pause", false]);
     const playback = supervisor.getSnapshot().playback;
     expect(playback).toMatchObject({ paused: true, playing: false, positionSeconds: 42.5 });
+  });
+
+  it("does not claim a file is loaded when the load fails", async () => {
+    const { supervisor, clients } = harness();
+    await supervisor.play("/music/a.flac");
+    clients[0]!.loadError = new Error("invalid parameter");
+
+    await expect(supervisor.play("/music/b.flac", { seconds: 3, paused: false })).rejects.toThrow(
+      "invalid parameter",
+    );
+
+    expect(supervisor.getSnapshot().playback).toMatchObject({
+      filePath: null,
+      playing: false,
+      positionSeconds: null,
+    });
   });
 });

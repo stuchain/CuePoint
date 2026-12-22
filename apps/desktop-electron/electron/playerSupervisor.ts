@@ -1371,6 +1371,7 @@ export class PlayerSupervisor {
     // Not idle any more, whatever mpv last said: it is about to play this or
     // fail it. Waiting for the property to catch up would leave a window in
     // which a failure looks like it arrived at an already-idle player.
+    const wasIdle = this.idleActive;
     this.idleActive = false;
     this.push(true);
     this.settleOpening();
@@ -1379,14 +1380,29 @@ export class PlayerSupervisor {
     this.openingEntryId = undefined;
     // `replace` clears mpv's playlist, so any preloaded entry goes with it —
     // verified against the bundled build, where playlist-count returns to 1.
-    const entryId = await client.loadFile(filePath, "replace", resume);
+    let entryId: number | null;
+    try {
+      // Set for the whole player, not per file: mpv undoes a per-file pause when that file
+      // ends, which would open the next gapless track paused.
+      if (resume) await client.setPaused(resume.paused);
+      entryId = await client.loadFile(filePath, "replace", resume && { seconds: resume.seconds });
+    } catch (error) {
+      // Nothing was loaded: say so, unless a newer open has taken over.
+      if (this.opening === opening) {
+        this.settleOpening();
+        this.idleActive = wasIdle;
+        this.playback = { ...this.playback, filePath: null, playing: false, positionSeconds: null };
+        this.push(true);
+      }
+      throw error;
+    }
     // Only if no newer open has started while the command was in flight: an
     // older answer must not stand in for the newer open's entry id.
     if (this.opening === opening && this.openingEntryId === undefined) {
       this.openingEntryId = entryId ?? null;
     }
-    // A reacquire that was paused opened paused, at its position: nothing to start.
-    if (!resume?.paused) await client.setPaused(false);
+    // A reacquire has already set the pause it wants.
+    if (!resume) await client.setPaused(false);
     return entryId;
   }
 

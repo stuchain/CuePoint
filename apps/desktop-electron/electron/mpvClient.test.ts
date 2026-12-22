@@ -886,10 +886,41 @@ describe("command wrappers", () => {
     expect(server.received[0].command).toEqual(["loadfile", "/music/a.flac", "append"]);
   });
 
-  it("carries a start position and a pause setting as per-file options", async () => {
-    const { server, client } = await capture();
-    await client.loadFile("/music/a.flac", "replace", { seconds: 42.5, paused: true });
-    expect(server.received[0].command).toEqual(["loadfile", "/music/a.flac", "replace", -1, "start=42.5,pause=yes"]);
+  /** An mpv that answers `loadfile` as that release does: 0.38 added the index argument. */
+  async function captureRelease(takesIndex: boolean) {
+    const server = await startServer();
+    server.onCommand = (command, s) => {
+      const args = command.command as unknown[];
+      const ok = args.length === (takesIndex ? 5 : 4);
+      if (ok) s.reply(command, { playlist_entry_id: 7 });
+      else s.send({ error: "invalid parameter", request_id: command.request_id });
+    };
+    const client = await connectedClient(server);
+    return { server, client };
+  }
+  const sent = (server: FakeMpvServer) => server.received.map((r) => r.command);
+  const indexed = ["loadfile", "/music/a.flac", "replace", -1, "start=42.5"];
+  const unindexed = ["loadfile", "/music/a.flac", "replace", "start=42.5"];
+
+  it("sends only the start position per file, with the index mpv 0.38 and later take", async () => {
+    const { server, client } = await captureRelease(true);
+    await expect(client.loadFile("/music/a.flac", "replace", { seconds: 42.5 })).resolves.toBe(7);
+    expect(sent(server)).toEqual([indexed]);
+  });
+
+  it("falls back to the form without an index on mpv 0.37, and remembers", async () => {
+    const { server, client } = await captureRelease(false);
+    await expect(client.loadFile("/music/a.flac", "replace", { seconds: 42.5 })).resolves.toBe(7);
+    await client.loadFile("/music/a.flac", "replace", { seconds: 42.5 });
+    expect(sent(server)).toEqual([indexed, unindexed, unindexed]);
+  });
+
+  it("does not retry a load that failed for another reason", async () => {
+    const server = await startServer();
+    server.onCommand = (command, s) => s.send({ error: "error running command", request_id: command.request_id });
+    const client = await connectedClient(server);
+    await expect(client.loadFile("/music/a.flac", "replace", { seconds: 1 })).rejects.toThrow(MpvCommandError);
+    expect(server.received).toHaveLength(1);
   });
 
   it("seeks absolutely by default", async () => {
