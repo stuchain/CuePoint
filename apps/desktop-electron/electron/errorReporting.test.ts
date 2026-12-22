@@ -122,3 +122,22 @@ describe("reading the choice", () => {
     expect(choice.enabled()).toBe(true);
   });
 });
+
+describe("when the file cannot be read and nothing was read before (M8 review)", () => {
+  it("is off, and is asked again rather than cached", () => {
+    const file = settingsFile();
+    fs.writeFileSync(file, "{nope");
+    const choice = new ErrorReportingChoice(new MainSettingsStore(file), async () => {});
+    expect(choice.enabled()).toBe(false);
+
+    fs.writeFileSync(file, JSON.stringify({ errorReporting: true }));
+    expect(choice.enabled()).toBe(true);
+  });
+
+  it("is off for a locked file too", () => {
+    const file = settingsFile();
+    fs.mkdirSync(file); // a folder where the file should be
+    const choice = new ErrorReportingChoice(new MainSettingsStore(file), async () => {});
+    expect(choice.enabled()).toBe(false);
+  });
+});

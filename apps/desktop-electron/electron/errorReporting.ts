@@ -20,14 +20,20 @@ export class ErrorReportingChoice {
   private told: Promise<unknown> = Promise.resolve();
 
   constructor(
-    private readonly store: Pick<MainSettingsStore, "read" | "update">,
+    private readonly store: Pick<MainSettingsStore, "read" | "update"> & Partial<Pick<MainSettingsStore, "unknown">>,
     private readonly tellEngine: (enabled: boolean) => Promise<unknown>,
   ) {}
 
-  /** Read synchronously from the file; call before `app.whenReady`. Cached after. */
+  /**
+   * Read synchronously from the file; call before `app.whenReady`. Cached after. While the file
+   * cannot be read and nothing was read before, reports are off and it is asked again next time.
+   */
   enabled(): boolean {
-    this.current ??= this.store.read().errorReporting;
-    return this.current;
+    if (this.current !== null) return this.current;
+    const stored = this.store.read().errorReporting;
+    if (this.store.unknown?.()) return false;
+    this.current = stored;
+    return stored;
   }
 
   /**

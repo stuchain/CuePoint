@@ -17,9 +17,11 @@
  * It also holds the error-reporting choice (REPORT-01, DEC-128), which main
  * owns because main starts first and starts everything else.
  *
- * Reading never fails: a missing, unreadable or hand-edited file reads as the
- * defaults, because a remembered folder only decides where a dialog opens. A
- * broken file reads as error reporting on, as a first launch does (DEC-128).
+ * Reading never fails: a missing file reads as the defaults, as a first launch
+ * does (error reporting on, DEC-128). A file that is there but cannot be read,
+ * or is not valid settings, reads as the last settings seen and is never written
+ * over; with none seen, it reads as the defaults with error reporting off, since
+ * the person's choice is not known.
  * Writing replaces the file whole, through a temporary file beside it, so a
  * crash mid-write leaves the old settings rather than half of the new ones.
  *
@@ -128,15 +130,18 @@ function exportFolders(value: unknown): string[] {
   return folders.slice(0, MAX_EXPORT_FOLDERS);
 }
 
-/** The settings a file's text holds; anything unreadable reads as the default. */
-export function parseMainSettings(text: string): MainSettings {
+/**
+ * The settings a file's text holds; a value that cannot be read reads as its default. Null when
+ * the text is not a settings file at all (not JSON, or not an object).
+ */
+export function parseMainSettings(text: string): MainSettings | null {
   let data: unknown;
   try {
     data = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
-    return defaults();
+    return null;
   }
-  if (!data || typeof data !== "object" || Array.isArray(data)) return defaults();
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const record = data as Record<string, unknown>;
   const folder = record.setListFolder;
   const reporting = record.errorReporting;
@@ -158,19 +163,21 @@ export function parseMainSettings(text: string): MainSettings {
 export class MainSettingsStore {
   /** The last settings read or written without a failure: what a brief read failure falls back to. */
   private lastGood: MainSettings | null = null;
-  /** Whether the file could not be read the last time for a reason other than being missing. */
+  /** Whether the file could not be read or parsed the last time, though it was not missing. */
   private unreadable = false;
 
   constructor(private readonly file: string) {}
 
   /**
    * The settings as they are now. A missing file reads as the defaults; a file that cannot be
-   * read for another reason (an antivirus lock, a permission error) reads as the last settings
-   * seen, or the defaults when there were none, and is never written over.
+   * read for another reason (an antivirus lock, a permission error) or is not valid settings reads
+   * as the last settings seen, or, when there were none, as the defaults with error reporting off,
+   * and is never written over.
    */
   read(): MainSettings {
     try {
       const settings = parseMainSettings(fs.readFileSync(this.file, "utf8"));
+      if (settings === null) return this.fallback();
       this.unreadable = false;
       this.lastGood = settings;
       return settings;
@@ -179,9 +186,18 @@ export class MainSettingsStore {
         this.unreadable = false;
         return defaults();
       }
-      this.unreadable = true;
-      return this.lastGood ?? defaults();
+      return this.fallback();
     }
+  }
+
+  /** Whether the last read found a file it could not use, with no earlier settings to fall back to. */
+  unknown(): boolean {
+    return this.unreadable && this.lastGood === null;
+  }
+
+  private fallback(): MainSettings {
+    this.unreadable = true;
+    return this.lastGood ?? { ...defaults(), errorReporting: false };
   }
 
   /** Remember a folder an export went to, newest first, keeping the last few. */
@@ -193,7 +209,7 @@ export class MainSettingsStore {
 
   /**
    * Change some settings, keeping the rest, and write the file whole. When the file exists but
-   * could not be read, nothing is written (the old settings would be lost); the merged settings
+   * could not be read or parsed, nothing is written (the old settings would be lost); the merged settings
    * are still returned.
    */
   update(patch: Partial<MainSettings>): MainSettings {

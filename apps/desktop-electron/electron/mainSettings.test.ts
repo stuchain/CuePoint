@@ -34,13 +34,19 @@ describe("reading", () => {
   });
 
   it.each([
-    ["not JSON", "{nope"],
-    ["an array", "[1, 2]"],
-    ["null", "null"],
     ["a folder that is not text", JSON.stringify({ setListFolder: 7 })],
     ["a folder that is not absolute", JSON.stringify({ setListFolder: "music/gigs" })],
   ])("reads %s as the default", (_what, text) => {
     expect(parseMainSettings(text)).toEqual({ ...DEFAULTS });
+  });
+
+  it.each([
+    ["not JSON", "{nope"],
+    ["an empty file", ""],
+    ["an array", "[1, 2]"],
+    ["null", "null"],
+  ])("says %s is not a settings file", (_what, text) => {
+    expect(parseMainSettings(text)).toBeNull();
   });
 
   it("keeps an absolute folder, and ignores what it does not know", () => {
@@ -50,10 +56,10 @@ describe("reading", () => {
     });
   });
 
-  it("reads a file that cannot be opened as the defaults", () => {
+  it("reads a file that cannot be opened as the defaults, with error reporting off", () => {
     const file = settingsFile();
     fs.mkdirSync(file); // a folder where the file should be
-    expect(new MainSettingsStore(file).read()).toEqual({ ...DEFAULTS });
+    expect(new MainSettingsStore(file).read()).toEqual({ ...DEFAULTS, errorReporting: false });
   });
 });
 
@@ -63,16 +69,15 @@ describe("the error-reporting choice (REPORT-01, DEC-128)", () => {
   });
 
   it("reads as on when the key is missing", () => {
-    expect(parseMainSettings(JSON.stringify({ setListFolder: GIGS })).errorReporting).toBe(true);
+    expect(parseMainSettings(JSON.stringify({ setListFolder: GIGS }))!.errorReporting).toBe(true);
   });
 
   it.each([
     ["a string", JSON.stringify({ errorReporting: "false" })],
     ["a number", JSON.stringify({ errorReporting: 0 })],
     ["null", JSON.stringify({ errorReporting: null })],
-    ["garbage text", "{nope"],
   ])("reads %s as on", (_what, text) => {
-    expect(parseMainSettings(text).errorReporting).toBe(true);
+    expect(parseMainSettings(text)!.errorReporting).toBe(true);
   });
 
   it("keeps off through a round trip", () => {
@@ -159,7 +164,7 @@ describe("the update fields (DIST-06, DEC-172)", () => {
     ["an empty string", ""],
     ["a date without a time zone offset in a loose format", "10/08/2026"],
   ])("read %s as no check yet", (_what, value) => {
-    expect(parseMainSettings(JSON.stringify({ lastCheckedAt: value })).lastCheckedAt).toBeNull();
+    expect(parseMainSettings(JSON.stringify({ lastCheckedAt: value }))!.lastCheckedAt).toBeNull();
   });
 
   it.each([
@@ -169,21 +174,21 @@ describe("the update fields (DIST-06, DEC-172)", () => {
     ["a tag with its v", "v1.4.0"],
     ["null", null],
   ])("read %s as no version seen", (_what, value) => {
-    expect(parseMainSettings(JSON.stringify({ lastSeenVersion: value })).lastSeenVersion).toBeNull();
+    expect(parseMainSettings(JSON.stringify({ lastSeenVersion: value }))!.lastSeenVersion).toBeNull();
   });
 
   it("keep the version an install was handed off for, and read a bad one as none", () => {
     const file = settingsFile();
     new MainSettingsStore(file).update({ pendingInstall: "1.5.0" });
     expect(new MainSettingsStore(file).read().pendingInstall).toBe("1.5.0");
-    expect(parseMainSettings(JSON.stringify({ pendingInstall: "v1.5.0" })).pendingInstall).toBeNull();
-    expect(parseMainSettings(JSON.stringify({ pendingInstall: 3 })).pendingInstall).toBeNull();
+    expect(parseMainSettings(JSON.stringify({ pendingInstall: "v1.5.0" }))!.pendingInstall).toBeNull();
+    expect(parseMainSettings(JSON.stringify({ pendingInstall: 3 }))!.pendingInstall).toBeNull();
     new MainSettingsStore(file).update({ pendingInstall: null });
     expect(new MainSettingsStore(file).read().pendingInstall).toBeNull();
   });
 
   it("still drop a key they do not know", () => {
-    const read = parseMainSettings(JSON.stringify({ lastSeenVersion: "1.4.0", lastCheckedAt: WHEN, theme: "dark" }));
+    const read = parseMainSettings(JSON.stringify({ lastSeenVersion: "1.4.0", lastCheckedAt: WHEN, theme: "dark" }))!;
     expect(read).toEqual({ ...DEFAULTS, lastSeenVersion: "1.4.0", lastCheckedAt: WHEN });
   });
 });
@@ -211,9 +216,9 @@ describe("the window's remembered state (M491, M492)", () => {
         windowTheme: { background: "red", scheme: "dark" },
       }),
     );
-    expect(read.windowState).toBeNull();
-    expect(read.windowTheme).toBeNull();
-    expect(read.setListFolder).toBe(GIGS);
+    expect(read!.windowState).toBeNull();
+    expect(read!.windowTheme).toBeNull();
+    expect(read!.setListFolder).toBe(GIGS);
   });
 });
 
@@ -295,5 +300,30 @@ describe("a settings file that cannot be read once (M8)", () => {
     }
     expect(fs.readFileSync(file, "utf8")).toBe(before);
     expect(store.read().setListFolder).toBe(GIGS);
+  });
+});
+
+describe("a file that is not valid settings (M8 review)", () => {
+  it("is never written over, and reads as the last settings seen", () => {
+    const file = settingsFile();
+    const store = new MainSettingsStore(file);
+    store.update({ setListFolder: GIGS, errorReporting: false });
+    fs.writeFileSync(file, '{"errorReporting": false,');
+
+    expect(store.read()).toEqual({ ...DEFAULTS, setListFolder: GIGS, errorReporting: false });
+    store.update({ lastExportFolders: [GIGS] });
+    expect(fs.readFileSync(file, "utf8")).toBe('{"errorReporting": false,');
+  });
+
+  it("is not wiped by the first update of a launch, and reads reports as off until it can be read", () => {
+    const file = settingsFile();
+    fs.writeFileSync(file, "{nope");
+    const store = new MainSettingsStore(file);
+
+    store.update({ windowTheme: { background: "#1e1e1e", scheme: "dark" } });
+
+    expect(fs.readFileSync(file, "utf8")).toBe("{nope");
+    expect(store.read()).toEqual({ ...DEFAULTS, errorReporting: false });
+    expect(store.unknown()).toBe(true);
   });
 });
