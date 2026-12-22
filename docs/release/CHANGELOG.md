@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings "Test" no longer blames your token when a network check blocks it (N3).** A Cloudflare or proxy block now says the request was blocked and to try another network.
 - **A Beatport rate limit is waited out once per search, not three times (N1).** A search told to slow down used to wait three times and send four requests, which stretched the limit; it now waits once and tries once more.
 - **Clear cache on Windows no longer deletes your logs (S3).** The cache now has its own folder inside CuePoint's local folder.
-- **The support bundle now carries your real settings, with every token, secret, password and key removed at any depth (S2, S4, K3).** A sanitized bundle also takes your user name out of the folders in those settings. The log cleaner also hides a token written in any letter case.
+- **The support bundle now carries your real settings, with every token, secret, password and key removed at any depth (S2, S4, K3).** A sanitized bundle also takes your user name out of the folders in those settings. The log cleaner also hides a token written in any letter case or in quotes, and Basic sign-in values.
 - **Request bodies nested absurdly deep, ids or offsets too large to store, and odd digit characters in waveform requests now get a clear 400 answer instead of an error report (I1, I2, S6).**
 - **Creating the same tag twice at the same moment returns the one tag instead of an error (I3).**
 - **The engine started by hand refuses to run without CUEPOINT_TOKEN unless CUEPOINT_DEV_NO_AUTH=1 is set, refuses requests whose Host is not this computer, and answers unsupported methods and oversized headers in its usual JSON error (K5, I4).**

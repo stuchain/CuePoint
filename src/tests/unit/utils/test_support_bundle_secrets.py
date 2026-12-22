@@ -98,3 +98,19 @@ def test_sanitized_bundle_config_holds_no_user_name(real_config, tmp_path):
     for name in ("Jane Smith", "janedoe", "janemac"):
         assert name not in text
     assert "collection.xml" in text
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'config token="SECRET123" loaded',
+        "Token='SECRET123'",
+        '{"access_token": "SECRET123", "a": 1}',
+        "{'refresh_token': 'SECRET123'}",
+        "Authorization: Basic SECRET123==",
+        "{'Authorization': 'Basic SECRET123'}",
+        '{"authorization": "Bearer SECRET123"}',
+    ],
+)
+def test_log_cleaner_redacts_quoted_and_basic_values(line):
+    assert "SECRET123" not in SupportBundleGenerator._sanitize_log_content(line)

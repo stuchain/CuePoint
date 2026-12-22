@@ -28,9 +28,11 @@ logger = logging.getLogger(__name__)
 MAX_BUNDLE_SIZE_BYTES = 50 * 1024 * 1024
 
 
-#: ``token=...``, ``Access_Token: ...``, ``authorization=...`` in any letter case.
+#: ``token=...``, ``"access_token": "..."``, ``Authorization: Basic ...``, in any
+#: letter case. The scheme word goes with the value, or the credential stays.
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)((?:access_|refresh_|id_)?token|authorization)(\s*[=:]\s*)[^\s&\"']+"
+    r"(?i)((?:access_|refresh_|id_)?token|authorization)([\"']?\s*[=:]\s*[\"']?)"
+    r"(?:(?:bearer|basic)\s+)?[^\s&\"',}]+"
 )
 
 
