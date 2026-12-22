@@ -487,16 +487,31 @@ class LibraryImportService(ILibraryImportService):
         """
         total = observed["total"]
         entries = iter_collection_entries(xml_path)
+        seen: set = set()
+        repeated = 0
         for completed, (track, track_marks) in enumerate(entries, start=1):
             if should_cancel is not None and should_cancel():
                 raise ImportCancelled(f"Cancelled after reading {completed - 1} tracks")
-            spill.add(track.rekordbox_track_id, track_marks)
-            yield track
+            # Only the first track of a repeated TrackID goes on, with its own
+            # marks: dropping the later ones further down would leave their cue
+            # points and grid in the spill to land on the first one's file.
+            if track.rekordbox_track_id in seen:
+                repeated += 1
+            else:
+                seen.add(track.rekordbox_track_id)
+                spill.add(track.rekordbox_track_id, track_marks)
+                yield track
             if completed > total:
                 total = completed
                 observed["total"] = total
             if on_progress is not None:
                 on_progress(completed, total, PHASE_TRACKS)
+        if repeated:
+            _logger.warning(
+                "[library] Skipped %s track(s) that repeat an earlier TrackID; "
+                "the first one of each ID was kept",
+                repeated,
+            )
 
     @staticmethod
     def _require_collection(xml_path: str) -> int:
@@ -720,12 +735,11 @@ class LibraryImportService(ILibraryImportService):
         Read back from the spill file :data:`MARKS_CHUNK_SIZE` tracks at a time,
         each step finding its tracks' rows and replacing their marks, the way
         :class:`~cuepoint.services.marks_backfill_service.MarksBackfillService`
-        writes a chunk. A TrackID read twice keeps the last occurrence's marks,
-        as the dict this replaces did: within a step by the dict, across steps
-        because a later replacement deletes what an earlier one wrote. (A
-        repeated TrackID cannot reach here today: the unique TrackID refuses the
-        track upsert first, so every record is a different track and the skipped
-        counts can simply be added.)
+        writes a chunk. A TrackID the file repeats is here once, with the marks
+        of the first track that has it, which is the track the library keeps:
+        :meth:`_observed_tracks` leaves the later ones out of the spill. So
+        every record is a different track and the skipped counts can simply be
+        added.
         """
         cues = markers = 0
         skipped = 0
@@ -997,9 +1011,14 @@ class LibraryImportService(ILibraryImportService):
         # Identity is planned over the whole export at once, so the order of
         # tracks in the file cannot decide who keeps a row.
         entries: list = []
+        seen: set = set()
         for incoming, incoming_marks in iter_collection_entries(xml_path):
             if should_cancel is not None and should_cancel():
                 raise ImportCancelled("Cancelled while computing the diff")
+            # A repeated TrackID: the apply keeps the first track only.
+            if incoming.rekordbox_track_id in seen:
+                continue
+            seen.add(incoming.rekordbox_track_id)
             entries.append(
                 (incoming, marks_fingerprint(incoming_marks.cues, incoming_marks.grid))
             )
