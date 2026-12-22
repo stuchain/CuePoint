@@ -94,7 +94,7 @@ interface CandidatePanelProps {
 
 /**
  * The facts line under a track's artists: label · key · BPM · length · year, leaving out what is
- * not there. The key is its Camelot code, the BPM and the length are written as everywhere.
+ * not there. The key is written as chosen in Keys written as, the BPM and the length are written as everywhere.
  */
 function factsLine(facts: {
   label?: string | null;
