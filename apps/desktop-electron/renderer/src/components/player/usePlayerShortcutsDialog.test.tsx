@@ -1,6 +1,6 @@
 /**
- * Ctrl/Cmd+Arrow skip and volume keys still act while a modal dialog is open.
- * Space is guarded by dialogOrMenuOpen(); the arrow shortcuts are not.
+ * The player's arrow shortcuts (Ctrl/Cmd+Arrow skip and volume) do nothing while a modal dialog
+ * is open, as Space already did (R5).
  */
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
