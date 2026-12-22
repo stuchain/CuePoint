@@ -100,12 +100,12 @@ export const LIBRARY_COLUMNS: readonly TrackColumnDef<LibraryTrackRow>[] = [
       const tick = savedTick(track);
       return matched ? (
         <>
-          {track.title} <span className="library-matched">{matched}</span>
+          <bdi>{track.title}</bdi> <span className="library-matched">{matched}</span>
           {tick}
         </>
       ) : tick ? (
         <>
-          {track.title}
+          <bdi>{track.title}</bdi>
           {tick}
         </>
       ) : (

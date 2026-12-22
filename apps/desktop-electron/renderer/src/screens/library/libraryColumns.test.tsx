@@ -170,3 +170,13 @@ describe("the verification round's cells (M88, M94, M95, M382)", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 });
+
+describe("a right-to-left title beside its match (A7)", () => {
+  it("is isolated from the key", () => {
+    const title = LIBRARY_COLUMNS.find((column) => column.id === "title")!;
+    const { container } = render(
+      <div>{title.render({ id: 1, title: "שלום", effective_key: "8A", matched_on: "key" } as LibraryTrackRow)}</div>,
+    );
+    expect(container.querySelector("bdi")).toHaveTextContent("שלום");
+  });
+});

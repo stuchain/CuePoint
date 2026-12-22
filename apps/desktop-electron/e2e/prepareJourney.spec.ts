@@ -488,14 +488,14 @@ test.describe("the whole of Phase 10 (PREP-12)", () => {
         await saveDialogAnswers(app, file);
         await win.getByRole("button", { name: "Share", exact: true }).click();
         await menu(win, "Save set list…");
-        await expect(win.getByText(new RegExp(`^Saved “Friday” as ${form} set list`))).toBeVisible({ timeout: 15_000 });
+        await expect(win.getByText(new RegExp(`^Saved \u2068“Friday”\u2069 as ${form} set list`))).toBeVisible({ timeout: 15_000 });
         expect(existsSync(file)).toBe(true);
       }
       const m3u8 = readFileSync(path.join(lists, "Friday.m3u8"), "utf-8");
       expect(m3u8.split("\n").filter((line) => line.endsWith("1.mp3"))).toHaveLength(2);
       await win.getByRole("button", { name: "Share", exact: true }).click();
       await menu(win, "Copy set list");
-      await expect(win.getByText("Copied the set list for “Friday”")).toBeVisible({ timeout: 15_000 });
+      await expect(win.getByText("Copied the set list for \u2068“Friday”\u2069")).toBeVisible({ timeout: 15_000 });
       const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
       // Windows' clipboard holds text with CRLF line ends, which Chromium writes
       // for any text put on it; the lines are what must match the file.

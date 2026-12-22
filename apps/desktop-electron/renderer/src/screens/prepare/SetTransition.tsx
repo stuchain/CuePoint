@@ -35,6 +35,7 @@ import type {
   WaveformAnalysisStatus,
   WaveformLoudness,
 } from "../../api/cuepointBridge.types";
+import { isolate } from "../../format/isolate";
 import { Button } from "../../components/Button";
 import { KeyChip } from "../../components/wheel/KeyChip";
 import { useRowHeight } from "../../components/table/trackTableLayout";
@@ -122,7 +123,7 @@ function Half({ half, side, onSelect, analysis, onSeeProgress }: HalfProps) {
         data-testid={`transition-${side}`}
         data-entry={half.entryId}
         aria-label={`${half.title}, ${halfTimesWords(half)}`}
-        data-hint={sentence ?? `Select “${half.title}”`}
+        data-hint={sentence ?? `Select “${isolate(half.title)}”`}
         onClick={() => onSelect(half.entryId)}
       >
         {picture ? (
@@ -161,8 +162,8 @@ function Title({ half, entry }: { half: TransitionHalf; entry: WaveformEntry | u
   const said = [halfTimesWords(half), loudness].filter(Boolean).join(" · ");
   return (
     // Its hint holds all of it, for a pane too narrow to show it whole.
-    <p className="prepare-transition__title" data-hint={`${half.title}, ${said}`}>
-      <span className="prepare-transition__name">{half.title}</span>{" "}
+    <p className="prepare-transition__title" data-hint={`${isolate(half.title)}, ${said}`}>
+      <span className="prepare-transition__name" dir="auto">{half.title}</span>{" "}
       <span className="prepare-transition__times">
         {halfTimesWords(half)}
         {/* The times' line ends with the loudness, so the title stays two lines. */}

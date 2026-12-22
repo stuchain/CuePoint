@@ -360,7 +360,7 @@ describe("the strip's loudness (WAVE-08)", () => {
     expect(titles).toEqual([" · −10.5 LUFS", " · −8.4 LUFS"]);
     expect(screen.getByText("Intro").parentElement).toHaveAttribute(
       "data-hint",
-      "Intro, In 0:00 · Out 0:04 · −10.5 LUFS",
+      "\u2068Intro\u2069, In 0:00 · Out 0:04 · −10.5 LUFS",
     );
     await drawn("from", "to");
   });
