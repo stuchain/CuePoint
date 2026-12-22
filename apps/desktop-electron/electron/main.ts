@@ -2316,6 +2316,7 @@ const endSession = createSessionEnd({
     beatportSignInSession?.flushStorageData();
   },
   releaseMarker: () => sessionMarker.release(),
+  isRestoring: () => backups.isRestoring(),
 });
 
 app.on("activate", onlyIfFirst(firstInstance, () => {
