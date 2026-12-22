@@ -125,6 +125,7 @@ describe("W: two tag removals racing, the first refused", () => {
     const tags = [
       { id: 1, name: "Peak-time", category: null, colour: null },
       { id: 2, name: "Warm-up", category: null, colour: null },
+      { id: 3, name: "Cool-down", category: null, colour: null },
     ];
     render(<TrackYours trackId={12} metadata={{ ...BLANK }} tags={tags} onError={vi.fn()} onSaved={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Remove tag Peak-time" }));
@@ -135,6 +136,10 @@ describe("W: two tag removals racing, the first refused", () => {
       refuseFirst(new Error("The library is busy"));
     });
     expect(screen.getByRole("button", { name: "Remove tag Peak-time" })).toBeInTheDocument();
+    // Back in its old place, not at the end.
+    expect(
+      screen.getAllByRole("button", { name: /^Remove tag / }).map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Remove tag Peak-time", "Remove tag Cool-down"]);
     // Regression: the rollback restores the whole list as it was before the first click, Warm-up included.
     expect(screen.queryByRole("button", { name: "Remove tag Warm-up" })).toBeNull();
   });

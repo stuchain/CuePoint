@@ -116,7 +116,8 @@ export function useTrackTags({
         onError(needsDesktopApp("Editing tags"));
         return;
       }
-      const removed = shown.find((tag) => tag.id === tagId);
+      const at = shown.findIndex((tag) => tag.id === tagId);
+      const removed = shown[at];
       setShown((current) => current.filter((tag) => tag.id !== tagId));
       try {
         await unassign({ tag_id: tagId, track_ids: [trackId] });
@@ -125,9 +126,14 @@ export function useTrackTags({
         reportUnexpected(cause);
         // Only the refused tag comes back (W4); a tag removed meanwhile stays removed.
         if (alive.current && removed) {
-          setShown((current) =>
-            current.some((tag) => tag.id === tagId) ? current : [...current, removed],
-          );
+          // Back in its old place: before the first tag still shown that followed it.
+          const after = new Set(shown.slice(at + 1).map((tag) => tag.id));
+          setShown((current) => {
+            if (current.some((tag) => tag.id === tagId)) return current;
+            const next = current.findIndex((tag) => after.has(tag.id));
+            const index = next < 0 ? current.length : next;
+            return [...current.slice(0, index), removed, ...current.slice(index)];
+          });
         }
         onError(userMessage(cause));
       }
