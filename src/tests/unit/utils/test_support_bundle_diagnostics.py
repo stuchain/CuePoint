@@ -56,6 +56,9 @@ def test_user_names_with_spaces_slashes_and_linux_mounts_are_removed(raw, secret
 
 
 def test_home_prefix_only_replaces_whole_path_components(monkeypatch):
-    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: Path("/srv/zed")))
-    out = SupportBundleGenerator._sanitize_log_content("/srv/zed/a and /srv/zedd/b")
-    assert out == "~/a and /srv/zedd/b"
+    # The home as this system spells it: on Windows Path("/srv/zed") is "\\srv\\zed".
+    home = str(Path("/srv/zed"))
+    monkeypatch.setattr("pathlib.Path.home", classmethod(lambda cls: Path(home)))
+    monkeypatch.delenv("USERPROFILE", raising=False)
+    out = SupportBundleGenerator._sanitize_log_content(f"{home}/a and {home}d/b")
+    assert out == f"~/a and {home}d/b"

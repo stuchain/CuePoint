@@ -123,6 +123,8 @@ def test_old_log_folder_keeps_files_that_are_not_ours(engine_log):
 
 def test_explicit_log_dir_does_not_touch_the_old_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
+    # Windows reads the home from USERPROFILE; without it the runner's real ~/.cuepoint is used.
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.delenv("CUEPOINT_HOME", raising=False)
     old = cuepoint_home() / "logs"
     old.mkdir(parents=True)
