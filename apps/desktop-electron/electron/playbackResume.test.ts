@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { PlaybackController } from "./playbackController";
+import { PlaybackController, samePath } from "./playbackController";
 import { PlayerSupervisor } from "./playerSupervisor";
 
 /**
@@ -162,6 +162,41 @@ describe("Play after every track failed and playback stopped", () => {
     await settle(10);
 
     expect(loads(client)).toEqual(["/media/usb/a.flac", "/media/usb/a.flac"]);
+    // The row is a track being tried again, not one still marked failed.
+    const item = controller.snapshot().queue.currentItem;
+    expect(item?.status).toBe("playing");
+    expect(item?.failure).toBeUndefined();
+  });
+});
+
+describe("Play while a tag write holds the file (release to reacquire)", () => {
+  it("does not load the file, and reacquire still brings it back", async () => {
+    const { supervisor, clients } = harness();
+    const controller = new PlaybackController(supervisor);
+    await controller.playQueue([{ filePath: "/music/a.flac", title: "a" }], 0);
+    const client = clients[0]!;
+    const release = await controller.releaseFiles(new Set([samePath("/music/a.flac")]));
+    client.commands.length = 0;
+
+    await controller.togglePause();
+    await controller.resume();
+    expect(client.commands).toEqual([]);
+
+    await controller.reacquire(release!);
+    expect(loads(client)).toEqual(["/music/a.flac"]);
+  });
+
+  it("works again once the write is over", async () => {
+    const { supervisor, clients } = harness();
+    const controller = new PlaybackController(supervisor);
+    await controller.playQueue([{ filePath: "/music/a.flac", title: "a" }], 0);
+    const release = await controller.releaseFiles(new Set([samePath("/music/a.flac")]));
+    await controller.reacquire(release!);
+    await controller.stop();
+
+    await controller.togglePause();
+
+    expect(loads(clients[0])).toHaveLength(3);
   });
 });
 

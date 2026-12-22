@@ -64,7 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The open queue panel now shows a track that failed and stopped playback as failed (Q4).**
 - **Saving tags to the paused, playing track no longer flashes the player to 0:00 (Q6).** The track is loaded already paused at its position, the next track still starts by itself, and it works with the older mpv that Linux distributions ship.
 - **Removing the playing track with Repeat One on now stops playback instead of leaving it playing with nothing marked current (M6).**
-- **Play now starts the current track again after the player crashed or every track failed (Q1).** It used to do nothing, and a second press showed "playing" with no sound.
+- **Play now starts the current track again after the player crashed or every track failed (Q1).** It used to do nothing, and a second press showed "playing" with no sound. While tags are being saved to that track, Play waits for the save to finish.
 - **A Repeat-All queue of files that fail slowly (an offline network drive) now stops after one lap instead of looping for ever (Q2).**
 - **The playhead, level meter, volume changes and artist pictures no longer freeze when the computer's clock jumps backwards (L1).** Timing now uses a clock that does not jump.
 - **Pressing Play/Pause on the keyboard before anything has played no longer sends an error report (M4).**

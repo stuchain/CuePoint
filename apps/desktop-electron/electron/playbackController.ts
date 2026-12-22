@@ -104,6 +104,8 @@ export class PlaybackController {
    * outlasts, so only this count can tell that the whole queue has been tried (DEC-054).
    */
   private failuresInARow = 0;
+  /** The file `releaseFiles` let go of, until `reacquire`. Play must not load it meanwhile. */
+  private releasedPath: string | null = null;
   private readonly noticeListeners = new Set<NoticeListener>();
   private noticeSequence = 0;
 
@@ -786,18 +788,12 @@ export class PlaybackController {
   }
 
   async resume(): Promise<void> {
-    if (this.nothingLoaded()) {
-      await this.playCurrent();
-      return;
-    }
+    if (await this.playIfUnloaded()) return;
     await this.player.resume();
   }
 
   async togglePause(): Promise<void> {
-    if (this.nothingLoaded()) {
-      await this.playCurrent();
-      return;
-    }
+    if (await this.playIfUnloaded()) return;
     await this.player.togglePause();
   }
 
@@ -805,11 +801,17 @@ export class PlaybackController {
    * mpv has no file loaded but the queue still names a current track: the player
    * crashed and came back, or every track failed and playback stopped. Play then has
    * to load that track again; flipping the pause of an idle mpv plays nothing.
+   *
+   * While a tag write has the track released, Play does nothing: loading it would hold
+   * the file open under the write, and `reacquire` brings it back afterwards.
+   *
+   * True when there is nothing more for the caller to do.
    */
-  private nothingLoaded(): boolean {
-    if (this.player.getSnapshot().playback.filePath !== null || this.queue.current === null) return false;
-    // The user asked again, so the run of failures starts over.
-    this.failuresInARow = 0;
+  private async playIfUnloaded(): Promise<boolean> {
+    const current = this.queue.current;
+    if (this.player.getSnapshot().playback.filePath !== null || current === null) return false;
+    // Through `jumpToId`, so a failed row and the run of failures both start over.
+    if (this.releasedPath !== samePath(current.filePath)) await this.jumpToId(current.id);
     return true;
   }
 
@@ -850,6 +852,7 @@ export class PlaybackController {
       positionSeconds: playing.positionSeconds,
       paused: playing.paused,
     };
+    this.releasedPath = samePath(release.filePath);
     // A load in flight describes a file that is about to go.
     this.generation += 1;
     await this.stop();
@@ -862,6 +865,7 @@ export class PlaybackController {
    * queue changed).
    */
   async reacquire(release: PlaybackRelease): Promise<void> {
+    this.releasedPath = null;
     const current = this.queue.current;
     if (!current || samePath(current.filePath) !== samePath(release.filePath)) return;
     if (this.player.getSnapshot().playback.filePath !== null) return;
