@@ -15,6 +15,7 @@ import {
 } from "./customThemes";
 import {
   applyCustomThemeColors,
+  DEFAULT_THEME,
   getAllThemeOptions,
   getStoredThemeId,
   initTheme,
@@ -74,7 +75,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       const inUse = activeThemeId === `custom:${bare}` || getStoredThemeId() === `custom:${bare}`;
       deleteStoredCustomTheme(id);
       refreshCustomThemes();
-      if (inUse) setTheme("neoDark");
+      if (inUse) setTheme(DEFAULT_THEME);
     },
     [activeThemeId, refreshCustomThemes, setTheme],
   );
