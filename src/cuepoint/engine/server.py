@@ -38,6 +38,7 @@ from cuepoint.engine.support_bundle_api import (
     run_support_bundle,
 )
 from cuepoint.engine.logs_api import get_cuepoint_log_text, get_cuepoint_logs_dir
+from cuepoint.engine.resource_picture import resource_picture
 from cuepoint.engine import backups_api, library_state
 from cuepoint.utils.paths import cuepoint_home
 from cuepoint.services.backup_service import reason_of
@@ -323,7 +324,9 @@ def report_connection_error(request: Any, client_address: Any) -> None:
     exc = sys.exc_info()[1]
     if exc is None or isinstance(exc, OSError):
         return
-    report_unexpected(exc, route="{connection}")
+    # Threads and memory, so a thread that could not start says why (PYTHON-1Q).
+    picture = resource_picture()
+    report_unexpected(exc, route="{connection}", extra=picture)
     _logger.warning(
         "[engine] a request ended with an unhandled %s",
         type(exc).__name__,

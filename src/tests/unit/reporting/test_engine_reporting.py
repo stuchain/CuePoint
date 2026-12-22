@@ -1064,6 +1064,19 @@ def test_the_transport_method_the_gate_overrides_still_exists():
     assert callable(getattr(HttpTransport, "_send_envelope", None))
 
 
+def test_a_thread_that_could_not_start_is_reported_with_threads_and_memory(reporting):
+    """PYTHON-1Q: "can't start new thread" says how many threads ran and how much memory was free."""
+    try:
+        raise RuntimeError("can't start new thread")
+    except RuntimeError:
+        server_module.report_connection_error(None, ("127.0.0.1", 1))
+    _flush()
+    assert len(reporting.events) == 1
+    extra = reporting.events[0]["extra"]
+    assert extra["thread_count"] >= 1
+    assert "MainThread x1" in extra["thread_groups"]
+
+
 def test_a_vanished_client_at_connection_level_is_not_reported(reporting):
     for exc in (
         TimeoutError("timed out"),
