@@ -16,3 +16,10 @@ def is_formula_text(value: Any) -> bool:
 def csv_safe(value: Any) -> Any:
     """A CSV cell: text that starts like a formula gets a leading apostrophe."""
     return f"'{value}" if is_formula_text(value) else value
+
+
+def csv_text(value: Any) -> Any:
+    """What a cell held before :func:`csv_safe`, for a file that is read back."""
+    if isinstance(value, str) and value.startswith("'") and is_formula_text(value[1:]):
+        return value[1:]
+    return value

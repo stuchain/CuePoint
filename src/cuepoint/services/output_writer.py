@@ -33,6 +33,7 @@ from cuepoint.services.integrity_service import (
     write_summary_report,
 )
 from cuepoint.utils.atomic_write import atomic_file
+from cuepoint.utils.spreadsheet_text import csv_safe, csv_text
 from cuepoint.utils.utils import with_timestamp
 
 # Design 6.30: Buffer size for large outputs (1MB)
@@ -49,6 +50,22 @@ def read_csv_skip_comments(filepath: str, delimiter: str = ",") -> tuple:
         return [], []
     reader = csv.DictReader(lines, delimiter=delimiter)
     return list(reader.fieldnames or []), list(reader)
+
+
+def _safe_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    """A CSV row with formula-like text stored as text; numbers are left alone."""
+    return {
+        key: value if _is_number(value) else csv_safe(value)
+        for key, value in row.items()
+    }
+
+
+def _is_number(value: Any) -> bool:
+    try:
+        float(value)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def load_processed_track_keys(csv_path: str) -> Set[tuple]:
@@ -70,8 +87,8 @@ def load_processed_track_keys(csv_path: str) -> Set[tuple]:
         _, rows = read_csv_skip_comments(path)
         for row in rows:
             idx = row.get("playlist_index", "")
-            title = row.get("original_title", "")
-            artist = row.get("original_artists", "")
+            title = csv_text(row.get("original_title", ""))
+            artist = csv_text(row.get("original_artists", ""))
             try:
                 keys.add((int(idx) if idx else 0, title or "", artist or ""))
             except ValueError:
@@ -372,7 +389,7 @@ def write_main_csv(
         for result in results:
             row_dict = result.to_dict()
             filtered_row = {k: row_dict.get(k, "") for k in fieldnames}
-            all_rows.append(filtered_row)
+            all_rows.append(_safe_row(filtered_row))
 
         # Design 6.30: Use larger buffer for large outputs
         buffer_size = WRITE_BUFFER_SIZE if len(results) >= WRITE_BATCH_THRESHOLD else -1
@@ -490,7 +507,7 @@ def append_rows_to_main_csv(
             for result in results:
                 row_dict = result.to_dict()
                 filtered_row = {k: row_dict.get(k, "") for k in fieldnames}
-                all_rows.append(filtered_row)
+                all_rows.append(_safe_row(filtered_row))
             writer.writerows(all_rows)
             f.flush()
             if fsync:
@@ -545,7 +562,7 @@ def write_candidates_csv(
     with atomic_file(filepath, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames, delimiter=delimiter)
         writer.writeheader()
-        writer.writerows(all_candidates)
+        writer.writerows(map(_safe_row, all_candidates))
 
     return filepath
 
@@ -593,7 +610,7 @@ def write_queries_csv(
     with atomic_file(filepath, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames, delimiter=delimiter)
         writer.writeheader()
-        writer.writerows(all_queries)
+        writer.writerows(map(_safe_row, all_queries))
 
     return filepath
 
@@ -672,7 +689,7 @@ def write_review_csv(
             row_dict = result.to_dict()
             # Filter to only include requested columns
             filtered_row = {k: row_dict.get(k, "") for k in fieldnames}
-            writer.writerow(filtered_row)
+            writer.writerow(_safe_row(filtered_row))
 
     return filepath
 
@@ -709,7 +726,7 @@ def write_review_candidates_csv(
     with atomic_file(filepath, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        writer.writerows(all_candidates)
+        writer.writerows(map(_safe_row, all_candidates))
 
     return filepath
 
@@ -744,7 +761,7 @@ def write_review_queries_csv(
     with atomic_file(filepath, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        writer.writerows(all_queries)
+        writer.writerows(map(_safe_row, all_queries))
 
     return filepath
 
