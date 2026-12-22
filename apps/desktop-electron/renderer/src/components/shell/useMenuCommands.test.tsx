@@ -142,6 +142,19 @@ describe("Match ticked playlists", () => {
     expect(onMatch).not.toHaveBeenCalled();
   });
 
+  it("opens Clean's Playlists when Clean is open on a part that has no Match button", () => {
+    render(
+      <ScaleProvider>
+        <MemoryRouter initialEntries={["/clean"]}>
+          <Harness actions={{} as Record<ActionCommandId, () => void>} />
+        </MemoryRouter>
+      </ScaleProvider>,
+    );
+    press("match-ticked");
+    expect(seen).toBe("/clean");
+    expect(cleanReviewOpening({ state: seenState, key: "k" })).toEqual({ target: null, token: "k" });
+  });
+
   it("does nothing behind an open dialog", () => {
     const { onMatch } = setup("/clean");
     openDialog();
@@ -163,7 +176,8 @@ describe("Sync to files", () => {
     const { onSync } = setup("/library");
     press("sync-to-files");
     expect(seen).toBe("/clean");
-    expect(cleanReviewOpening({ state: seenState, key: "k" })).toEqual({ target: null, token: "k" });
+    // Plain: Clean comes back as it was left, with the open review Sync needs (H3 review).
+    expect(seenState).toBeNull();
     expect(onSync).not.toHaveBeenCalled();
   });
 

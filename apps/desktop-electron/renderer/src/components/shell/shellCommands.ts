@@ -17,14 +17,17 @@ type ShellCommand =
 
 const EVENT = "cuepoint:shell-command";
 
-export function emitShellCommand(command: ShellCommand): void {
-  window.dispatchEvent(new CustomEvent<ShellCommand>(EVENT, { detail: command }));
+/** Say a command. True when a part of the shell that listens for it was there to take it. */
+export function emitShellCommand(command: ShellCommand): boolean {
+  return !window.dispatchEvent(new CustomEvent<ShellCommand>(EVENT, { detail: command, cancelable: true }));
 }
 
 export function useShellCommand(command: ShellCommand, run: () => void): void {
   useEffect(() => {
     const onCommand = (event: Event) => {
-      if ((event as CustomEvent<ShellCommand>).detail === command) run();
+      if ((event as CustomEvent<ShellCommand>).detail !== command) return;
+      event.preventDefault();
+      run();
     };
     window.addEventListener(EVENT, onCommand);
     return () => window.removeEventListener(EVENT, onCommand);

@@ -95,7 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A tick in the match review no longer vanishes or flips back when a slower re-read of the table lands just after it. (W3)
 - The Get started guide's Show me on the Match step points at "Sign in to match" when you are signed out, instead of saying to open Clean's Playlists while you are there. (G1)
 - The guide's "Sign in to Beatport" and "Sign in to match" buttons now wait while the sign-in opens and say when it could not open. (G3)
-- **Match ticked playlists** (Ctrl+M) and **Sync to files** (Ctrl+Shift+S) from another page now open Clean's Playlists, instead of whichever Clean section was last open, where they could do nothing. (H3)
+- **Match ticked playlists** (Ctrl+M) from another page, or from another part of Clean, now opens Clean's Playlists, where its button is. **Sync to files** (Ctrl+Shift+S) from another page opens Clean as you left it, with your open review; press it again there to sync. (H3)
 - The Keys page heading and caption now write keys as you chose in Keys written as ("Tracks in Am" under Musical, not "Tracks in 8A"). (F1)
 - Prepare's key-clash warning, the transition strip's key tooltip and Clean's candidate details now write keys as you chose in Keys written as; a screen reader hears the long name ("A minor"). (F2)
 - Switching to another Set while a track move is still saving no longer leaves the new Set stuck on "Loading the Set". (F3)

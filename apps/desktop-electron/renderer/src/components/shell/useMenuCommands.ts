@@ -52,10 +52,13 @@ export function useMenuCommands(actions: Record<ActionCommandId, () => void>): v
       }
       if (id === "match-ticked" || id === "sync-to-files") {
         if (isDialogOpen()) return;
-        // Both are Clean's buttons: from another page the key opens Clean's Playlists, not whatever
-        // section Clean remembers, where the button can be pressed (H3).
-        if (findOwningDestination(here)?.id === "clean") emitShellCommand(id);
-        else go("/clean", { state: cleanPlaylistsState() });
+        // Both are Clean's buttons, and only the part that is showing listens (H3).
+        const taken = findOwningDestination(here)?.id === "clean" && emitShellCommand(id);
+        if (taken) return;
+        // Match: open Clean's Playlists, where the button is. Sync needs the open review, so Clean
+        // comes back as it was left: opening Playlists would close it.
+        if (id === "match-ticked") go("/clean", { state: cleanPlaylistsState() });
+        else if (findOwningDestination(here)?.id !== "clean") go("/clean");
         return;
       }
       if (Object.prototype.hasOwnProperty.call(run, id)) {
