@@ -2120,7 +2120,7 @@ describe("desktop contract", () => {
       expect(handler.indexOf("beatportPageUrl(url)")).toBeLessThan(
         handler.indexOf("shell.openExternal("),
       );
-      expect(main).toContain('import { beatportPageUrl } from "./externalLinks";');
+      expect(main).toContain('import { beatportPageUrl, revealablePath } from "./externalLinks";');
     });
 
     it("opens nothing else in the browser, anywhere in the main process", () => {
