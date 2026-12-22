@@ -178,6 +178,8 @@ export class BeatportAuth {
   /** Bumped by sign-out and a pasted token: a capture that began before it must not store anything. */
   private generation = 0;
   private retry = 0;
+  /** Retries made while `isOnline` said offline, for their own backoff (it can be wrong). */
+  private offlineRetries = 0;
   /** The hidden-window fallback is tried once per run of failures. */
   private fallbackTried = false;
   /** A hidden window has seen the site still on our token: direct reads are blocked, windows work. */
@@ -574,9 +576,12 @@ export class BeatportAuth {
       // Offline: a long backoff would outlast the outage. Look for the network cheaply, and renew
       // at once on the first online reading; the backoff step is not used up meanwhile.
       this.note("renew", { outcome: "offline" });
-      this.watchForNetwork();
+      // "Offline" can be wrong, so a try is still made after a usual backoff step.
+      const step = RENEW_BACKOFF_MS[Math.min(this.offlineRetries, RENEW_BACKOFF_MS.length - 1)]!;
+      this.watchForNetwork(this.now() + step);
       return;
     }
+    this.offlineRetries = 0;
     const wait = RENEW_BACKOFF_MS[Math.min(this.retry, RENEW_BACKOFF_MS.length - 1)]!;
     this.note("renew", { outcome: "failed", backoff_s: Math.round(wait / 1000) });
     this.scheduleRetry(wait);
@@ -590,6 +595,7 @@ export class BeatportAuth {
     this.note("signout");
     this.generation += 1;
     this.retry = 0;
+    this.offlineRetries = 0;
     this.fallbackTried = false;
     this.windowWorks = false;
     this.cancelRefreshTimer();
@@ -615,6 +621,7 @@ export class BeatportAuth {
     this.note("pasted", { state: token === "" ? "cleared" : "saved" });
     this.generation += 1;
     this.retry = 0;
+    this.offlineRetries = 0;
     this.fallbackTried = false;
     this.cancelRefreshTimer();
     this.expired = false;
@@ -652,6 +659,7 @@ export class BeatportAuth {
     this.endSameRun();
     this.expired = false;
     this.retry = 0;
+    this.offlineRetries = 0;
     this.fallbackTried = false;
     this.windowWorks = false;
     await this.pushToEngine();
@@ -720,8 +728,8 @@ export class BeatportAuth {
     this.refreshTimer.unref?.();
   }
 
-  /** Poll `isOnline` until the network is back, then renew at once. */
-  private watchForNetwork(): void {
+  /** Poll `isOnline` until the network is back, then renew at once; try anyway from `retryAt`. */
+  private watchForNetwork(retryAt: number): void {
     this.cancelRefreshTimer();
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
@@ -734,8 +742,12 @@ export class BeatportAuth {
           this.options.breadcrumb?.("beatport sign-in could not be renewed");
           this.options.broadcast(this.status());
         }
-        this.watchForNetwork();
-        return;
+        if (this.now() < retryAt) {
+          this.watchForNetwork(retryAt);
+          return;
+        }
+        this.offlineRetries += 1;
+        if (this.windowWorks) this.fallbackTried = false;
       }
       void this.refreshNow();
     }, OFFLINE_POLL_MS);

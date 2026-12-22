@@ -1223,14 +1223,36 @@ describe("renewing", () => {
     expect(t.auth.status().state).toBe("expired");
     const readsOffline = t.host.sessionReads;
 
-    // Offline: only cheap looks, no reads, however long it lasts (far past the 1/5/15-minute steps).
+    // Offline: cheap looks, and no more reads than the usual 1/5/15-minute steps.
     await vi.advanceTimersByTimeAsync(20 * MIN);
-    expect(t.host.sessionReads).toBe(readsOffline);
+    expect(t.host.sessionReads - readsOffline).toBeLessThanOrEqual(3);
 
     // The network returns: the next look renews at once, not up to 15 minutes later.
     online = true;
     t.host.session = sessionJson("second-token-bbbb", T0 + 60 * MIN);
     await vi.advanceTimersByTimeAsync(OFFLINE_POLL_MS + 1000);
+    expect(t.store.value?.token).toBe("second-token-bbbb");
+    expect(t.auth.status().state).toBe("signed_in");
+  });
+
+  it("still retries at the usual steps when the computer wrongly says it is offline (N5 review)", async () => {
+    const t = setup(
+      {
+        "first-token-aaaa": user(T0 + 10 * MIN),
+        "second-token-bbbb": { body: { active: true, username: "anna", exp: null } },
+      },
+      { isOnline: () => false },
+    );
+    t.host.onOpen = (surface) => surface.sendBearer("first-token-aaaa");
+    t.host.session = sessionJson("first-token-aaaa", T0 + 10 * MIN);
+    await t.auth.signIn();
+    t.host.onOpen = () => undefined;
+    t.host.session = new Error("offline");
+    await vi.advanceTimersByTimeAsync(10 * MIN + REFRESH_WAIT_MS + 5000);
+    expect(t.auth.status().state).toBe("expired");
+
+    t.host.session = sessionJson("second-token-bbbb", T0 + 90 * MIN);
+    await vi.advanceTimersByTimeAsync(RENEW_BACKOFF_MS[2]! + OFFLINE_POLL_MS);
     expect(t.store.value?.token).toBe("second-token-bbbb");
     expect(t.auth.status().state).toBe("signed_in");
   });
