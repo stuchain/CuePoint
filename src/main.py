@@ -688,7 +688,9 @@ def main():
     resume = args.resume and not args.no_resume
     try:
         cli_processor.process_playlist(
-            xml_path=args.xml,
+            # Absolute, so a checkpoint does not depend on the folder it was
+            # written from (X3).
+            xml_path=os.path.abspath(args.xml),
             playlist_name=args.playlist,
             out_csv_base=args.out,
             auto_research=args.auto_research,

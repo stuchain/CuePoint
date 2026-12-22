@@ -34,3 +34,27 @@ def test_a_relative_xml_path_is_found_from_the_callers_folder(tmp_path):
     assert "Playlist Not Found" in out, out[-600:]
     assert "XML file not found" not in out
     assert done.returncode != 0
+
+
+def test_the_run_is_given_an_absolute_xml_path(tmp_path):
+    """A checkpoint stores the path it is given, so it must not be relative."""
+    (tmp_path / "c.xml").write_text(XML, encoding="utf-8")
+    env = dict(os.environ, CUEPOINT_HOME=str(tmp_path / "home"))
+    script = (
+        "import sys\n"
+        f"sys.path.insert(0, {str(ROOT / 'src')!r})\n"
+        "from cuepoint.cli.cli_processor import CLIProcessor\n"
+        "CLIProcessor.process_playlist = lambda self, **kw: print('XML=' + kw['xml_path'])\n"
+        "from main import main\n"
+        "main()\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", script, "--xml", "c.xml", "--playlist", "P"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    out = done.stdout + done.stderr
+    assert f"XML={tmp_path.resolve() / 'c.xml'}" in out, out[-600:]
