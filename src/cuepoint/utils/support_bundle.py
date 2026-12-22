@@ -161,6 +161,13 @@ class SupportBundleGenerator:
                                 # Remove sensitive data
                                 # Secrets go whether or not paths are sanitized.
                                 config = SupportBundleGenerator._sanitize_config(config)
+                                if sanitize:
+                                    # Folder settings hold the user's name.
+                                    config = (
+                                        SupportBundleGenerator._sanitize_diagnostics(
+                                            config
+                                        )
+                                    )
                             zipf.writestr(
                                 "config.yaml",
                                 yaml.dump(

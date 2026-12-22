@@ -79,3 +79,22 @@ def test_log_cleaner_redacts_any_case_token(line):
 def test_log_cleaner_keeps_the_rest_of_the_line():
     out = SupportBundleGenerator._sanitize_log_content("a Token=abc&page=2 done")
     assert "page=2" in out and "abc" not in out
+
+
+def test_sanitized_bundle_config_holds_no_user_name(real_config, tmp_path):
+    real_config.write_text(
+        "paths:\n"
+        "  output: C:\\Users\\Jane Smith\\Documents\\out\n"
+        "  xml: /home/janedoe/collection.xml\n"
+        "  recent:\n"
+        "    - /Users/janemac/Music/a.xml\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    out.mkdir()
+    bundle = SupportBundleGenerator.generate_bundle(out, sanitize=True)
+    with zipfile.ZipFile(bundle) as zf:
+        text = zf.read("config.yaml").decode("utf-8")
+    for name in ("Jane Smith", "janedoe", "janemac"):
+        assert name not in text
+    assert "collection.xml" in text
