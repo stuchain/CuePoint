@@ -31,14 +31,15 @@ jobs:
       - name: Audit production dependencies (Step 15)
         run: |
           # CVE-2026-4539 (Pygments): no fixed release on PyPI yet (latest 2.19.2); transitive e.g. via pytest.
-          pip-audit -r requirements.txt --ignore-vuln CVE-2026-4539
+          # CVE-2026-137940 (Pillow 13.0.0): no fixed release on PyPI yet (2026-12-22); bump Pillow when one ships.
+          pip-audit -r requirements.txt --ignore-vuln CVE-2026-4539 --ignore-vuln CVE-2026-137940
 
       - name: Audit pinned build dependencies
         run: |
-          pip-audit -r requirements-build.txt --ignore-vuln CVE-2026-4539
+          pip-audit -r requirements-build.txt --ignore-vuln CVE-2026-4539 --ignore-vuln CVE-2026-137940
 
       - name: Audit development dependencies
         run: |
-          pip-audit -r requirements-dev.txt --ignore-vuln CVE-2026-4539
+          pip-audit -r requirements-dev.txt --ignore-vuln CVE-2026-4539 --ignore-vuln CVE-2026-137940
 
 
