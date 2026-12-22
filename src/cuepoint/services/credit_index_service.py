@@ -126,5 +126,10 @@ class CreditIndexService(ICreditIndexService):
             done += read
             if on_progress is not None:
                 on_progress(done, total)
-        self._credits.mark_built(self._version, self._clock().isoformat())
+        built_at = self._clock().isoformat()
+        busy_wait.retry_while_busy(
+            lambda: self._credits.mark_built(self._version, built_at),
+            patience_seconds=busy_wait.BACKGROUND_PATIENCE_SECONDS,
+            interval_seconds=busy_wait.BACKGROUND_INTERVAL_SECONDS,
+        )
         return CreditIndexResult(tracks=done, total=total, version=self._version)

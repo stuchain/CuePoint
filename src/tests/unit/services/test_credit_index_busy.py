@@ -43,3 +43,20 @@ def test_a_busy_chunk_fails_once_the_patience_runs_out(monkeypatch):
     monkeypatch.setattr(busy_wait, "BACKGROUND_PATIENCE_SECONDS", 0.01)
     with pytest.raises(sqlite3.OperationalError):
         CreditIndexService(_Credits(refusals=10**9), chunk_size=10).rebuild()
+
+
+def test_recording_the_version_is_tried_again_while_busy(monkeypatch):
+    monkeypatch.setattr(busy_wait, "BACKGROUND_INTERVAL_SECONDS", 0.001)
+
+    class _BusyMark(_Credits):
+        mark_refusals = 2
+
+        def mark_built(self, version, stamp) -> None:
+            if self.mark_refusals:
+                self.mark_refusals -= 1
+                raise sqlite3.OperationalError("database is locked")
+            super().mark_built(version, stamp)
+
+    credits = _BusyMark(refusals=0)
+    CreditIndexService(credits, chunk_size=10).rebuild()
+    assert credits.built is not None
