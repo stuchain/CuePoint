@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { formatCount } from "../format/counts";
 import { Button } from "./Button";
 import { CloseButton } from "./CloseButton";
+import { inHiddenPage } from "./shell/pageActive";
 import { useDoubleClickGrace } from "../hooks/useDoubleClickGrace";
 import "./SelectionBar.css";
 
@@ -57,13 +58,15 @@ function ShownSelectionBar({ count, onClear, children, locale, className = "", o
   const clear = () => {
     const button = bar.current?.querySelector<HTMLElement>('[aria-label="Clear selection"]');
     if (button && document.activeElement === button) {
-      for (let at = bar.current?.parentElement ?? null; at; at = at.parentElement) {
-        const target =
-          at.querySelector<HTMLElement>("[data-select-all]") ??
-          at.querySelector<HTMLElement>('[role="grid"]');
-        if (target) {
-          target.focus();
-          return onClear();
+      // Up to the page's own root and no higher: the other pages, kept alive and hidden, have
+      // a Select all and tables of their own.
+      for (let at = bar.current?.parentElement ?? null; at && !at.matches("main, body"); at = at.parentElement) {
+        for (const selector of ["[data-select-all]", '[role="grid"]']) {
+          for (const target of at.querySelectorAll<HTMLElement>(selector)) {
+            if (inHiddenPage(target) || target.closest("[hidden], [inert]")) continue;
+            target.focus();
+            if (document.activeElement === target) return onClear();
+          }
         }
       }
       // No Select all or table beside the bar: the first control next to it that is not in it.

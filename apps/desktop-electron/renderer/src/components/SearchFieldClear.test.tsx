@@ -52,3 +52,38 @@ describe("A4 sibling: focus after Clear selection", () => {
     expect(document.activeElement).not.toBe(document.body);
   });
 });
+
+function Pages({ withOwn }: { withOwn: boolean }) {
+  const [count, setCount] = useState(3);
+  return (
+    <main>
+      {/* Another page, kept alive and hidden. */}
+      <div style={{ display: "none" }}>
+        <button type="button" data-select-all="">
+          Select all
+        </button>
+        <div role="grid" tabIndex={0} aria-label="Hidden table" />
+      </div>
+      <div>
+        <div>
+          <button type="button">Row</button>
+          <SelectionBar count={count} onClear={() => setCount(0)} />
+        </div>
+        {withOwn && <div role="grid" tabIndex={0} aria-label="This table" />}
+      </div>
+    </main>
+  );
+}
+
+describe("A4: Clear selection with another page's table hidden", () => {
+  it.each([
+    [false, "button", "Row"],
+    [true, "grid", "This table"],
+  ])("stays on the shown page (own table: %s)", async (withOwn, role, name) => {
+    const user = userEvent.setup();
+    render(<Pages withOwn={withOwn} />);
+    screen.getByRole("button", { name: "Clear selection" }).focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole(role, { name }));
+  });
+});
