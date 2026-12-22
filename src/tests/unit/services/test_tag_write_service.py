@@ -1523,6 +1523,17 @@ class TestFieldChoices:
         assert set(choices) == {"key", "year", "label", "bpm", "genre", "comment"}
         assert choices["comment"] == {"replace": 0, "fill": 6}
 
+    def test_the_same_bpm_spelled_128_00_is_not_counted_as_a_replacement(self, world):
+        path = world.file("mp3")
+        write_key_comment_year_to_file(
+            str(path), None, None, None, None, "128.00", None
+        )
+        track = world.add(path, bpm=128.0)
+
+        shown = world.preview([track], write_comment=False).to_dict()
+
+        assert shown["field_choices"]["bpm"] == {"replace": 0, "fill": 0}
+
     def test_every_field_is_counted_whatever_the_asked_options_leave_out(self, world):
         tracks = mixed_library(world)
 

@@ -715,7 +715,7 @@ class TagWritePreview:
         def count(
             counts: Dict[str, int], before: FieldValue, after: FieldValue
         ) -> None:
-            if before == after:
+            if _same_value(before, after):
                 return
             counts["fill" if display_value(before) is None else "replace"] += 1
 
