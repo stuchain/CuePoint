@@ -149,9 +149,9 @@ function audioFrames(file: string): string {
   return createHash("sha256").update(bytes.subarray(start, end)).digest("hex");
 }
 
-/** mpv processes below the app. */
+/** mpv processes below the app. A path with a space in it is quoted, so a quote can end the name. */
 function mpvUnder(main: number): number[] {
-  return descendants(main, /(^|[\\/])mpv(\.exe)?(\s|$)/i);
+  return descendants(main, /(^|[\\/])mpv(\.exe)?(["\s]|$)/i);
 }
 
 async function queueTitles(window: Page): Promise<string[]> {

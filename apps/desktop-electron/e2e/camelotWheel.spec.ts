@@ -232,7 +232,7 @@ test.describe("The Camelot wheel (PAGES-10)", () => {
       await window.locator('.track-table__row [data-column="title"]', { hasText: "Track 1" }).click();
       await window.getByRole("button", { name: "Camelot wheel" }).click();
       const wheel = window.getByRole("dialog", { name: "Camelot wheel" });
-      await expect(wheel).toContainText("Selected: Track 1 · 8A", { timeout: 15_000 });
+      await expect(wheel).toContainText("Selected: \u2068Track 1\u2069 · 8A", { timeout: 15_000 });
       await expect(wheel.getByRole("button", { name: "9A, E minor, compatible" })).toBeVisible();
       await expect(wheel.getByRole("button", { name: "7A, D minor, compatible" })).toBeVisible();
       await expect(wheel.getByRole("button", { name: "8B, C major, compatible" })).toBeVisible();
@@ -306,7 +306,7 @@ test.describe("The Camelot wheel (PAGES-10)", () => {
       await expect(window.getByRole("button", { name: "Camelot wheel", exact: true })).toHaveCount(0);
       await key.click();
       const wheel = window.getByRole("dialog", { name: "Camelot wheel" });
-      await expect(wheel).toContainText("Playing: Tone One · 9A", { timeout: 15_000 });
+      await expect(wheel).toContainText("Playing: \u2068Tone One\u2069 · 9A", { timeout: 15_000 });
       await expect(wheel.getByRole("button", { name: "10A, B minor, compatible" })).toBeVisible();
       // Pressing the key again closes it.
       await key.click();

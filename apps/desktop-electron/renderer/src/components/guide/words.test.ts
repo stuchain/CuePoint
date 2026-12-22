@@ -9,7 +9,7 @@ const GLOSSARY = Object.values(
 
 /** The "- **Term**: text" entry, its continuation lines joined, links reduced to their words. */
 function glossaryEntry(term: string): string | null {
-  const lines = GLOSSARY.split("\n");
+  const lines = GLOSSARY.split(/\r?\n/);
   const start = lines.findIndex((line: string) => line.startsWith(`- **${term}**: `));
   if (start < 0) return null;
   const body = [lines[start].slice(`- **${term}**: `.length)];
