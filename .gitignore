@@ -170,6 +170,9 @@ src/output/
 
 # The benches' budgets (HARDEN-07) and a recorded scale run the guide's tables are tested on.
 !scripts/budgets.json
+
+# The end-to-end specs' timings, which desktop CI splits the suite by (scripts/e2e_parts.py).
+!scripts/e2e_timings.json
 !src/tests/fixtures/performance/
 !src/tests/fixtures/performance/*.json
 !src/tests/fixtures/performance/*/

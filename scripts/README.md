@@ -18,6 +18,8 @@ here is listed, grouped by what runs it. Run Python scripts from the repository 
 - `check_desktop_version_coupling.py`: Checks `src/cuepoint/version.py` and the desktop `package.json`
   agree. `desktop-electron.yml`; also the `version-coupling.sh` Claude hook.
 - `smoke_engine_health.py`: Starts the engine module and checks `/health` responds. `desktop-electron.yml`.
+- `e2e_parts.py`: Splits the end-to-end specs into parts of about equal time, by the seconds in
+  `e2e_timings.json`. `desktop-electron.yml`.
 - `generate_sha256_sums.py`: Writes the checksums for a build leg's release artifacts. `--leg <leg>` names the file `SHA256SUMS-<leg>.txt` (without it, `SHA256SUMS.txt`). Hashes only the top-level files (installers, zips, block maps, manifests), not the unpacked app folders, other `SHA256SUMS*.txt` files or electron-builder's debug files. `desktop-electron.yml`.
 - `check_no_qt.py`: Fails on any Qt import, requirement or CI install. `desktop-electron.yml`, `test.yml`;
   also the `qt-guard.sh` Claude hook.

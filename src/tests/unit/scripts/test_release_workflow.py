@@ -569,10 +569,14 @@ class TestDesktopTriggersAndRepeatedTests:
         assert "Engine unit tests (HTTP API)" not in names
         assert "Engine health smoke" in names
 
-    def test_renderer_unit_tests_run_on_linux_only(self, build_workflow):
-        job = build_workflow["jobs"]["desktop-electron"]
-        step = _step_named(job, "Unit test renderer")
-        assert step["if"] == "matrix.leg == 'linux-x64'"
+    def test_renderer_unit_tests_run_once_on_linux(self, build_workflow):
+        holders = [
+            job
+            for job in build_workflow["jobs"].values()
+            if any(s.get("name") == "Unit test renderer" for s in job["steps"])
+        ]
+        assert [job["runs-on"] for job in holders] == ["ubuntu-latest"]
+        assert "strategy" not in holders[0]
 
     def test_downloads_are_cached_before_npm_ci(self, build_workflow):
         steps = build_workflow["jobs"]["desktop-electron"]["steps"]
@@ -630,6 +634,9 @@ class TestPythonSuiteRunsOncePerPush:
         integration = next(
             i for i, r in enumerate(runs) if "src/tests/integration/" in r
         )
+        # Once per system and Python: on every job but Windows' second half of the unit layer.
+        once = "matrix.part != 'rest'"
+        assert job["steps"][integration]["if"] == once
         for layer in ("system", "regression"):
             idx = next(i for i, r in enumerate(runs) if f"src/tests/{layer}/" in r)
             assert integration < idx, layer
@@ -637,10 +644,11 @@ class TestPythonSuiteRunsOncePerPush:
                 'pytest src/tests/%s/ -q --timeout=300 -m "not slow"' % layer
                 in runs[idx]
             )
-            # No `if`: they run on every leg, the same legs as the integration tests.
-            assert (
-                "if" not in job["steps"][idx] and "if" not in job["steps"][integration]
-            )
+            assert job["steps"][idx]["if"] == once
+        rows = job["strategy"]["matrix"]["include"]
+        assert sorted(
+            (r["os"], r["python-version"]) for r in rows if r.get("part") != "rest"
+        ) == sorted({(r["os"], r["python-version"]) for r in rows})
 
     def test_release_gates_runs_on_phase_branches_as_test_yml_did(self, release_gates):
         branches = release_gates["on"]["push"]["branches"]
@@ -658,25 +666,30 @@ class TestParallelUnitTests:
     def _job(self, release_gates):
         return release_gates["jobs"]["test-gates"]
 
-    def test_the_matrix_has_no_halves_and_python_311_is_linux_only(self, release_gates):
+    def test_only_windows_is_in_halves_and_python_311_is_linux_only(
+        self, release_gates
+    ):
         matrix = self._job(release_gates)["strategy"]["matrix"]
-        assert "part" not in matrix
-        pairs = {(i["os"], i["python-version"]) for i in matrix["include"]}
-        assert pairs == {
-            ("ubuntu-latest", "3.11"),
-            ("ubuntu-latest", "3.12"),
-            ("macos-latest", "3.12"),
-            ("windows-latest", "3.12"),
-        }
-        assert "windows-coverage" not in release_gates["jobs"]
+        assert set(matrix) == {"include"}
+        rows = [
+            (i["os"], i["python-version"], i.get("part")) for i in matrix["include"]
+        ]
+        assert sorted(rows, key=str) == sorted(
+            [
+                ("ubuntu-latest", "3.11", None),
+                ("ubuntu-latest", "3.12", None),
+                ("macos-latest", "3.12", None),
+                ("windows-latest", "3.12", "engine"),
+                ("windows-latest", "3.12", "rest"),
+            ],
+            key=str,
+        )
 
     def test_unit_tests_run_in_parallel_then_the_serial_ones_alone(self, release_gates):
         step = _step_named(self._job(release_gates), "Run unit tests")
         run = step["run"]
         parallel, serial = (
-            line
-            for line in run.splitlines()
-            if "pytest" in line and "src/tests/unit/" in line
+            line for line in run.splitlines() if 'pytest "${paths[@]}"' in line
         )
         assert "-n auto" in parallel and '-m "not serial"' in parallel
         assert "-n" not in serial.split() and "-m serial" in serial
@@ -690,6 +703,54 @@ class TestParallelUnitTests:
         assert "--cov-report=xml" not in cov1
         assert "--cov-append" in cov2 and "--cov-report=xml" in cov2
         assert "$cov1" in parallel and "$cov2" in serial
+
+    def _selected(self, release_gates, part: str) -> list[list[str]]:
+        """What each of the two pytest passes of `part` is asked for, from the step's bash."""
+        run = _step_named(self._job(release_gates), "Run unit tests")["run"]
+        run = run.replace("${{ matrix.python-version }}", "3.12")
+        run = run.replace("${{ matrix.part }}", part)
+        assert "${{" not in run
+        done = subprocess.run(
+            [
+                shutil.which("bash"),
+                "-eo",
+                "pipefail",
+                "-c",
+                'pytest() { echo "$@"; }\n' + run,
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return [line.split() for line in done.stdout.splitlines()]
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="runs the step's bash")
+    def test_the_two_halves_are_every_unit_test_file_once(self, release_gates):
+        unit = _REPO_ROOT / "src" / "tests" / "unit"
+        every = sorted(
+            p.relative_to(_REPO_ROOT).as_posix() for p in unit.rglob("test_*.py")
+        )
+
+        def under(path: str, folders: list[str]) -> bool:
+            return any(path.startswith(f.rstrip("/") + "/") for f in folders)
+
+        def files(words: list[str]) -> list[str]:
+            given = [w for w in words if w.startswith("src/")]
+            ignored = [w.split("=", 1)[1] for w in words if w.startswith("--ignore=")]
+            return [f for f in every if under(f, given) and not under(f, ignored)]
+
+        whole = self._selected(release_gates, "")
+        engine = self._selected(release_gates, "engine")
+        rest = self._selected(release_gates, "rest")
+        for passes in (whole, engine, rest):
+            assert len(passes) == 2
+            assert files(passes[0]) == files(passes[1]) != []
+        assert files(whole[0]) == every
+        halves = files(engine[0]) + files(rest[0])
+        assert len(halves) == len(set(halves))
+        assert sorted(halves) == every
+        # The split of DEC-236: the engine and persistence tests, and everything else.
+        assert all("/engine/" in f or "/persistence/" in f for f in files(engine[0]))
 
     def test_a_serial_pass_that_collects_nothing_is_not_a_failure(self, release_gates):
         run = _step_named(self._job(release_gates), "Run unit tests")["run"]
@@ -706,13 +767,57 @@ class TestParallelUnitTests:
 
     def test_coverage_is_still_gated_on_python_312(self, release_gates):
         job = self._job(release_gates)
+        # A half of Windows' unit layer covers only its half, so its gate is the job below.
+        whole = "matrix.python-version != '3.11' && !matrix.part"
         check = _step_named(job, "Check test coverage")
         assert "coverage report --fail-under=35" in check["run"]
-        assert check["if"] == "matrix.python-version != '3.11'"
-        assert (
-            _step_named(job, "Upload coverage")["if"]
-            == "matrix.python-version != '3.11'"
+        assert check["if"] == whole
+        assert _step_named(job, "Upload coverage")["if"] == whole
+
+
+class TestWindowsCoverage:
+    def test_each_half_keeps_its_data_under_its_own_name(self, release_gates):
+        job = release_gates["jobs"]["test-gates"]
+        keep = _step_named(job, "Name this half's coverage data")
+        assert keep["if"] == "matrix.part" and keep["shell"] == "bash"
+        assert keep["run"] == 'mv .coverage "coverage-windows-${{ matrix.part }}"'
+        upload = _step_named(job, "Upload this half's coverage data")
+        assert upload["if"] == "matrix.part"
+        assert upload["with"] == {
+            "name": "coverage-windows-${{ matrix.part }}",
+            "path": "coverage-windows-${{ matrix.part }}",
+            "if-no-files-found": "error",
+            "retention-days": 1,
+        }
+        names = [s.get("name") for s in job["steps"]]
+        assert names.index("Run unit tests") < names.index(keep["name"])
+        # Before the integration tests, which would write to the same data file.
+        assert names.index(keep["name"]) < names.index("Run integration tests")
+
+    def test_the_halves_are_combined_and_held_to_the_same_gate(self, release_gates):
+        job = release_gates["jobs"]["windows-coverage"]
+        # A status function: after the skipped `already-passed`, a plain `if` would skip too.
+        assert job["needs"] == "test-gates"
+        assert job["if"] == (
+            "${{ !cancelled() && needs.test-gates.result == 'success' }}"
         )
+        # The data holds Windows paths, so it is read on Windows.
+        assert job["runs-on"] == "windows-latest"
+        download = next(
+            s for s in job["steps"] if "download-artifact" in s.get("uses", "")
+        )
+        assert download["with"] == {
+            "pattern": "coverage-windows-*",
+            "merge-multiple": True,
+        }
+        text = _runs(job)
+        combine = _index(
+            text, "coverage combine coverage-windows-engine coverage-windows-rest"
+        )
+        assert combine < _index(text, "coverage xml")
+        assert combine < _index(text, "coverage report --fail-under=35")
+        for step in job["steps"]:
+            assert "continue-on-error" not in step or not step["continue-on-error"]
 
 
 class TestAPushToMainDoesNotRepeatFeaturesRun:

@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -18,10 +22,18 @@ _WORKFLOW = (
 )
 
 
+def _jobs() -> dict:
+    return yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+
+
 def _job() -> dict:
-    return yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"][
-        "desktop-electron"
-    ]
+    return _jobs()["desktop-electron"]
+
+
+def _part_step(name: str) -> dict:
+    return next(
+        s for s in _jobs()["desktop-e2e-part"]["steps"] if s.get("name") == name
+    )
 
 
 def _legs() -> dict[str, dict]:
@@ -167,11 +179,16 @@ class TestPackagedRun:
         names = [s.get("name") for s in _job()["steps"]]
         assert names.index(audio["name"]) < names.index("Playwright Electron smoke")
 
-    def test_the_development_suite_still_runs_whole_on_every_leg(self):
+    def test_the_development_suite_names_no_leg_or_spec_of_its_own(self):
         # The Intel leg used to skip the specs that could launch a packaged app, because it ran
-        # them packaged; a push now runs only the smoke subset packaged, so nothing is skipped.
-        run = _step("Playwright Electron smoke")["run"]
-        assert "grep -L" not in run and "macos-x64" not in run
+        # them packaged. Which specs a part runs is `e2e_parts.py`'s alone, so nothing is skipped
+        # (TestSuiteInEqualParts runs the steps).
+        for run in (
+            _step("Playwright Electron smoke")["run"],
+            _part_step("Playwright Electron smoke (one part)")["run"],
+        ):
+            assert "grep -L" not in run and "macos-x64" not in run
+            assert ".spec" not in run and "--shard" not in run
 
     def test_no_source_map_may_ship_and_every_leg_looks(self):
         step = _step("Check no source map ships")
@@ -216,11 +233,24 @@ class TestPackagedRun:
     def test_the_renderer_unit_tests_run_on_linux_but_every_leg_keeps_its_packaged_run(
         self,
     ):
-        # They are plain JavaScript in jsdom, the same on every system, so one leg runs them.
-        # Lint still runs everywhere, and the Intel leg still runs the packaged app.
-        unit = _step("Unit test renderer")
-        assert unit["run"] == "npm test"
-        assert unit["if"] == "matrix.leg == 'linux-x64'"
+        # They are plain JavaScript in jsdom, the same on every system, so one Linux job of
+        # their own runs them, on a release too. Lint still runs everywhere, and the Intel
+        # leg still runs the packaged app.
+        job = _jobs()["renderer-unit"]
+        assert job["runs-on"] == "ubuntu-latest"
+        assert "if" not in job and "needs" not in job
+        unit = next(s for s in job["steps"] if s.get("name") == "Unit test renderer")
+        assert unit["run"] == "npm test" and "if" not in unit
+        assert unit["working-directory"] == "apps/desktop-electron/renderer"
+        for needed in (
+            "Checkout code",
+            "Set up Node.js",
+            "Install desktop dependencies",
+        ):
+            assert next(s for s in job["steps"] if s.get("name") == needed) == _step(
+                needed
+            )
+        assert "Unit test renderer" not in [s.get("name") for s in _job()["steps"]]
         assert "if" not in _step("Lint renderer")
         assert _step("Lint renderer")["run"] == "npm run lint"
         assert "macos-x64" in _legs()
@@ -321,47 +351,138 @@ class TestChecksums:
         assert "generate_sha256_sums.py release --leg ${{ matrix.leg }}" in run
 
 
+#: Parts per leg: about equal minutes of the development-build suite in each.
+_PARTS = {"linux-x64": 3, "windows-x64": 3, "macos-arm64": 2, "macos-x64": 2}
+
+
+def _part_rows() -> list[dict]:
+    return _jobs()["desktop-e2e-part"]["strategy"]["matrix"]["include"]
+
+
 @pytest.mark.unit
-class TestIntelSuiteInTwoHalves:
-    """DEC-310 (D7): the Intel leg's development-build suite runs in two halves side by side."""
+class TestSuiteInEqualParts:
+    """The development-build suite runs in parts side by side (`scripts/e2e_parts.py`)."""
 
-    def _half(self) -> dict:
-        return yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"][
-            "desktop-e2e-intel-half"
-        ]
-
-    def test_only_the_intel_leg_runs_a_shard_and_it_is_the_first_half(self):
+    def test_the_packaging_leg_runs_part_1_and_a_slim_job_each_other_part(self):
         legs = _legs()
-        assert legs["macos-x64"]["e2e_shard"] == "--shard=1/2"
-        assert all("e2e_shard" not in v for k, v in legs.items() if k != "macos-x64")
-        run = _step("Playwright Electron smoke")["run"]
-        assert "${{ matrix.e2e_shard }}" in run
+        assert {k: v["e2e_parts"] for k, v in legs.items()} == _PARTS
+        assert sorted(
+            (row["leg"], row["runner"], row["part"], row["parts"])
+            for row in _part_rows()
+        ) == sorted(
+            (leg, legs[leg]["runner"], part, n)
+            for leg, n in _PARTS.items()
+            for part in range(2, n + 1)
+        )
 
-    def test_the_second_half_runs_on_its_own_intel_runner_except_on_a_release(self):
-        half = self._half()
-        assert half["runs-on"] == "macos-15-intel"
-        assert half["if"] == "${{ !inputs.release }}"
-        run = next(
-            s for s in half["steps"] if s.get("name", "").startswith("Playwright")
-        )["run"]
-        assert "--shard=2/2" in run and "--grep-invert @dom-only" in run
+    def test_the_slim_job_runs_on_a_push_only_and_never_stops_its_siblings(self):
+        job = _jobs()["desktop-e2e-part"]
+        assert job["if"] == "${{ !inputs.release }}"
+        assert job["strategy"]["fail-fast"] is False
+        assert job["runs-on"] == "${{ matrix.runner }}"
+        assert 60 <= job["timeout-minutes"] <= 150
+        assert (
+            job["env"]["CUEPOINT_BUILD_COMMIT"]
+            == _job()["env"]["CUEPOINT_BUILD_COMMIT"]
+        )
 
-    def test_the_second_half_builds_the_shell_and_has_the_player_before_it_runs(self):
-        names = [s.get("name") for s in self._half()["steps"]]
-        suite = next(n for n in names if n and n.startswith("Playwright"))
+    def test_the_slim_job_is_set_up_as_the_leg_is_before_it_runs(self):
+        names = [s.get("name") for s in _jobs()["desktop-e2e-part"]["steps"]]
+        suite = names.index("Playwright Electron smoke (one part)")
         for needed in (
+            "Checkout code",
+            "Set up Node.js",
+            "Set up Python",
+            "Install Python dependencies",
             "Install desktop dependencies",
             "Build desktop shell",
             "Fetch player sidecar (mpv)",
+            "Give the Windows runner a sound device",
             "Install Playwright Chromium",
+            "Install mpv and a null sound device (Linux)",
         ):
-            assert names.index(needed) < names.index(suite)
+            assert _part_step(needed) == _step(needed), needed
+            assert names.index(needed) < suite, needed
+        cache = "Cache Electron, electron-builder and Playwright downloads"
+        assert _part_step(cache) == _step(cache)
 
-    def test_the_second_half_keeps_its_failures_under_its_own_name(self):
-        upload = next(
-            s
-            for s in self._half()["steps"]
-            if s.get("name") == "Upload Playwright failures"
-        )
+    def test_each_part_keeps_its_failures_under_its_own_name(self):
+        upload = _part_step("Upload Playwright failures")
         assert upload["if"] == "failure()"
-        assert upload["with"]["name"] == "playwright-failures-macos-x64-half-2"
+        assert upload["with"]["name"] == (
+            "playwright-failures-${{ matrix.leg }}-part-${{ matrix.part }}"
+        )
+        assert _part_step("Print Playwright failure snapshots") == _step(
+            "Print Playwright failure snapshots"
+        )
+
+
+def _playwright_args(run: str, leg: str, runner_os: str) -> list[str]:
+    """Run a step's bash with `npm` and `xvfb-run` standing in; what Playwright was asked."""
+    python = Path(sys.executable).as_posix()
+    script = (
+        f'python() {{ "{python}" "$@"; }}\n'
+        'npm() { echo "npm $*"; }\n'
+        'xvfb-run() { echo "xvfb $*"; }\n' + run
+    )
+    done = subprocess.run(
+        [shutil.which("bash"), "-eo", "pipefail", "-c", script],
+        cwd=_REPO_ROOT / "apps" / "desktop-electron",
+        env={**os.environ, "RUNNER_OS": runner_os},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    (line,) = done.stdout.splitlines()
+    return line.split()
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(sys.platform == "win32", reason="runs the steps' bash")
+class TestThePartsRunEverySpecOnce:
+    @pytest.mark.parametrize(
+        ("leg", "runner_os"),
+        [
+            ("linux-x64", "Linux"),
+            ("windows-x64", "Windows"),
+            ("macos-arm64", "macOS"),
+            ("macos-x64", "macOS"),
+        ],
+    )
+    def test_the_leg_and_its_parts_together_run_the_whole_suite(self, leg, runner_os):
+        e2e = _REPO_ROOT / "apps" / "desktop-electron" / "e2e"
+        every = sorted(f"e2e/{p.name}" for p in e2e.glob("*.spec.ts"))
+
+        def filled(run: str, part: int) -> str:
+            values = {
+                "matrix.leg": leg,
+                "matrix.e2e_parts": _PARTS[leg],
+                "matrix.parts": _PARTS[leg],
+                "matrix.part": part,
+            }
+            for key, value in values.items():
+                run = run.replace("${{ %s }}" % key, str(value))
+            assert "${{" not in run
+            return run
+
+        runs = [filled(_step("Playwright Electron smoke")["run"], 1)] + [
+            filled(
+                _part_step("Playwright Electron smoke (one part)")["run"], row["part"]
+            )
+            for row in _part_rows()
+            if row["leg"] == leg
+        ]
+        asked: list[str] = []
+        for run in runs:
+            words = _playwright_args(run, leg, runner_os)
+            paths = [w for w in words if w.endswith(".spec.ts")]
+            assert paths, words
+            rest = " ".join(w for w in words if not w.endswith(".spec.ts"))
+            assert rest == (
+                "xvfb -a npm run test:e2e --"
+                if runner_os == "Linux"
+                else "npm run test:e2e -- --grep-invert @dom-only"
+            )
+            asked += paths
+        assert len(runs) == _PARTS[leg]
+        assert sorted(asked) == every

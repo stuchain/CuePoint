@@ -42,27 +42,30 @@ jobs:
       # Legs are named by system and chip (DIST-02, DEC-129). `builder_arch` is what electron-builder
       # is told on a Mac so a runner's default never decides the chip; `chip` and `mac_dir` feed the
       # Mac bundle checks (electron-builder writes `mac-arm64/` for arm64 and `mac/` for x64).
+      # `e2e_parts`: how many parts of about equal time the leg's development-build suite runs in.
+      # The leg runs part 1; `desktop-e2e-part` below runs the others, side by side (DEC-310).
       matrix:
         include:
           - leg: windows-x64
             runner: windows-latest
             builder_arch: ""
+            e2e_parts: 3
           - leg: linux-x64
             runner: ubuntu-latest
             builder_arch: ""
+            e2e_parts: 3
           - leg: macos-arm64
             runner: macos-latest
             builder_arch: "--arm64"
             chip: arm64
             mac_dir: mac-arm64
+            e2e_parts: 2
           - leg: macos-x64
             runner: macos-15-intel
             builder_arch: "--x64"
             chip: x64
             mac_dir: mac
-            # The slowest leg's development-build suite (38 of its 51 minutes) is split in two: this
-            # leg runs the first half and `desktop-e2e-intel-half` below the second, side by side (DEC-310).
-            e2e_shard: "--shard=1/2"
+            e2e_parts: 2
     runs-on: ${{ matrix.runner }}
     # HARDEN-09: a hung app must not hold a runner for the 6 hours GitHub allows. Release runs the whole
     # suite packaged (up to 75 minutes); the v1.0.0 Intel leg ran out of 150 minutes there, so a
@@ -133,14 +136,6 @@ jobs:
       - name: Lint renderer
         working-directory: apps/desktop-electron/renderer
         run: npm run lint
-
-      # The renderer's unit tests are plain JavaScript in jsdom: the same on every system and chip,
-      # so one leg runs them. Linux is the fastest runner (6 minutes against 7 to 11 elsewhere), and
-      # the slow Intel Mac once timed out and missed findBy queries that pass elsewhere.
-      - name: Unit test renderer
-        if: matrix.leg == 'linux-x64'
-        working-directory: apps/desktop-electron/renderer
-        run: npm test
 
       - name: Typecheck renderer
         working-directory: apps/desktop-electron/renderer
@@ -282,22 +277,30 @@ jobs:
 
       # The Linux runner has no display. Without one Electron exits at once, but Playwright waits out
       # its whole launch timeout for each test, so the step ran for hours; Xvfb gives it a screen.
-      # The whole suite against the development build on every leg of a push or pull request. A release
+      # The whole suite against the development build on every system of a push or pull request, in
+      # parts: this is part 1 (`scripts/e2e_parts.py`), `desktop-e2e-part` runs the rest. A release
       # skips it: the packaged run below then runs the same specs, all of them, against the real app,
       # so running the development build first only added 22 to 42 minutes to each leg. One gap: the
       # specs in beatportSignIn.spec.ts that need the sign-in stand-in skip themselves against a packaged
       # app (it is honoured only by an unpackaged one), so only push and pull request runs cover them.
       # `@dom-only` specs (axe over the window's DOM, the same on every system) run on Linux only here;
       # the packaged release run still runs them on all four legs.
+      # `test -n`: given no file, Playwright would run the whole suite.
       - name: Playwright Electron smoke
         if: ${{ !inputs.release }}
         working-directory: apps/desktop-electron
         shell: bash
         run: |
+          dom=""
+          if [ "$RUNNER_OS" != "Linux" ]; then dom="--without-dom-only"; fi
+          specs="$(python ../../scripts/e2e_parts.py --leg ${{ matrix.leg }} --part 1/${{ matrix.e2e_parts }} $dom)"
+          test -n "$specs"
+          # One argument per spec path, so $specs is split on purpose.
+          # shellcheck disable=SC2086
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a npm run test:e2e
+            xvfb-run -a npm run test:e2e -- $specs
           else
-            npm run test:e2e -- --grep-invert @dom-only ${{ matrix.e2e_shard }}
+            npm run test:e2e -- --grep-invert @dom-only $specs
           fi
 
       # Each failure's error-context.md holds what the page showed, which the log does not. (A release
@@ -518,13 +521,24 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # DEC-310 (D7): the second half of the Intel leg's development-build suite, on its own Intel runner
-  # beside the leg, which runs the first half (`--shard=1/2`). Playwright splits by spec file. Only the
-  # setup the development suite needs: no packaging, no packaged run, no artifacts. A release skips it,
-  # as it skips the development suite on every leg (the packaged run covers the specs there).
-  desktop-e2e-intel-half:
+  # DEC-310 (D7): the other parts of each leg's development-build suite, each on a runner of its own
+  # beside the leg, which runs part 1. `scripts/e2e_parts.py` picks the spec files by the time they
+  # took in real runs. Only the setup the development suite needs: no packaging, no packaged run.
+  # A release skips it, as it skips the development suite on every leg (the packaged run covers the
+  # specs there).
+  desktop-e2e-part:
     if: ${{ !inputs.release }}
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: linux-x64, runner: ubuntu-latest, part: 2, parts: 3 }
+          - { leg: linux-x64, runner: ubuntu-latest, part: 3, parts: 3 }
+          - { leg: windows-x64, runner: windows-latest, part: 2, parts: 3 }
+          - { leg: windows-x64, runner: windows-latest, part: 3, parts: 3 }
+          - { leg: macos-arm64, runner: macos-latest, part: 2, parts: 2 }
+          - { leg: macos-x64, runner: macos-15-intel, part: 2, parts: 2 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
       CUEPOINT_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -558,10 +572,14 @@ jobs:
         with:
           path: |
             ~/.cache/electron
+            ~/.cache/electron-builder
             ~/.cache/ms-playwright
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
             ~/Library/Caches/ms-playwright
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+            ~/AppData/Local/ms-playwright
           key: desktop-dl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop-electron/package-lock.json') }}
           restore-keys: |
             desktop-dl-${{ runner.os }}-${{ runner.arch }}-
@@ -576,24 +594,49 @@ jobs:
         working-directory: apps/desktop-electron
         run: npm run build
 
-      # The player specs drive the pinned mpv, as on the leg.
       - name: Fetch player sidecar (mpv)
         run: python scripts/fetch_player_sidecar.py
+
+      - name: Give the Windows runner a sound device
+        if: runner.os == 'Windows'
+        uses: LABSN/sound-ci-helpers@v1
 
       - name: Install Playwright Chromium
         working-directory: apps/desktop-electron
         run: npx playwright install chromium
 
-      - name: Playwright Electron smoke (second half)
+      - name: Install mpv and a null sound device (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mpv pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci_null
+          pactl set-default-sink ci_null
+          echo "CUEPOINT_MPV_PATH=/usr/bin/mpv" >> "$GITHUB_ENV"
+
+      - name: Playwright Electron smoke (one part)
         working-directory: apps/desktop-electron
         shell: bash
-        run: npm run test:e2e -- --grep-invert @dom-only --shard=2/2
+        run: |
+          dom=""
+          if [ "$RUNNER_OS" != "Linux" ]; then dom="--without-dom-only"; fi
+          specs="$(python ../../scripts/e2e_parts.py --leg ${{ matrix.leg }} --part ${{ matrix.part }}/${{ matrix.parts }} $dom)"
+          test -n "$specs"
+          # One argument per spec path, so $specs is split on purpose.
+          # shellcheck disable=SC2086
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npm run test:e2e -- $specs
+          else
+            npm run test:e2e -- --grep-invert @dom-only $specs
+          fi
 
       - name: Upload Playwright failures
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-failures-macos-x64-half-2
+          name: playwright-failures-${{ matrix.leg }}-part-${{ matrix.part }}
           path: apps/desktop-electron/test-results/**
           if-no-files-found: ignore
           retention-days: 7
@@ -608,3 +651,33 @@ jobs:
             head -c 20000 "$f"
             echo "::endgroup::"
           done
+
+  # The renderer's unit tests are plain JavaScript in jsdom: the same on every system and chip,
+  # so one Linux job runs them, beside the legs. Linux is the fastest runner (6 minutes against
+  # 7 to 11 elsewhere), and the slow Intel Mac once timed out and missed findBy queries that pass
+  # elsewhere. A release runs it too: `release.yml` publishes only when this whole workflow passed.
+  renderer-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            apps/desktop-electron/package-lock.json
+            apps/desktop-electron/renderer/package-lock.json
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop-electron
+        run: |
+          npm ci
+          npm ci --prefix renderer
+
+      - name: Unit test renderer
+        working-directory: apps/desktop-electron/renderer
+        run: npm test

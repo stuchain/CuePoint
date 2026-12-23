@@ -68,9 +68,9 @@ class TestTriggers:
 class TestLegs:
     def test_the_four_legs_are_the_desktop_workflows(self, job):
         build = _load("desktop-electron.yml")["jobs"]["desktop-electron"]
-        # `e2e_shard` only splits the build's development-build suite (DEC-310); scale has none.
+        # `e2e_parts` only splits the build's development-build suite (DEC-310); scale has none.
         legs = [
-            {k: v for k, v in leg.items() if k != "e2e_shard"}
+            {k: v for k, v in leg.items() if k != "e2e_parts"}
             for leg in build["strategy"]["matrix"]["include"]
         ]
         assert job["strategy"]["matrix"] == {"include": legs}
