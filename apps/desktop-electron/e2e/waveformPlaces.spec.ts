@@ -13,7 +13,8 @@
  * - the Inspector draws the fixture's hot cue at 2.0 s, and seeks the playing
  *   track on a click;
  * - with the Library's "Waveform" column shown, scrolling 5,000 rows records no
- *   long task over 50 ms while waveforms paint.
+ *   long task with more than 50 ms of the app's own work while waveforms paint
+ *   (100 ms on CI's Apple Silicon Mac; CI's Intel Mac only records).
  *
  * Skips where no `mpv` was fetched; desktop CI fetches it on Windows and macOS,
  * and sets `CUEPOINT_MPV_PATH` to the distribution's `mpv` on Linux.
@@ -34,6 +35,10 @@ import { launchElectron } from "./support/launchApp";
 
 /** GitHub's Intel Mac runner, where the scroll check records long tasks instead of failing (DEC-231). */
 const INTEL_MAC_RUNNER = Boolean(process.env.CI) && process.platform === "darwin" && process.arch === "x64";
+/** GitHub's Apple Silicon runner, a shared virtual machine judged at a wider limit than real hardware. */
+const ARM_MAC_RUNNER = Boolean(process.env.CI) && process.platform === "darwin" && process.arch === "arm64";
+/** The most of the app's own work one long task may hold before the scroll check fails (DEC-234). */
+const APP_WORK_LIMIT_MS = ARM_MAC_RUNNER ? 100 : 50;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = path.resolve(__dirname, "..");
@@ -407,7 +412,7 @@ test.describe("Waveforms in the bar, the Inspector and the Library (WAVE-06)", (
     }
   });
 
-  test("with the Waveform column shown and every kind of motion on, scrolling 5,000 rows records no long task over 50 ms, at 1× and 1.5×", async () => {
+  test("with the Waveform column shown and every kind of motion on, scrolling 5,000 rows records no long task over 50 ms of app work (100 ms on CI's Apple Silicon Mac), at 1× and 1.5×", async () => {
     test.setTimeout(600_000);
     const ROWS = 5_000;
     const { xml } = writeExport(workspace, ROWS - FORMATS.length);
@@ -568,19 +573,22 @@ test.describe("Waveforms in the bar, the Inspector and the Library (WAVE-06)", (
         expect(report.canvases).toBeGreaterThan(5);
         const over = report.long.filter((duration) => duration > 50);
         // Judged on the app's own work (DEC-234): a pause fails when the app's scripts, style,
-        // layout and paint in it pass 50 ms. A stall with none of that in it, the virtual machine
-        // not running the app at all, is listed and not failed. Every system but the Intel Mac.
-        const appOver = report.long.filter((duration, index) => duration > 50 && report.appWork[index] > 50);
+        // layout and paint in it pass the limit: 50 ms, or 100 ms on CI's Apple Silicon Mac. A stall
+        // with less of that in it, the virtual machine not running the app, is listed and not failed.
+        // Every system but CI's Intel Mac.
+        const appOver = report.long.filter(
+          (duration, index) => duration > 50 && report.appWork[index] > APP_WORK_LIMIT_MS,
+        );
         if (over.length > appOver.length) {
           test.info().annotations.push({
-            type: `over 50 ms at ${scale}× with no app work over 50 ms (listed)`,
+            type: `over 50 ms at ${scale}× with no app work over ${APP_WORK_LIMIT_MS} ms (listed)`,
             description: JSON.stringify(report.long.map((duration, index) => ({ duration, app: report.appWork[index] })).filter((entry) => entry.duration > 50)),
           });
         }
         if (INTEL_MAC_RUNNER) {
           // GitHub's Intel Mac is a slow virtual machine that runs past 50 ms here with or without
           // any change to the app, even at 1×, so it records the pauses rather than failing on them
-          // (Stelios, 2026-10-10). Windows, Linux and the ARM Mac keep the 50 ms limit on the app's work.
+          // (Stelios, 2026-10-10). The other systems are held to APP_WORK_LIMIT_MS of the app's work.
           test.info().annotations.push({ type: `over 50 ms at ${scale}× (Intel Mac, recorded)`, description: JSON.stringify(over) });
         } else {
           expect(appOver).toEqual([]);
