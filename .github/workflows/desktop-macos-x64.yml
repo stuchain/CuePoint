@@ -30,7 +30,7 @@ permissions:
 # head commit is `build: release ...` has a group of its own (its SHA), so a later push never
 # cancels the release candidate.
 concurrency:
-  group: "${{ github.workflow }}-${{ startsWith(github.event.head_commit.message, 'build: release') && github.sha || github.ref }}"
+  group: "${{ github.workflow }}-${{ startsWith(github.event.head_commit.message, 'build: release') && github.sha || github.ref }}${{ inputs.full && '-full' || '' }}"
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:

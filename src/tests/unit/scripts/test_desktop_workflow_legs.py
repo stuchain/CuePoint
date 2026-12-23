@@ -826,4 +826,9 @@ class TestAReleaseCommitIsNeverCancelled:
         "name", [*(c[0] for c in _CALLERS.values()), "release-gates.yml"]
     )
     def test_its_group_is_its_sha(self, name):
-        assert _load(_WORKFLOWS / name)["concurrency"]["group"] == self._GROUP
+        group = self._GROUP
+        if name.startswith("desktop-"):
+            # The nightly's full run is on `feature` too: in the push's group, each would
+            # cancel the other.
+            group += "${{ inputs.full && '-full' || '' }}"
+        assert _load(_WORKFLOWS / name)["concurrency"]["group"] == group

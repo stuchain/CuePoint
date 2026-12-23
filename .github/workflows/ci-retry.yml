@@ -1,0 +1,41 @@
+# A job GitHub lost (no runner took it, the runner went silent, a download failed) is re-run by
+# itself, three tries at most. A failed test is never re-run, and nor is a person's cancel
+# (`scripts/ci_retry.py` decides). `workflow_run` runs from the default branch only, so this works
+# once it is on `main`; it checks out that branch's script, never the code of the run it looks at.
+name: CI retry
+
+on:
+  workflow_run:
+    workflows:
+      - Desktop Windows
+      - Desktop Linux
+      - Desktop macOS arm64
+      - Desktop macOS x64
+      - Release Gates
+      - Scale
+      - Release
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)
+      && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Re-run what GitHub lost
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 scripts/ci_retry.py --repo "$GITHUB_REPOSITORY" --run "$RUN_ID" --attempt "$RUN_ATTEMPT"

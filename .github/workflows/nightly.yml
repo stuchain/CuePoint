@@ -1,0 +1,49 @@
+# The nightly: the whole suite on both Macs (a push there runs the core specs only) and the speed
+# checks on all four systems, on `feature`'s head, when it has no green night of them yet. 100,000
+# tracks stay weekly (`scale.yml`'s own schedule). Scheduled workflows run from the default branch
+# only, so this works once it is on `main`.
+name: Nightly
+
+on:
+  # 02:30 in Athens in winter; GitHub's cron is UTC, so 03:30 in summer.
+  schedule:
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start what feature's head has no green night of
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/feature" --jq .object.sha)"
+          # Any error asking answers no, so the run is started.
+          green() {
+            local query count
+            query="head_sha=${sha}&branch=feature&event=workflow_dispatch&status=success&per_page=100"
+            count="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/$1/runs?${query}" --jq "[.workflow_runs[] | select($2)] | length")" || return 1
+            [[ "$count" =~ ^[1-9][0-9]*$ ]]
+          }
+          start() {
+            gh workflow run "$1" --repo "$GITHUB_REPOSITORY" --ref feature -f "$2"
+          }
+          failed=0
+          for chip in arm64 x64; do
+            # A dispatch without `full` has another title, so it does not count.
+            if ! green "desktop-macos-${chip}.yml" ".display_title == \"Desktop macOS ${chip}: full suite\""; then
+              start "desktop-macos-${chip}.yml" full=true || failed=1
+            fi
+          done
+          if ! green scale.yml true; then
+            start scale.yml above_reference=false || failed=1
+          fi
+          exit "$failed"

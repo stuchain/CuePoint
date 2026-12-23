@@ -779,6 +779,8 @@ class TestWindowsCoverage:
             "path": "coverage-windows-${{ matrix.part }}",
             "if-no-files-found": "error",
             "retention-days": 7,
+            # A re-run of the failed job uploads under the same name.
+            "overwrite": True,
         }
         names = [s.get("name") for s in job["steps"]]
         assert names.index("Run unit tests") < names.index(keep["name"])
