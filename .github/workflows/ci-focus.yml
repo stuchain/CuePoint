@@ -147,8 +147,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends mpv pulseaudio
+            bash ../../.github/scripts/apt-install.sh mpv pulseaudio
             pulseaudio --start --exit-idle-time=-1
             pactl load-module module-null-sink sink_name=ci_null
             pactl set-default-sink ci_null
