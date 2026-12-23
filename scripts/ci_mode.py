@@ -90,15 +90,18 @@ def read_version(path: Path = VERSION_PY) -> str:
 
 
 def desktop_outputs(leg: str, run_mode: str) -> dict[str, str]:
-    """What the leg's jobs read: the leg's matrix row, and a row for each other part."""
+    """What the leg's jobs read: the leg's matrix row, and a row for each part another job
+    runs. The leg runs part 1 of the development build's suite itself; a candidate's leg runs
+    no part, so every one is in ``others``."""
     core = run_mode == "push" and leg.startswith("macos")
     parts = (PUSH_PARTS if run_mode == "push" else PARTS)[leg]
     row = {"leg": leg, **LEGS[leg], "parts": parts}
+    first = 1 if run_mode == "candidate" else 2
     return {
         "mode": run_mode,
         "core": "true" if core else "false",
         "leg": json.dumps([row]),
-        "others": json.dumps([{**row, "part": n} for n in range(2, parts + 1)]),
+        "others": json.dumps([{**row, "part": n} for n in range(first, parts + 1)]),
     }
 
 

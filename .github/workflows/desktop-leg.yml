@@ -61,13 +61,12 @@ jobs:
       # One row, from `scripts/ci_mode.py` (LEGS): leg, runner, builder_arch, chip, mac_dir, parts.
       # `parts`: how many parts of about equal time the leg's development-build suite runs in.
       # The leg runs part 1; `desktop-e2e-part` below runs the others, side by side (DEC-310).
+      # A candidate's leg runs none: `desktop-packed-part` runs them all on the app it packed.
       matrix:
         include: ${{ fromJSON(needs.mode.outputs.leg) }}
     runs-on: ${{ matrix.runner }}
-    # HARDEN-09: a hung app must not hold a runner for the 6 hours GitHub allows. A candidate runs
-    # a whole part of the suite packed on top of the build; the v1.0.0 Intel release leg ran out of
-    # 150 minutes with the whole of it.
-    timeout-minutes: ${{ needs.mode.outputs.mode == 'candidate' && 210 || 150 }}
+    # HARDEN-09: a hung app must not hold a runner for the 6 hours GitHub allows.
+    timeout-minutes: 150
 
     env:
       # The commit this build is made from: main and the engine sidecar record it, and it is
@@ -300,10 +299,11 @@ jobs:
             npm run test:e2e -- --grep-invert @dom-only $specs
           fi
 
-      # A candidate runs the suite on the packed app (below), where the specs that need the sign-in
-      # stand-in skip themselves: it is honoured only by an unpackaged app. So they run here too.
+      # A candidate runs the suite on the packed app (`desktop-packed-part`), where the specs that
+      # need the sign-in stand-in skip themselves: it is honoured only by an unpackaged app. So they
+      # run here too, on all four systems.
       - name: Beatport sign-in on the development build
-        if: needs.mode.outputs.mode == 'candidate' && runner.os != 'macOS'
+        if: needs.mode.outputs.mode == 'candidate'
         working-directory: apps/desktop-electron
         shell: bash
         run: |
@@ -421,7 +421,7 @@ jobs:
           rm -rf apps/desktop-electron/test-results
           df -h "$tmp" || true
 
-      # The other parts of a candidate run this very app: one tar, so symlinks and permissions
+      # A candidate's parts run this very app: one tar, so symlinks and permissions
       # (which a plain artifact upload drops) survive. Relative paths: GNU tar reads `D:` as a host.
       - name: Pack the unpacked app for the other parts
         if: ${{ !cancelled() && steps.app.outcome == 'success' && needs.mode.outputs.mode == 'candidate' }}
@@ -446,58 +446,24 @@ jobs:
           compression-level: 1
           retention-days: 3
 
-      # Windows only, a candidate only: every program on the runner started failing with 0xC0000142
-      # (DLL init failed) partway through the packaged run of the v1.0.3 release, twice. A sampler,
-      # started before the run so it keeps going when nothing new can start, writes the process
-      # count, handles, free memory and the most numerous processes every 15 s; printed below.
-      - name: Watch the runner's processes (Windows release)
-        if: ${{ !cancelled() && steps.app.outcome == 'success' && runner.os == 'Windows' && needs.mode.outputs.mode == 'candidate' }}
-        shell: pwsh
-        run: |
-          $log = Join-Path $env:RUNNER_TEMP 'proc-watch.log'
-          $script = @'
-          param($log)
-          while ($true) {
-            try {
-              $p = Get-Process
-              $os = Get-CimInstance Win32_OperatingSystem
-              $handles = ($p | Measure-Object HandleCount -Sum).Sum
-              "{0} procs={1} handles={2} freeMB={3} freeVirtMB={4}" -f (Get-Date -Format HH:mm:ss), $p.Count, $handles, [int]($os.FreePhysicalMemory / 1024), [int]($os.FreeVirtualMemory / 1024) | Add-Content $log
-              $p | Group-Object ProcessName | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object { "  {0} {1}" -f $_.Count, $_.Name } | Add-Content $log
-            } catch { "sample failed: $_" | Add-Content $log }
-            Start-Sleep -Seconds 15
-          }
-          '@
-          $file = Join-Path $env:RUNNER_TEMP 'proc-watch.ps1'
-          Set-Content -Path $file -Value $script
-          Start-Process pwsh -ArgumentList '-NoProfile', '-File', $file, $log -WindowStyle Hidden
-
-      # HARDEN-09. The end-to-end suite against that app, not the source tree: `CUEPOINT_E2E_EXECUTABLE`
-      # is read by `e2e/support/launchApp.ts`, which every spec starts the app through. A push or a
-      # full run runs the specs tagged `@packaged-smoke` (start, import, play, export, quit). A
-      # candidate runs part 1 of the whole suite, unfiltered; `desktop-packed-part` runs the rest.
+      # HARDEN-09. The app just made, not the source tree: `CUEPOINT_E2E_EXECUTABLE` is read by
+      # `e2e/support/launchApp.ts`, which every spec starts the app through. A push or a full run
+      # runs the specs tagged `@packaged-smoke` (start, import, play, export, quit). Not a
+      # candidate: `desktop-packed-part` runs its whole suite on this app, waiting for this leg.
       # The Linux runner needs the same screen and sound device as above.
       - name: Packaged app end-to-end
         id: packaged-e2e
-        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        timeout-minutes: ${{ needs.mode.outputs.mode == 'candidate' && 75 || 30 }}
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && needs.mode.outputs.mode != 'candidate' }}
+        timeout-minutes: 30
         working-directory: apps/desktop-electron
         env:
           CUEPOINT_E2E_EXECUTABLE: ${{ steps.app.outputs.exe }}
-          MODE: ${{ needs.mode.outputs.mode }}
         shell: bash
         run: |
-          filter="--grep @packaged-smoke"
-          if [ "$MODE" = "candidate" ]; then
-            filter="$(python ../../scripts/e2e_parts.py --leg ${{ matrix.leg }} --part 1/${{ matrix.parts }})"
-            test -n "$filter"
-          fi
-          # One argument per word, so $filter is split on purpose.
-          # shellcheck disable=SC2086
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a npx playwright test $filter
+            xvfb-run -a npx playwright test --grep @packaged-smoke
           else
-            npx playwright test $filter
+            npx playwright test --grep @packaged-smoke
           fi
 
       # The packaged run's own snapshots: the ones printed above were taken before it ran.
@@ -511,13 +477,6 @@ jobs:
             head -c 20000 "$f"
             echo "::endgroup::"
           done
-
-      - name: Print the runner's process samples (Windows release)
-        if: ${{ always() && runner.os == 'Windows' && needs.mode.outputs.mode == 'candidate' }}
-        shell: bash
-        run: |
-          log="$RUNNER_TEMP/proc-watch.log"
-          if [ -f "$log" ]; then tail -n 2000 "$log"; else echo "no samples"; fi
 
       - name: Upload the packaged run's failures
         if: failure() && steps.packaged-e2e.outcome == 'failure'
@@ -692,8 +651,9 @@ jobs:
             echo "::endgroup::"
           done
 
-  # A candidate's other parts, on the app the leg packed. After the leg, as they need its app, and
-  # even when its own part failed. A leg that packed nothing fails them at the download.
+  # A candidate's parts, all of them, on the app the leg packed. After the leg, as they need its
+  # app, and even when a later step of it failed. A leg that packed nothing fails them at the
+  # download. No Mac has more than 5 of these at once (arm64 2, x64 3): the free plan's limit.
   desktop-packed-part:
     name: Packed part ${{ matrix.part }}/${{ matrix.parts }} (${{ matrix.leg }})
     needs: [mode, desktop-electron]
@@ -809,6 +769,10 @@ jobs:
           test -f "$exe" || { echo "::error::No packaged app at $exe"; ls -la release; exit 1; }
           echo "exe=$PWD/$exe" >> "$GITHUB_OUTPUT"
 
+      # Windows only, a candidate only: every program on the runner started failing with 0xC0000142
+      # (DLL init failed) partway through the packaged run of the v1.0.3 release, twice. A sampler,
+      # started before the run so it keeps going when nothing new can start, writes the process
+      # count, handles, free memory and the most numerous processes every 15 s; printed below.
       - name: Watch the runner's processes (Windows release)
         if: ${{ !cancelled() && steps.app.outcome == 'success' && runner.os == 'Windows' && needs.mode.outputs.mode == 'candidate' }}
         shell: pwsh
@@ -839,7 +803,7 @@ jobs:
           CUEPOINT_E2E_EXECUTABLE: ${{ steps.app.outputs.exe }}
         shell: bash
         run: |
-          specs="$(python ../../scripts/e2e_parts.py --leg ${{ matrix.leg }} --part ${{ matrix.part }}/${{ matrix.parts }})"
+          specs="$(python ../../scripts/e2e_parts.py --leg ${{ matrix.leg }} --part ${{ matrix.part }}/${{ matrix.parts }} --packed)"
           test -n "$specs"
           # One argument per spec path, so $specs is split on purpose.
           # shellcheck disable=SC2086

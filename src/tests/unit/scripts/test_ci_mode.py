@@ -126,7 +126,9 @@ class TestTheLegs:
         (row,) = json.loads(out["leg"])
         assert row == {"leg": leg, **ci.LEGS[leg], "parts": parts}
         others = json.loads(out["others"])
-        assert others == [{**row, "part": n} for n in range(2, parts + 1)]
+        # A candidate's leg runs no part itself: its parts jobs run every one.
+        first = 1 if mode == "candidate" else 2
+        assert others == [{**row, "part": n} for n in range(first, parts + 1)]
 
 
 class TestCommandLine:

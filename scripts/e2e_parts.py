@@ -89,14 +89,16 @@ def part(
     *,
     without_dom_only: bool = False,
     core: bool = False,
+    packed: bool = False,
 ) -> list[str]:
-    """The specs of part ``index`` (from 1) of ``parts`` on ``leg``."""
+    """The specs of part ``index`` (from 1) of ``parts`` on ``leg``. ``packed``: a candidate's
+    parts of the packed app, none of which also builds it, so part 1 gets no less."""
     data = json.loads(TIMINGS.read_text(encoding="utf-8"))
     specs = find_specs()
     if core:
         specs = core_specs(data, specs)
     seconds = weights(leg, data, specs, without_dom_only=without_dom_only)
-    extra = data["part_1_extra"][leg]
+    extra = 0 if packed else data["part_1_extra"][leg]
     return split(seconds, parts, part_1_extra=extra)[index - 1]
 
 
@@ -113,6 +115,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--core", action="store_true", help="the core specs only (a Mac on a push)"
     )
+    parser.add_argument(
+        "--packed",
+        action="store_true",
+        help="a candidate's packed app: no part 1 also builds, so the parts are equal",
+    )
     args = parser.parse_args(argv)
     try:
         index, parts = (int(piece) for piece in args.part.split("/"))
@@ -127,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
             parts,
             without_dom_only=args.without_dom_only,
             core=args.core,
+            packed=args.packed,
         )
     except ValueError as exc:
         parser.error(str(exc))

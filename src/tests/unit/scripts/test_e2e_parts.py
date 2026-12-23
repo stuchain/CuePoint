@@ -113,6 +113,24 @@ def test_the_parts_the_workflow_runs_take_about_the_same_time(parts, timings, le
     assert max(totals) <= 1.1 * sum(totals) / n, totals
 
 
+@pytest.mark.parametrize("leg", _LEGS)
+def test_the_packed_parts_are_equal_with_none_given_extra(parts, timings, leg):
+    n = _PARTS[leg]
+    weights = parts.weights(leg, timings, parts.find_specs())
+    split = _split(parts, leg, n, packed=True)
+    totals = [sum(weights[s] for s in part) for part in split]
+    assert max(totals) <= 1.1 * sum(totals) / n, totals
+    assert sorted(s for part in split for s in part) == _playwright_specs()
+
+
+def test_the_command_line_splits_packed_parts(parts):
+    done = _run("--leg", "macos-x64", "--part", "1/3", "--packed")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.decode().splitlines() == parts.part(
+        "macos-x64", 1, 3, packed=True
+    )
+
+
 def test_longest_first_into_the_lightest_part(parts):
     weights = {"e2e/a": 5, "e2e/b": 4, "e2e/c": 3, "e2e/d": 3, "e2e/e": 3}
     assert parts.split(weights, 2) == [["e2e/a", "e2e/d"], ["e2e/b", "e2e/c", "e2e/e"]]

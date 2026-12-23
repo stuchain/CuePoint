@@ -311,15 +311,20 @@ class TestPackagedRun:
         assert step["env"]["CUEPOINT_E2E_EXECUTABLE"] == "${{ steps.app.outputs.exe }}"
         assert step["shell"] == "bash"
 
-    def test_a_push_runs_the_smoke_subset(self):
-        run = _step("Packaged app end-to-end")["run"]
-        assert 'filter="--grep @packaged-smoke"' in run
-        assert "playwright test $filter" in run
+    def test_it_runs_the_smoke_subset_and_never_on_a_candidate(self):
+        # A candidate's packed app is the parts jobs' to run: they wait for this leg anyway.
+        step = _step("Packaged app end-to-end")
+        assert " ".join(step["if"].split()) == (
+            "${{ !cancelled() && steps.app.outcome == 'success' && "
+            "needs.mode.outputs.mode != 'candidate' }}"
+        )
+        assert "playwright test --grep @packaged-smoke" in step["run"]
+        assert "e2e_parts" not in step["run"]
 
     def test_linux_runs_it_under_xvfb_with_the_sound_device_set_up(self):
         run = _step("Packaged app end-to-end")["run"]
         assert 'if [ "$RUNNER_OS" = "Linux" ]' in run
-        assert "xvfb-run -a npx playwright test $filter" in run
+        assert "xvfb-run -a npx playwright test --grep @packaged-smoke" in run
         audio = _step("Install mpv and a null sound device (Linux)")
         assert audio["if"] == "runner.os == 'Linux'"
         assert "GITHUB_ENV" in audio["run"]
@@ -407,11 +412,8 @@ class TestPackagedRun:
 
     def test_the_job_and_the_packaged_run_have_a_timeout(self):
         job = _job()
-        candidate = "${{ needs.mode.outputs.mode == 'candidate' && %d || %d }}"
-        # A candidate builds what is released and runs a whole part packed: longer limits.
-        assert job["timeout-minutes"] == candidate % (210, 150)
-        step = _step("Packaged app end-to-end")
-        assert step["timeout-minutes"] == candidate % (75, 30)
+        assert job["timeout-minutes"] == 150
+        assert _step("Packaged app end-to-end")["timeout-minutes"] == 30
 
     def test_the_packaged_run_keeps_its_failures(self):
         for name in (
@@ -673,7 +675,7 @@ class TestACandidate:
     def test_the_sign_in_stand_in_still_runs_on_the_development_build(self):
         # The stand-in is honoured only by an unpackaged app; its specs skip on a packed one.
         step = _step("Beatport sign-in on the development build")
-        assert step["if"] == f"{_CANDIDATE} && runner.os != 'macOS'"
+        assert step["if"] == _CANDIDATE
         assert (
             "xvfb-run -a npm run test:e2e -- e2e/beatportSignIn.spec.ts" in step["run"]
         )
@@ -754,12 +756,9 @@ class TestACandidate:
         )
 
     def test_a_windows_candidate_watches_the_runners_processes(self):
-        for step in (
-            _step("Watch the runner's processes (Windows release)"),
-            _packed_step("Watch the runner's processes (Windows release)"),
-        ):
-            assert "runner.os == 'Windows'" in step["if"]
-            assert _CANDIDATE in step["if"]
+        step = _packed_step("Watch the runner's processes (Windows release)")
+        assert "runner.os == 'Windows'" in step["if"]
+        assert _CANDIDATE in step["if"]
 
     @pytest.mark.skipif(sys.platform == "win32", reason="runs the steps' bash")
     @pytest.mark.parametrize(
@@ -771,9 +770,7 @@ class TestACandidate:
             ("macos-x64", "macOS"),
         ],
     )
-    def test_the_leg_and_its_parts_run_every_spec_on_the_packed_app(
-        self, leg, runner_os
-    ):
+    def test_the_parts_jobs_run_every_spec_once_on_the_packed_app(self, leg, runner_os):
         e2e = _REPO_ROOT / "apps" / "desktop-electron" / "e2e"
         every = sorted(f"e2e/{p.name}" for p in e2e.glob("*.spec.ts"))
         parts = _PARTS[leg]
@@ -794,7 +791,7 @@ class TestACandidate:
                     'xvfb-run() { shift; "$@"; }\n' + run,
                 ],
                 cwd=_REPO_ROOT / "apps" / "desktop-electron",
-                env={**os.environ, "RUNNER_OS": runner_os, "MODE": "candidate"},
+                env={**os.environ, "RUNNER_OS": runner_os},
                 capture_output=True,
                 text=True,
                 check=True,
@@ -805,12 +802,14 @@ class TestACandidate:
             assert words[2:] and all(w.endswith(".spec.ts") for w in words[2:])
             return words[2:]
 
-        leg_step = _step("Packaged app end-to-end")
-        assert leg_step["env"]["MODE"] == "${{ needs.mode.outputs.mode }}"
-        ran = asked(leg_step["run"], 1)
-        for part in range(2, parts + 1):
-            ran += asked(_packed_step("Packed app end-to-end (one part)")["run"], part)
+        run = _packed_step("Packed app end-to-end (one part)")["run"]
+        assert "--packed" in run
+        ran = [spec for part in range(1, parts + 1) for spec in asked(run, part)]
         assert sorted(ran) == every
+
+    def test_no_more_than_five_mac_jobs_of_a_candidate_run_at_once(self):
+        # A Mac's parts start when its leg has ended, so the most at once is every part.
+        assert sum(_PARTS[leg] for leg in ("macos-arm64", "macos-x64")) <= 5
 
 
 @pytest.mark.unit

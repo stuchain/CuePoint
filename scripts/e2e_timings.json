@@ -3,7 +3,7 @@
   "Seconds each e2e spec file takes on each system, for scripts/e2e_parts.py.",
   "From the logs of the feature push run 51072890672 (development build). The @dom-only spec (a11y) is left out of that run on Windows and macOS, so its seconds there are from release run 50264836061.",
   "core: the specs a Mac runs on an ordinary push; every other run and system runs all of them.",
-  "part_1_extra: about how many seconds longer the leg that runs part 1 takes for everything else (it also builds, checks and packages the app) than the jobs of the other parts."
+  "part_1_extra: about how many seconds longer the leg that runs part 1 takes for everything else (it also builds, checks and packages the app) than the jobs of the other parts. A candidate's packed parts (--packed) get no such extra: their leg runs none."
  ],
  "core": [
   "backups.spec.ts",
