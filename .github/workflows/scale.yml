@@ -150,7 +150,7 @@ jobs:
       # The Windows runner has no sound device, so mpv opens no output; Scream is a virtual one.
       - name: Give the Windows runner a sound device
         if: runner.os == 'Windows'
-        uses: LABSN/sound-ci-helpers@v1
+        uses: ./.github/actions/windows-sound
 
       - name: Install Playwright Chromium
         if: matrix.half == 'rest'
@@ -411,7 +411,7 @@ jobs:
       # The Windows runner has no sound device, so mpv opens no output; Scream is a virtual one.
       - name: Give the Windows runner a sound device
         if: runner.os == 'Windows'
-        uses: LABSN/sound-ci-helpers@v1
+        uses: ./.github/actions/windows-sound
 
       - name: Install Playwright Chromium
         working-directory: apps/desktop-electron

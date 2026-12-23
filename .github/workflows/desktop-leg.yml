@@ -250,7 +250,7 @@ jobs:
       # fails; Scream is a virtual one.
       - name: Give the Windows runner a sound device
         if: runner.os == 'Windows'
-        uses: LABSN/sound-ci-helpers@v1
+        uses: ./.github/actions/windows-sound
 
       - name: Install Playwright Chromium
         working-directory: apps/desktop-electron
@@ -593,7 +593,7 @@ jobs:
 
       - name: Give the Windows runner a sound device
         if: runner.os == 'Windows'
-        uses: LABSN/sound-ci-helpers@v1
+        uses: ./.github/actions/windows-sound
 
       - name: Install Playwright Chromium
         working-directory: apps/desktop-electron
@@ -729,7 +729,7 @@ jobs:
 
       - name: Give the Windows runner a sound device
         if: runner.os == 'Windows'
-        uses: LABSN/sound-ci-helpers@v1
+        uses: ./.github/actions/windows-sound
 
       - name: Install Playwright Chromium
         working-directory: apps/desktop-electron

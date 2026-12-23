@@ -1,0 +1,19 @@
+name: Windows sound device
+description: >-
+  Give a Windows runner a virtual sound device. Its driver is downloaded from its maker's site, which
+  now and then cannot be reached for a moment, so a failed try is made once more a minute later.
+runs:
+  using: composite
+  steps:
+    - id: first
+      continue-on-error: true
+      uses: LABSN/sound-ci-helpers@v1
+
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::warning::The sound driver could not be downloaded; trying again in a minute"
+        sleep 60
+
+    - if: steps.first.outcome == 'failure'
+      uses: LABSN/sound-ci-helpers@v1

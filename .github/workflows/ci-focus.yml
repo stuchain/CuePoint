@@ -130,7 +130,7 @@ jobs:
 
       - name: Give the Windows runner a sound device
         if: needs.plan.outputs.e2e != '' && runner.os == 'Windows'
-        uses: LABSN/sound-ci-helpers@v1
+        uses: ./.github/actions/windows-sound
 
       - name: Install Playwright Chromium
         if: needs.plan.outputs.e2e != ''
