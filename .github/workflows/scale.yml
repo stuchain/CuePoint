@@ -69,6 +69,7 @@ jobs:
           python3 scripts/ci_mode.py scale --event "$EVENT" --ref "$REF" --sha "$GITHUB_SHA" --above "$ABOVE" --tags-file "$RUNNER_TEMP/tags.txt" >> "$GITHUB_OUTPUT"
 
   scale:
+    name: Scale ${{ matrix.leg }} (${{ matrix.half }})
     needs: plan
     if: needs.plan.outputs.matrix != '[]'
     strategy:

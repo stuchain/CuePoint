@@ -70,8 +70,8 @@ jobs:
 
   # This commit's runs on `feature`, waited for: the four desktop workflows and Release Gates, and
   # for a normal tag Scale (HARDEN-07, DEC-184; a test tag asks none, so a red scale run never
-  # stops one). `scripts/release_collect.py` fails at once on a red run, and on a run that was no
-  # candidate. Then each leg's `release-<leg>` is taken from its run and kept in this one, for the
+  # stops one). `scripts/release_collect.py` fails at once on a run that was no
+  # candidate, and on a red run that no retry turned green within 15 minutes. Then each leg's `release-<leg>` is taken from its run and kept in this one, for the
   # jobs below.
   collect:
     needs: gate

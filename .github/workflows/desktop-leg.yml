@@ -695,6 +695,7 @@ jobs:
   # A candidate's other parts, on the app the leg packed. After the leg, as they need its app, and
   # even when its own part failed. A leg that packed nothing fails them at the download.
   desktop-packed-part:
+    name: Packed part ${{ matrix.part }}/${{ matrix.parts }} (${{ matrix.leg }})
     needs: [mode, desktop-electron]
     if: ${{ !cancelled() && needs.mode.outputs.mode == 'candidate' }}
     strategy:
