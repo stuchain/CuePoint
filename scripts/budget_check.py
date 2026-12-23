@@ -49,7 +49,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 BUDGETS_PATH = Path(__file__).with_name("budgets.json")
 
-#: The four legs of ``desktop-electron.yml``.
+#: The four legs of the desktop workflows (``desktop-leg.yml``).
 LEGS = ("windows-x64", "linux-x64", "macos-arm64", "macos-x64")
 
 #: Units whose budgets a slower leg's ``scale`` multiplies.

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A dig now reads every chart in the dates you chose.** It used to stop after the first 1,000 charts Beatport lists for a genre, users' charts included, so a month of House lost its oldest days without a word. Busy genres take a little longer. A stop remains at 20,000 charts per genre, and the dig says so if it is ever reached.
+
 ### Changed
 - **Releases are published from files already built and tested (DEC-327).** Tagging no longer rebuilds the app: the release takes the installers that the same commit built on `feature`. The four desktop builds run separately, long test runs are split, the Macs' whole suite runs nightly, and a job GitHub lost is re-run by itself. The app itself is unchanged.
 
