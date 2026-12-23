@@ -1,11 +1,18 @@
 {
  "_about": [
   "Seconds each e2e spec file takes on each system, for scripts/e2e_parts.py.",
-  "From the logs of the feature push run 51072890672 (development build). The @dom-only spec (a11y) is left out of that run on Windows and macOS, so its seconds there are from release run 50264836061."
+  "From the logs of the feature push run 51072890672 (development build). The @dom-only spec (a11y) is left out of that run on Windows and macOS, so its seconds there are from release run 50264836061.",
+  "part_1_extra: about how many seconds longer the leg that runs part 1 takes for everything else (it also builds, checks and packages the app) than the jobs of the other parts."
  ],
  "dom_only": [
   "a11y.spec.ts"
  ],
+ "part_1_extra": {
+  "linux-x64": 120,
+  "windows-x64": 240,
+  "macos-arm64": 480,
+  "macos-x64": 960
+ },
  "legs": {
   "linux-x64": {
    "a11y.spec.ts": 236.4,

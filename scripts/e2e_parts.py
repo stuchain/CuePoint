@@ -48,9 +48,12 @@ def weights(
     return result
 
 
-def split(seconds: dict[str, float], parts: int) -> list[list[str]]:
-    """``parts`` lists of specs, longest first into the lightest part."""
-    totals = [0.0] * parts
+def split(
+    seconds: dict[str, float], parts: int, *, part_1_extra: float = 0
+) -> list[list[str]]:
+    """``parts`` lists of specs, longest first into the lightest part. Part 1 starts with
+    ``part_1_extra`` on it: its job packages the app too, so it gets fewer specs."""
+    totals = [part_1_extra] + [0.0] * (parts - 1)
     result: list[list[str]] = [[] for _ in range(parts)]
     for spec in sorted(seconds, key=lambda s: (-seconds[s], s)):
         # Ties (specs that take no time) go to the part with fewer, so none is left empty.
@@ -66,7 +69,8 @@ def part(
     """The specs of part ``index`` (from 1) of ``parts`` on ``leg``."""
     data = json.loads(TIMINGS.read_text(encoding="utf-8"))
     seconds = weights(leg, data, find_specs(), without_dom_only=without_dom_only)
-    return split(seconds, parts)[index - 1]
+    extra = data["part_1_extra"][leg]
+    return split(seconds, parts, part_1_extra=extra)[index - 1]
 
 
 def main(argv: list[str] | None = None) -> int:

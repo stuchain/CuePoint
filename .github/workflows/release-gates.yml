@@ -157,7 +157,7 @@ jobs:
           name: coverage-windows-${{ matrix.part }}
           path: coverage-windows-${{ matrix.part }}
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
       - name: Run integration tests
         if: matrix.part != 'rest'

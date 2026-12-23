@@ -109,12 +109,19 @@ def test_the_parts_the_workflow_runs_take_about_the_same_time(parts, timings, le
         sum(weights[s] for s in part)
         for part in _split(parts, leg, n, without_dom_only=without)
     ]
+    totals[0] += timings["part_1_extra"][leg]
     assert max(totals) <= 1.1 * sum(totals) / n, totals
 
 
 def test_longest_first_into_the_lightest_part(parts):
     weights = {"e2e/a": 5, "e2e/b": 4, "e2e/c": 3, "e2e/d": 3, "e2e/e": 3}
     assert parts.split(weights, 2) == [["e2e/a", "e2e/d"], ["e2e/b", "e2e/c", "e2e/e"]]
+
+
+def test_part_1_gets_fewer_specs_for_the_packaging_it_also_does(parts):
+    weights = {"e2e/a": 9, "e2e/b": 5, "e2e/c": 4, "e2e/d": 4, "e2e/e": 2}
+    split = parts.split(weights, 2, part_1_extra=10)
+    assert split == [["e2e/c", "e2e/d"], ["e2e/a", "e2e/b", "e2e/e"]]
 
 
 def test_the_split_does_not_depend_on_the_order_it_is_given(parts):
