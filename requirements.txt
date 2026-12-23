@@ -1,5 +1,5 @@
 # CuePoint runtime and test dependencies.
-# Installed by CI (test.yml, desktop-electron.yml, release-gates.yml), by
+# Installed by CI (test.yml, desktop-leg.yml, release-gates.yml), by
 # scripts/dev_setup.py, scripts/setup/install_requirements.sh and the README.
 # Alongside requirements-dev.txt this is the full set the Python test suite needs.
 

@@ -40,4 +40,4 @@ The Intel Mac build is built and tested on every change and has its own scale ru
 
 ### The whole packaged suite does not run in the scale workflow
 
-The scale workflow (`scale.yml`) runs one end-to-end journey against the packaged app, the 50,000-track Library (`libraryScale.spec.ts`), and not the rest of the end-to-end suite. The rest of the suite runs in `desktop-electron.yml`, on every change. So a break that only shows in the packaged app, outside that journey, is not caught by the Monday scale run.
+The scale workflow (`scale.yml`) runs one end-to-end journey against the packaged app, the 50,000-track Library (`libraryScale.spec.ts`), and not the rest of the end-to-end suite. The rest of the suite runs in the desktop workflows (packaged for a release candidate). So a break that only shows in the packaged app, outside that journey, is not caught by the Monday scale run.

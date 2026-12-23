@@ -67,7 +67,7 @@ def platform_dir(
     return f"{key}-{normalize_arch(machine or platform.machine())}"
 
 
-#: What CI sets to the commit being built (REPORT-07); ``desktop-electron.yml`` gives main the same.
+#: What CI sets to the commit being built (REPORT-07); ``desktop-leg.yml`` gives main the same.
 COMMIT_ENV = "CUEPOINT_BUILD_COMMIT"
 #: Where the spec finds the build-info file to bundle (``build/engine-sidecar.spec``).
 BUILD_INFO_FILE_ENV = "CUEPOINT_BUILD_INFO_FILE"

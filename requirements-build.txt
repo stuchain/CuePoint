@@ -4,7 +4,7 @@
 # `pip --require-hashes` check via scripts/generate_requirements_hashes.py), and
 # pip-audited by security-scan.yml. The engine sidecar build
 # (scripts/build_engine_sidecar.py) runs against requirements.txt in
-# desktop-electron.yml.
+# desktop-leg.yml.
 #
 # IMPORTANT: keep every runtime dependency of requirements.txt here (test
 # dependencies excluded), at the same version, so these checks see what ships.

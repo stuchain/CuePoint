@@ -8950,3 +8950,24 @@ A newer push cancels the run in progress everywhere except on `main` and tags. P
 **Reason**: Windows copies on 1.0.5 and 1.0.6 cannot update themselves (ELECTRON-F) and the fix reaches users only in 1.0.7. CI runs the end-to-end suite against the packaged app on all four systems. The whole suite also passed on the owner's Windows PC at 8a0c8733, development build and packaged app, with everything but the three checks named above covered.
 
 **Decided with**: User (picks page, 23 Dec 2026, 09:16 Athens: both recommended options) · **Date**: 2026-12-23
+
+## DEC-327 — A Release Publishes What `feature` Built (Amends DEC-310; DEC-184, DEC-234 and DEC-236 Where They Apply)
+
+**Status**: Accepted · **Related**: DEC-147, DEC-184, DEC-234, DEC-236, DEC-310, `.github/workflows/`, `scripts/ci_mode.py`, `scripts/release_collect.py`, `scripts/ci_retry.py`, `scripts/measure_again.py`
+
+**Decision**:
+- **Four desktop workflows** (Windows, Linux, macOS arm64, macOS x64), each calling `desktop-leg.yml`, replace `desktop-electron.yml`, so one system's failure or re-run does not touch the others.
+- **An ordinary push** runs the whole development-build suite on Windows and Linux and only the core specs on the Macs.
+- **A push to `feature` whose version has no tag is a release candidate**: the whole suite runs on the packaged app in parts on all four systems, the Sentry upload is required, and the release files are kept 14 days. A push whose head commit is `build: release ...` is never cancelled by a later push.
+- **`release.yml` builds nothing.** It takes the files from the tagged commit's green push runs on `feature`, with Release Gates and (normal tags) Scale green too, and stops if anything is red, missing or expired. The tag therefore goes on the very commit `feature` pushed.
+- **Speed checks**: a candidate measures Windows and Linux at 50,000 tracks in two jobs each; all four systems run nightly, weekly and by hand. A reading that only misses its budget is taken again, three in all. The budgets are unchanged.
+- **Nightly** (00:30 UTC): the Macs' whole suite and the speed checks on `feature`'s head when it has no green night.
+- **Retry**: failed jobs are re-run, three tries at most, only when every one failed for GitHub's own reasons. A failed test is never re-run.
+
+**What this changes in earlier decisions**: DEC-310's "a release runs the full packaged suite in the release build" and its single desktop workflow with an Intel half (the suite now splits into two or three parts on every leg). DEC-184: budgets still hold on all four systems, but a Mac miss no longer blocks a release by itself; it shows in the nightly. DEC-234: its scroll check is unchanged, and on the Macs it now runs in candidates and nightly, not every push. DEC-236 (Windows unit tests in two halves) is unchanged in substance.
+
+**Reason**: A release built everything a second time after `feature` had already built it, one slow or lost job held all four systems, and the Intel Mac set the wall time of every push.
+
+**Known limits**: `nightly.yml` and `ci-retry.yml` work only once they are on `main`. A release cannot be made from a commit older than 14 days or one that only touches the website.
+
+**Decided with**: User (23 Dec 2026, 12:37 Athens: all recommended) · **Date**: 2026-12-23

@@ -12,8 +12,8 @@ the order of work and the checks around it, not a second copy of the steps.
 Facts that shape every release:
 
 - **A release is a tag (DIST-04).** Pushing `vX.Y.Z` or `vX.Y.Z-test.N` runs
-  `.github/workflows/release.yml`: gate, build (`desktop-electron.yml`, four legs), Mac checks, then a
-  draft release, upload, and publish. The changelog section `## [version]` must exist first. Hand
+  `.github/workflows/release.yml`: gate, collect the files the tagged commit's push to `feature` built
+  (it builds nothing; tag that very commit), Mac checks, then a draft release, upload, and publish. The changelog section `## [version]` must exist first. Hand
   publishing is only for a release the workflow cannot build.
 - **There are no update feeds.** The app does not check for updates until Phase 16 (DEC-145). Users
   install a new version by hand from the GitHub release. Never publish an appcast or feed.
@@ -155,7 +155,7 @@ Follow "Publish" in the runbook:
    commit: `git tag vX.Y.Z <commit>`, then `git push origin vX.Y.Z`. A test build is
    `vX.Y.Z-test.N`. SemVer with a leading `v`; the `-test` suffix means pre-release. A normal tag
    must be on a commit `main` contains.
-2. `release.yml` does the rest: it builds, checks both Mac apps (ad hoc signature, no notarization),
+2. `release.yml` does the rest: it waits for that commit's green runs on `feature`, checks both Mac apps (ad hoc signature, no notarization),
    creates a draft release with the changelog section as notes, uploads every file and publishes
    (pre-release for a test tag, latest otherwise). Watch the run; a failure leaves at most a draft.
    Each leg's `SHA256SUMS-<leg>.txt` is attached as it is; check one with
@@ -190,7 +190,8 @@ After publishing, verify rather than assume:
 - Known issues and workarounds: `docs/user-guide/troubleshooting.md`. Supported systems:
   `docs/user-guide/support-policy.md`. Support targets: `docs/policy/support-sla.md`.
 - Changelog: `docs/release/CHANGELOG.md` and `docs/policy/compatibility.md`.
-- Workflows: `desktop-electron.yml`, `release-gates.yml`, `test.yml`, `security-scan.yml`,
+- Workflows: `desktop-{windows,linux,macos-arm64,macos-x64}.yml` (with `desktop-leg.yml`),
+  `release.yml`, `scale.yml`, `nightly.yml`, `ci-retry.yml`, `release-gates.yml`, `test.yml`, `security-scan.yml`,
   `compliance-check.yml`, `license-compliance.yml`, `docs-check.yml`, `website.yml`.
 - Versions: `src/cuepoint/version.py` and the desktop `package.json` `version`.
 - Reproducible build inputs: `requirements-build.txt`, `build/engine-sidecar.spec`,

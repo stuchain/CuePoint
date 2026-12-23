@@ -331,4 +331,4 @@ jobs:
   # that does not exist in this repository, behind `|| echo "Build script not
   # found - skipping"` and `continue-on-error: true` — so it could not fail, and
   # its green tick meant nothing. Real packaging is covered by
-  # desktop-electron.yml (PyInstaller sidecar + electron-builder).
+  # desktop-leg.yml (PyInstaller sidecar + electron-builder).

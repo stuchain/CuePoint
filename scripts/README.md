@@ -6,22 +6,29 @@ here is listed, grouped by what runs it. Run Python scripts from the repository 
 ## Run by CI workflows (`.github/workflows/`)
 
 - `build_engine_sidecar.py`: Builds the packaged Python engine (PyInstaller, `build/engine-sidecar.spec`)
-  and smoke-tests it. `desktop-electron.yml`; also `npm run build:engine-sidecar`.
+  and smoke-tests it. `desktop-leg.yml`; also `npm run build:engine-sidecar`.
 - `fetch_player_sidecar.py`: Downloads the pinned mpv player sidecar (`player_sidecar_manifest.json`),
   verifies it and runs the format, waveform-analysis and Windows import checks (`--check-formats`, `--check-analysis`,
   `--check-imports`); a Windows install also ships the VC runtime DLLs (`--vc-runtime-dir`) and the Khronos Vulkan loader `vulkan-1.dll`
   (the manifest's `vulkan_loader`; `--update-vulkan-loader` pins it).
-  `desktop-electron.yml`; also `npm run fetch:player-sidecar` and `verify:player-sidecar`.
+  `desktop-leg.yml`; also `npm run fetch:player-sidecar` and `verify:player-sidecar`.
 - `player_sidecar_manifest.json`: The pinned mpv/FFmpeg versions and checksums `fetch_player_sidecar.py` reads.
-- `check_bundled_licenses.py`: Checks the bundled mpv/FFmpeg component licences. `desktop-electron.yml`,
+- `check_bundled_licenses.py`: Checks the bundled mpv/FFmpeg component licences. `desktop-leg.yml`,
   `license-compliance.yml`.
 - `check_desktop_version_coupling.py`: Checks `src/cuepoint/version.py` and the desktop `package.json`
-  agree. `desktop-electron.yml`; also the `version-coupling.sh` Claude hook.
-- `smoke_engine_health.py`: Starts the engine module and checks `/health` responds. `desktop-electron.yml`.
+  agree. `desktop-leg.yml`; also the `version-coupling.sh` Claude hook.
+- `smoke_engine_health.py`: Starts the engine module and checks `/health` responds. `desktop-leg.yml`.
+- `ci_mode.py`: Decides what a desktop or scale run is (candidate, full or push) and what it runs.
+  `desktop-leg.yml`, `scale.yml`.
+- `measure_again.py`: Takes a benchmark's reading again, up to three in all, when it only missed its budget.
+  `scale.yml`.
+- `release_collect.py`: Waits for the runs `feature` made of the tagged commit and finds their release files.
+  `release.yml`.
+- `ci_retry.py`: Re-runs a run's failed jobs only when every one failed for GitHub's reasons. `ci-retry.yml`.
 - `e2e_parts.py`: Splits the end-to-end specs into parts of about equal time, by the seconds in
-  `e2e_timings.json`. `desktop-electron.yml`.
-- `generate_sha256_sums.py`: Writes the checksums for a build leg's release artifacts. `--leg <leg>` names the file `SHA256SUMS-<leg>.txt` (without it, `SHA256SUMS.txt`). Hashes only the top-level files (installers, zips, block maps, manifests), not the unpacked app folders, other `SHA256SUMS*.txt` files or electron-builder's debug files. `desktop-electron.yml`.
-- `check_no_qt.py`: Fails on any Qt import, requirement or CI install. `desktop-electron.yml`, `test.yml`;
+  `e2e_timings.json`. `desktop-leg.yml`.
+- `generate_sha256_sums.py`: Writes the checksums for a build leg's release artifacts. `--leg <leg>` names the file `SHA256SUMS-<leg>.txt` (without it, `SHA256SUMS.txt`). Hashes only the top-level files (installers, zips, block maps, manifests), not the unpacked app folders, other `SHA256SUMS*.txt` files or electron-builder's debug files. `desktop-leg.yml`.
+- `check_no_qt.py`: Fails on any Qt import, requirement or CI install. `desktop-leg.yml`, `test.yml`;
   also the `qt-guard.sh` Claude hook.
 - `audit_dead_code.py`: Reports what nothing shipped or run reaches (Python modules, scripts, workflows,
   Electron and renderer files, exports, CSS, docs, dependencies) and changes nothing. With `--check` it is
@@ -66,7 +73,7 @@ here is listed, grouped by what runs it. Run Python scripts from the repository 
 - `setup/install_requirements.sh`: Installs Python requirements on Linux/macOS.
 - `analyze_licenses.py`: Best-effort licence analysis of the installed Python dependencies.
 - `verify_macos_bundle.py`: Checks a packaged macOS app is in a state Apple would notarize.
-- `check_bundle_arch.py`: Checks every Mach-O file in a packaged macOS app has the leg's chip (`--arch arm64|x64`). `desktop-electron.yml`.
+- `check_bundle_arch.py`: Checks every Mach-O file in a packaged macOS app has the leg's chip (`--arch arm64|x64`). `desktop-leg.yml`.
 - `merge_update_manifests.py`: Merges the arm64 and x64 `latest-mac.yml` into one (DIST-03; run by the release workflow).
 - `generate_test_xml.py`: Generates synthetic Rekordbox XML fixtures (`--benchmark` for `bench.py`).
 - `make_audio_fixtures.py`: Regenerates the tiny committed audio fixtures in `src/tests/fixtures/audio/`.

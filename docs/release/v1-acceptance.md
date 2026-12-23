@@ -83,9 +83,9 @@ in a throwaway copy of Windows before the tag.
   itself, and nobody checks Linux by hand (DEC-187). A check that is not tied to one system, such as the
   live Beatport pass, is listed once, under Windows.
 - **How:**
-  - `CI` means the automated builds do it. They are `desktop-electron.yml` (the packaged app,
+  - `CI` means the automated builds do it. They are the desktop workflows (the packaged app,
     run on all four systems) and `scale.yml` (the 50,000-track run). The row turns `pass` when a
-    run with `release: true` is green on the system, and the date is that run's date.
+    release candidate run is green on the system, and the date is that run's date.
   - `Remote Control` means a Claude Code session drives the machine and records what it saw.
   - `by hand` means a person does it, on their own machine. This covers anything that needs hardware,
     a second app, or ears.
@@ -104,7 +104,7 @@ date once the result is not `owed`.
 
 The HARDEN-09 spec also has the whole packaged suite run in `scale.yml`. It is not there. That workflow's
 Intel leg already takes about 2.6 hours, and the whole suite packaged adds 25 to 35 minutes on Intel. The
-whole suite runs packaged in `desktop-electron.yml` on a release (`release: true`) on all four systems, and
+whole suite runs packaged in the desktop workflows on a release candidate, on all four systems, and
 that is what the first row of the table waits for. The deferral is accepted until `scale.yml` has the room.
 
 ## Two things that are not here
@@ -177,7 +177,7 @@ Three failures were carried into HARDEN-09 as known. What was found on each:
   selection bar is drawn over the table's bottom rows so it cannot move them (commit `6e3005e8`). And
   `e2e/rowClick.ts` scrolls the row into view itself before it clicks and refuses a click whose point is not
   on the row. Both tests pass on Linux in the development build. They have not been seen on a Mac since, so
-  the row above stays `owed`; the Mac legs of `desktop-electron.yml` run them on every push, which is the
+  the row above stays `owed`; the Mac desktop workflows run them every night, which is the
   evidence that will close it.
 - **The Qt guard hook on a Mac.** The `${p,,}` lowercase expansion needs bash 4, and macOS ships bash 3.2.
   It was replaced with `tr` in `.claude/hooks/lib.sh` (commit `306eb647`), and

@@ -320,7 +320,7 @@ The [Support Policy](../user-guide/support-policy.md) lists what is supported an
 
 #### 4.3 Compatibility Test Suite
 
-- Run on Windows, macOS and Linux in CI (see the matrices in `desktop-electron.yml` and `release-gates.yml`).
+- Run on Windows, macOS and Linux in CI (see the matrices in `desktop-leg.yml` and `release-gates.yml`).
 - Integration tests with sample XML fixtures.
 - Document manual testing for new OS versions.
 

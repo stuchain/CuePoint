@@ -1,5 +1,5 @@
 # Python development tooling: test helpers, ruff, mypy, pre-commit, PyInstaller, pip-tools (the hashed-requirements check).
-# Installed on top of requirements.txt by test.yml (pull requests only), desktop-electron.yml and
+# Installed on top of requirements.txt by test.yml (pull requests only), desktop-leg.yml and
 # release-gates.yml, by scripts/dev_setup.py and by the README setup steps;
 # security-scan.yml also pip-audits it.
 

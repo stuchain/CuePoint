@@ -4,7 +4,7 @@ The one runbook for releasing CuePoint's Electron desktop app: how versions are 
 
 ## Where things stand
 
-- **A release is a tag (DIST-04).** Pushing `vX.Y.Z` or `vX.Y.Z-test.N` runs `.github/workflows/release.yml`, which builds every download with `desktop-electron.yml` (DEC-147) and publishes one GitHub release (see [Publish](#publish)). Nothing is uploaded by hand.
+- **A release is a tag (DIST-04).** Pushing `vX.Y.Z` or `vX.Y.Z-test.N` runs `.github/workflows/release.yml`, which builds nothing: it publishes the downloads that the tagged commit's push to `feature` already built and tested (DEC-327), as one GitHub release (see [Publish](#publish)). Nothing is uploaded by hand.
 - **The app updates itself (DIST-06, DIST-07).** Windows and macOS builds check GitHub's release list at launch and every 4 hours, choose a release by DEC-145's rule, and install it on **Restart now** or at quit. Linux shows a download link. The release you publish is the update: there is no appcast, no feed to upload and no step beyond [pushing the tag](#publish). See [Updates](#updates) and `docs/development/update-system.md`.
 - **Windows builds are unsigned.** The macOS build is unsigned too: it carries only an ad hoc signature (DEC-170). A Developer ID signature and notarization would be added later, and the hooks do it only when credentials are present (see [Signing and notarizing](#signing-and-notarizing)).
 
@@ -32,7 +32,7 @@ An installed build reads GitHub's list of published releases and chooses one by 
 
 What that means when you release:
 
-- **Pushing the tag is the whole release.** `release.yml` builds, uploads the files and manifests (`latest.yml`, `latest-mac.yml`, `latest-linux.yml`) and publishes. The updater reads the published release; a draft is invisible to it.
+- **Pushing the tag is the whole release.** `release.yml` collects the built files, uploads them and the manifests (`latest.yml`, `latest-mac.yml`, `latest-linux.yml`) and publishes. The updater reads the published release; a draft is invisible to it.
 - **Installing a test build by hand.** A test version is never offered to a normal build, and no setting turns tests on. A tester downloads the installer from the pre-release's page and installs it as in the [user guide](../user-guide/getting-started.md#install) (on a Mac, clear the quarantine flag as that page says). From then on the build updates itself to newer test or normal releases. A tester who takes a normal release becomes a normal user and must install a test build by hand again.
 - **The first build with the updater is installed by hand by everyone.** Nothing released before it can update itself, so every existing user, tester included, downloads it and installs it over the old copy once.
 - **Windows and Mac install the same way.** The install starts only at the end of the quit cleanup, through `quitAndInstall` on Windows and a detached script on a Mac (DEC-224). A quit that hits the 5 second limit installs nothing; the update installs at the next quit.
@@ -69,7 +69,17 @@ A version's changelog heading is `## [X.Y.Z] - YYYY-MM-DD`, and the website's ch
 
 ## What CI builds
 
-`desktop-electron.yml` runs on pushes to `feature` and `phase_*` branches (not `main`: the tag's release build builds main's commit) and on pull requests to `main` and `feature`; pushes and pull requests that only touch `apps/website/**` or `apps/promo-video/**` skip it. It runs the same job on four legs: `windows-x64`, `linux-x64`, `macos-arm64` (Apple Silicon) and `macos-x64` (Intel) (Node 22, Python 3.12). In order, the job:
+Four workflows build the desktop app, one per system: `desktop-windows.yml`, `desktop-linux.yml`, `desktop-macos-arm64.yml` (Apple Silicon) and `desktop-macos-x64.yml` (Intel). Each calls `desktop-leg.yml` (Node 22, Python 3.12). They run on pushes to `feature` and `phase_*` branches (not `main`, which is the commit `feature` already built), on pull requests to `main` and `feature`, and by hand (`full: true` runs the whole suite). Pushes and pull requests that only touch `apps/website/**` or `apps/promo-video/**` skip them.
+
+`scripts/ci_mode.py` decides what a run is:
+
+| Mode | When | End-to-end tests |
+| --- | --- | --- |
+| Candidate | a push to `feature` while the version in `version.py` has no `v` tag (or the tag is on that commit) | the whole suite on the packaged app, in parts; the Beatport sign-in spec on the development build (not on the Macs) |
+| Full | run by hand with `full: true`, as the nightly does | the whole suite on the development build, in parts; `@packaged-smoke` on the packaged app |
+| Push | every other push or pull request | the same as Full on Windows and Linux; a Mac runs only the core specs (the `core` list in `scripts/e2e_timings.json`) on the development build |
+
+In order, a leg:
 
 1. Installs Python (`requirements.txt`, `requirements-dev.txt`) and desktop dependencies (`npm ci` in `apps/desktop-electron` and in `renderer`).
 2. Lints and typechecks the renderer, and runs its unit tests on the Linux leg only (plain JavaScript in jsdom, the same everywhere), then typechecks and builds the Electron shell.
@@ -77,20 +87,24 @@ A version's changelog heading is `## [X.Y.Z] - YYYY-MM-DD`, and the website's ch
 4. Runs `scripts/check_no_qt.py`.
 5. Fetches the mpv player sidecar (`fetch_player_sidecar.py`; it does nothing on Linux, which pins no binary), then runs its import (`--check-imports`: on Windows every DLL `mpv.exe` needs is shipped beside it or a system DLL; the Vulkan loader `vulkan-1.dll` is shipped, not left to the GPU driver), format-decode and waveform-analysis checks and `check_bundled_licenses.py`.
 6. Runs the Electron main-process tests (`npm test`), the player sidecar tests, the engine health smoke (`scripts/smoke_engine_health.py`) and `check_desktop_version_coupling.py`.
-7. Installs Playwright Chromium and, unless this is a release, runs the whole end-to-end suite against the development build (`npm run test:e2e`; on Linux under Xvfb, with a distribution mpv and a PulseAudio null sink). Specs tagged `@dom-only` (the axe accessibility scan) run only on the Linux leg of a push or pull request; a release skips this dev-build run, and the packaged end-to-end run after the installers are built runs the whole suite, `@dom-only` included, on all four legs. On the Intel Mac leg this run is split in two: the leg runs the first half (`--shard=1/2`) and the `desktop-e2e-intel-half` job runs the second on its own Intel runner at the same time (DEC-310). The engine unit tests are not run here: `release-gates.yml` runs them on all three systems.
+7. Installs Playwright Chromium and, unless this is a candidate, runs the end-to-end suite against the development build (`npm run test:e2e`; on Linux under Xvfb, with a distribution mpv and a PulseAudio null sink), split into parts of about equal time (`scripts/e2e_parts.py`): the leg runs part 1 and the `desktop-e2e-part` jobs run the others on their own runners at the same time (DEC-310, DEC-327). Specs tagged `@dom-only` (the axe accessibility scan) run only on the Linux leg of a development-build run; a candidate runs them on all four packaged apps. The engine unit tests are not run here: `release-gates.yml` runs them on all three systems.
 8. When the `SENTRY_AUTH_TOKEN` repository secret is set, writes debug ids into main's and the renderer's JavaScript (`sentry-cli sourcemaps inject`) and uploads their source maps to the `electron` project of the `cuepoint` Sentry organization under release `cuepoint@<version>` and `dist` the first seven characters of the commit. Each OS leg uploads its own. Without the secret (a fork, a run that cannot read it) the step is skipped. Then deletes every `.map` under `electron-dist` and `renderer/dist`; electron-builder also excludes them, and `npm run pack` followed by `npx asar list release/linux-unpacked/resources/app.asar | grep '\.map$'` should print nothing.
 9. Builds the installers with `npm run package -- <chip flag>` (electron-builder alone, never publishing; `npm run dist` builds first, which would replace the files that carry the debug ids): a DMG and a zip on macOS, an NSIS installer on Windows, an AppImage on Linux. The Mac legs pass `--arm64` or `--x64`. Output goes to `apps/desktop-electron/release/`. File names carry the system and chip (`CuePoint-<version>-mac-arm64.dmg`, `-mac-x64.zip`, `-win-x64-setup.exe`, `-linux-x86_64.AppImage`). Beside them electron-builder writes the `.blockmap` files and the update manifest (`latest.yml`, `latest-mac.yml`, `latest-linux.yml`). The `publish` entry in `package.json` (the generic provider) exists only so it writes these; its URL is not used at run time, and nothing is uploaded by a build. The two Mac manifests each name one chip, and `scripts/merge_update_manifests.py arm64.yml x64.yml -o latest-mac.yml` merges them into the one the updater reads.
-   After packaging, the leg finds the unpacked app (`release/win-unpacked/CuePoint.exe`, `release/linux-unpacked/cuepoint`, or the `.app` in `release/mac-arm64/` or `release/mac/`), checks that no source map shipped inside `app.asar`, and runs Playwright against that app (`CUEPOINT_E2E_EXECUTABLE`, read by `e2e/support/launchApp.ts`). A push or pull request runs the specs tagged `@packaged-smoke` (start, import, play, export, quit); a release (`release: true`) runs the whole suite.
+   After packaging, the leg finds the unpacked app (`release/win-unpacked/CuePoint.exe`, `release/linux-unpacked/cuepoint`, or the `.app` in `release/mac-arm64/` or `release/mac/`), checks that no source map shipped inside `app.asar`, and runs Playwright against that app (`CUEPOINT_E2E_EXECUTABLE`, read by `e2e/support/launchApp.ts`): the specs tagged `@packaged-smoke` (start, import, play, export, quit), or on a candidate part 1 of the whole suite. For a candidate the leg also uploads the unpacked app as `packed-app-<leg>` (a tar, so the Mac bundle keeps its symlinks; kept 3 days), and the `desktop-packed-part` jobs run the other parts against it.
 10. Writes checksums with `python ../../scripts/generate_sha256_sums.py release --leg <leg>`, which hashes the files at the top of `release/` (not the unpacked app folders) and writes `SHA256SUMS-<leg>.txt` (SHA-256, one line per file) in that folder, so no file needs renaming.
 11. Uploads `apps/desktop-electron/release/**` as the artifact `desktop-electron-<leg>` (`windows-x64`, `linux-x64`, `macos-arm64`, `macos-x64`).
-12. Called by `release.yml` (`release: true`), the Sentry upload in step 8 is required rather than best-effort, and the leg also uploads `release-<leg>` for seven days: only the files at the top of `release/` that a release holds (`CuePoint-*` installers, dmg, zip, AppImage and block maps, `latest*.yml` and `SHA256SUMS-<leg>.txt`).
+12. On a candidate, the Sentry upload in step 8 is required rather than best-effort (a missing secret fails the leg), and the leg also uploads `release-<leg>` for 14 days: only the files at the top of `release/` that a release holds (`CuePoint-*` installers, dmg, zip, AppImage and block maps, `latest*.yml` and `SHA256SUMS-<leg>.txt`). `release.yml` publishes these.
+
+`scale.yml` (the speed budgets) measures Windows and Linux at 50,000 tracks on a candidate push, and all four systems nightly, weekly and when run by hand; each leg's work is in two jobs. A reading that misses only its budget is taken again, up to three times in all (`scripts/measure_again.py`).
+
+`nightly.yml` (00:30 UTC) runs the two Mac workflows with `full: true`, and `scale.yml`, on `feature`'s head when that commit has no green night of them. `ci-retry.yml` re-runs a run's failed jobs, three tries at most, only when every one failed for GitHub's own reasons (no runner, a lost runner, a failed download step); a failed test is never re-run. Both work only from the default branch (`main`).
 
 Two other workflows gate the same commit:
 
 - `release-gates.yml` (every PR and push to `main`/`feature`, and pushes to `phase_*`): version sync (R001, `validate_version.py`), changelog (R002), SBOM (R003, `generate_sbom.py`), the hashed-install check (see [Reproducible builds](#reproducible-builds)), the licence bundle (R004, `generate_licenses.py`), `ruff check`, the mypy gate (`test_mypy_foundation.py`), `ruff format --check` and `check_file_sizes.py`. It also runs the Qt-removal check and the dead-code guard (`audit_dead_code.py --check`). On pushes it also runs the unit tests (in parallel with pytest-xdist, then the `serial`-marked ones alone), the integration, system and regression tests on Linux (Python 3.11 and 3.12), macOS and Windows (3.12), with a 35% coverage floor on 3.12. A push runs the Python suite here and nowhere else.
 - `test.yml` runs on pull requests only: lint, format, type check and `python scripts/run_tests.py --all --coverage --no-slow`.
 
-Neither workflow, nor `desktop-electron.yml`, starts for a push or pull request that only touches `apps/website/**` or `apps/promo-video/**`. A newer push to a pull request or `feature` cancels the run still going for the older one; `main` and tags never cancel. A push to `main` does not run `desktop-electron.yml`: the tag's release build builds that commit.
+Neither workflow, nor a desktop workflow, starts for a push or pull request that only touches `apps/website/**` or `apps/promo-video/**`. A newer push to a pull request or `feature` cancels the run still going for the older one; `main` and tags never cancel, and nor, for the desktop workflows, Release Gates and Scale, does a later push cancel the run of a `build: release ...` commit. A push to `main` runs no desktop build.
 
 `security-scan.yml` runs `pip-audit` on the runtime, pinned build and development requirements on pushes, pull requests and weekly.
 
@@ -126,7 +140,7 @@ python scripts/check_bundle_arch.py apps/desktop-electron/release/mac-arm64/CueP
 python scripts/check_bundle_arch.py apps/desktop-electron/release/mac/CuePoint.app --arch x64
 ```
 
-With no Developer ID, electron-builder signs nothing, so the `afterPack` hook (`build/signNestedBinaries.cjs`) signs the whole bundle ad hoc, inside out, with the hardened runtime and the entitlements; that is what makes `codesign --verify --deep --strict` pass (DEC-170). The `macos-arm64` and `macos-x64` legs of `desktop-electron.yml` run both checks that way (without `--expect-hardened-runtime`), and both run on every push, after packaging, and every leg then runs the end-to-end specs against its packaged app (see step 9 above).
+With no Developer ID, electron-builder signs nothing, so the `afterPack` hook (`build/signNestedBinaries.cjs`) signs the whole bundle ad hoc, inside out, with the hardened runtime and the entitlements; that is what makes `codesign --verify --deep --strict` pass (DEC-170). The two Mac desktop workflows run both checks that way (without `--expect-hardened-runtime`) after packaging, and every leg then runs end-to-end specs against its packaged app (see step 9 above).
 
 `verify_macos_bundle.py` checks for stray files that make a bundle unsignable, signatures on every Mach-O binary, the hardened runtime on the app and both sidecars, the entitlements Electron needs, and `codesign --verify --deep --strict`. It does not say the app is notarized. After notarization, `xcrun stapler validate <app>` confirms the ticket is stapled.
 
@@ -180,16 +194,16 @@ Record the commit, the platforms tested and anything odd in the release notes' k
 **Push the tag.** Everything below happens in `.github/workflows/release.yml`.
 
 1. For a normal release, merge to `main` first (the gate refuses a normal tag on a commit `main` does not contain, DEC-177); a test tag may be on any branch. Set the version (see [Version](#version)), and add a changelog section headed `## [X.Y.Z]` or `## [X.Y.Z-test.N]` for it. The section must exist and have text before the tag is pushed: it becomes the release notes (DEC-178), and `scripts/release_notes.py <version>` fails without it. `[Unreleased]` is never used for a tag, so rename it to the version in the same commit.
-2. Tag the commit and push the tag: `git tag vX.Y.Z <commit>` and `git push origin vX.Y.Z`. Use `vX.Y.Z-test.N` for a test build.
+2. Wait for the push to `feature` to be green (the four desktop workflows, Release Gates and, for a normal tag, Scale). Tag **that very commit**: the one `feature` pushed, so bring it to `main` by fast-forward, not with a merge commit. Its files are kept 14 days. A commit that touches only the website has no such runs and cannot be released. Then push the tag: `git tag vX.Y.Z <commit>` and `git push origin vX.Y.Z`. Use `vX.Y.Z-test.N` for a test build.
 3. The workflow runs, in this order:
    - **Gate.** `validate_version.py --tag` (the tag is `v` plus `version.py`'s version, in the scheme), the changelog section, and, for a normal tag, that the commit is on `main` (`git merge-base --is-ancestor`; DEC-177). A test tag may be on any branch.
-   - **Build.** `desktop-electron.yml` on all four legs, with the Sentry source-map upload required.
+   - **Collect.** `scripts/release_collect.py` waits (two hours at most) for this commit's push runs on `feature`, and the release takes the four `release-<leg>` artifacts from them. It stops at the first red run, and for a commit that was not a candidate, has no run, or whose files have expired. If a run it stopped on was only GitHub's fault, re-run that run's failed jobs (or let `ci-retry.yml`), then re-run the Release.
    - **Check the Macs.** Both Mac apps, unpacked from the zip, pass `verify_macos_bundle.py` (without `--expect-hardened-runtime`) and `codesign --verify --deep --strict`. Nothing is signed with a certificate (DEC-170); the ad hoc signature is what is verified.
    - **Publish.** Merges the two Mac manifests into one `latest-mac.yml`, creates the release as a **draft** with the notes, uploads every file, and only then publishes it: a pre-release (not latest) for a test tag, the latest release for a normal tag. A failure at any step leaves at most a draft, which the updater never reads.
 4. Check the release (see [After release](#after-release)): the four installers, their block maps, `latest.yml`, `latest-mac.yml`, `latest-linux.yml` and the four `SHA256SUMS-<leg>.txt` files are attached, and a checksum matches (see [Checksums](key-management.md#checksums)).
 5. Announce it (below).
 
-If the workflow fails, fix the cause and delete the draft release and the tag (`git push --delete origin vX.Y.Z`) before pushing it again on the fixed commit. A published release is not re-published by the workflow.
+If a run on `feature` or a job of the Release failed for a passing reason, re-run its failed jobs; the tag stays. If the code has to change, delete the draft release and the tag (`git push --delete origin vX.Y.Z`), push the fix to `feature`, and tag the new commit once it is green. A published release is not re-published by the workflow.
 
 ### The mpv archives
 
@@ -199,9 +213,9 @@ Builds fetch the pinned mpv archives from CuePoint's own release `sidecar-mpv-<m
 
 Only for a release the workflow cannot build. Publish a green commit's artifacts by hand:
 
-1. For a normal release, merge to `main` (a test build may use any branch) and wait for a green `desktop-electron.yml` run on the release commit, on all four legs.
+1. For a normal release, merge to `main` (a test build may use any branch) and wait for green runs of the four desktop workflows on the release commit's push to `feature`.
 2. Tag that commit and push the tag as above (the tag starts the workflow; if it cannot run, push it only once the release is ready). Run `python scripts/validate_version.py`; it passes once the tag matches `version.py`.
-3. Download the `desktop-electron-<leg>` artifacts from the run. Each leg's `SHA256SUMS-<leg>.txt` already has its own name. Merge the two Mac manifests with `scripts/merge_update_manifests.py arm64.yml x64.yml -o latest-mac.yml`. Check each checksum file against its files (see [Checksums](key-management.md#checksums)). For a normal release, check that the macOS build says what it is (see [Checking a macOS build](#checking-a-macos-build)).
+3. Download each run's `release-<leg>` artifact. Each leg's `SHA256SUMS-<leg>.txt` already has its own name. Merge the two Mac manifests with `scripts/merge_update_manifests.py arm64.yml x64.yml -o latest-mac.yml`. Check each checksum file against its files (see [Checksums](key-management.md#checksums)). For a normal release, check that the macOS build says what it is (see [Checking a macOS build](#checking-a-macos-build)).
 4. Create the GitHub release from the tag. Paste the release notes, attach the installers, block maps, manifests and the checksum files, and mark a test build as a pre-release. Mark a normal release as latest.
 
 ## Release notes and announcement templates

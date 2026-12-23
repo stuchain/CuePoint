@@ -43,8 +43,9 @@ Beyond those, from Phase 18:
 - **Accessibility** (`a11y.spec.ts`, `keyboard.spec.ts`): axe on every page, contrast, and the
   keyboard tab orders in `keyboardTabOrders.json`.
 - **The packaged app** runs the `@packaged-smoke` specs on every push and the whole suite on a
-  release (`desktop-electron.yml`).
-- **Scale** (`scale.yml`): 50,000 tracks on all four systems against `scripts/budgets.json`.
+  release candidate (`desktop-leg.yml`).
+- **Scale** (`scale.yml`): 50,000 tracks on all four systems (Windows and Linux for a release
+  candidate) against `scripts/budgets.json`.
 - **Release acceptance**: `scripts/check_acceptance.py --release` fails a release while a row of
   `docs/release/v1-acceptance.md` is still open.
 

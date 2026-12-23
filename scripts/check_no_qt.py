@@ -14,7 +14,7 @@ DEC-147). This guard keeps it out of three places:
 - **The workflows and shell scripts:** no ``pip install`` of a Qt package or
   of a Qt requirements file.
 
-Run by CI (``test.yml``, ``desktop-electron.yml``) and by Claude Code's
+Run by CI (``test.yml``, ``desktop-leg.yml``) and by Claude Code's
 ``qt-guard.sh`` hook after every edit to a Python file.
 """
 

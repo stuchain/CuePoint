@@ -57,7 +57,7 @@ A version number must go up, so do not reuse the withdrawn tag; the updater woul
 - [ ] Bump the version in `src/cuepoint/version.py` and set the same value as `version` in `apps/desktop-electron/package.json`.
 - [ ] Update `docs/release/CHANGELOG.md` with the fix and the version.
 - [ ] Run `python scripts/check_desktop_version_coupling.py` and `python scripts/validate_changelog.py`. Run `python scripts/validate_version.py` after you tag; it fails until the new tag exists.
-- [ ] Push the branch, open a pull request from it into `main`, and wait for its green `desktop-electron.yml` run. A push to a `hotfix/*` branch does not start that workflow.
+- [ ] Push the branch, open a pull request from it into `main`, and wait for the four desktop workflows to be green. A push to a `hotfix/*` branch does not start them. The release itself publishes only files built by a push to `feature`, so bring the fix there and tag that commit.
 - [ ] Follow [Publish](release-deployment-runbook.md#publish) in the release runbook: tag, check the artifacts and checksums, create the release.
 - [ ] Mark the new release as latest, and update the notice you posted in step 3.
 

@@ -34,8 +34,8 @@ To run CuePoint from source or use the CLI, you need Python 3.11 or newer. CI te
 
 ## What CI Tests
 
-- `desktop-electron.yml` builds and tests the desktop app on four legs: Windows x64, Linux x64, macOS on Apple Silicon and macOS on Intel. For a release it also runs the end-to-end tests against the packaged app.
-- `scale.yml` runs the 50,000-track measurements on the same four legs every Monday, by hand when asked, and before a normal release is published.
+- Four desktop workflows build and test the app: Windows x64, Linux x64, macOS on Apple Silicon and macOS on Intel. A release candidate runs the whole end-to-end suite against the packaged app on all four; the Macs run it in full every night, and a smaller core set on an ordinary change.
+- `scale.yml` runs the 50,000-track measurements on the same four systems every night and every Monday and by hand when asked, and on Windows and Linux for every release candidate.
 - `release-gates.yml` runs the unit and integration tests on the same three systems with Python 3.11 and 3.12.
 - `test.yml` runs the test suite, lint and type checks.
 
