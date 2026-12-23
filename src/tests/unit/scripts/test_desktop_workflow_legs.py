@@ -815,17 +815,18 @@ class TestACandidate:
 
 @pytest.mark.unit
 class TestAReleaseCommitIsNeverCancelled:
-    """A push whose head commit is `build: release ...` has a concurrency group of its own."""
+    """A push whose head commit is `build: release ...` has a concurrency group of its own,
+    per ref: the same commit on `main` or another branch never cancels `feature`'s."""
 
     _GROUP = (
         "${{ github.workflow }}-${{ startsWith(github.event.head_commit.message, "
-        "'build: release') && github.sha || github.ref }}"
+        "'build: release') && format('{0}-{1}', github.ref, github.sha) || github.ref }}"
     )
 
     @pytest.mark.parametrize(
         "name", [*(c[0] for c in _CALLERS.values()), "release-gates.yml"]
     )
-    def test_its_group_is_its_sha(self, name):
+    def test_its_group_is_its_ref_and_sha(self, name):
         group = self._GROUP
         if name.startswith("desktop-"):
             # The nightly's full run is on `feature` too: in the push's group, each would

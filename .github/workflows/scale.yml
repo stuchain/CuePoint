@@ -36,10 +36,10 @@ on:
         default: true
 
 # One run at a time per branch and trigger. A newer push supersedes a push's run, except that a
-# push whose head commit is `build: release ...` has a group of its own (its SHA), so a later push
+# push whose head commit is `build: release ...` has a group of its own (its ref and SHA), so a later push
 # never cancels the release candidate's. Nothing else is ever cancelled.
 concurrency:
-  group: "scale-${{ github.event_name }}-${{ startsWith(github.event.head_commit.message, 'build: release') && github.sha || github.ref }}"
+  group: "scale-${{ github.event_name }}-${{ startsWith(github.event.head_commit.message, 'build: release') && format('{0}-{1}', github.ref, github.sha) || github.ref }}"
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:

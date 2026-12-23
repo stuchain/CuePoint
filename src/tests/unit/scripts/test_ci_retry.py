@@ -83,8 +83,19 @@ class TestOneJob:
         job = _job("cancelled", ("Set up job", "success"), ("Bench", "cancelled"))
         assert not retry.githubs_fault(job, _CANCELED)
 
-    def test_the_runner_was_lost(self, retry):
-        job = _job("failure", ("Set up job", "success"), ("Playwright", "failure"))
+    @pytest.mark.parametrize("left", [None, "cancelled"])
+    def test_the_runner_was_lost(self, retry, left):
+        job = _job("failure", ("Set up job", "success"), ("Playwright", left))
+        assert retry.githubs_fault(job, _LOST)
+
+    def test_a_test_that_failed_before_the_runner_was_lost_is_a_failed_test(
+        self, retry
+    ):
+        job = _job("failure", ("Run unit tests", "failure"), ("Bench", "cancelled"))
+        assert not retry.githubs_fault(job, _LOST)
+
+    def test_a_lost_runner_after_a_failed_download_is_githubs(self, retry):
+        job = _job("failure", ("Install dependencies", "failure"))
         assert retry.githubs_fault(job, _LOST)
 
     def test_a_download_failed(self, retry):
@@ -118,6 +129,37 @@ class TestOneJob:
         assert not retry.githubs_fault(_job(conclusion), [])
 
 
+class _Api:
+    """A run of workflow 5, its attempt's jobs and the other runs of its branch."""
+
+    def __init__(self, jobs, *, newer=False, message="fix: a thing") -> None:
+        self.jobs = jobs
+        self.asked: list[str] = []
+        self.run = {
+            "id": 77,
+            "workflow_id": 5,
+            "head_branch": "phase_1/x",
+            "event": "push",
+            "run_number": 10,
+            "head_commit": {"message": message},
+        }
+        self.runs = [{"run_number": 11 if newer else 9}, {"run_number": 10}]
+
+    def __call__(self, path):
+        self.asked.append(path)
+        if "/annotations" in path:
+            return _LOST
+        if "/workflows/" in path:
+            return {"workflow_runs": self.runs}
+        if "/jobs?" not in path:
+            return self.run
+        page = int(path.rsplit("page=", 1)[1])
+        return {
+            "total_count": len(self.jobs),
+            "jobs": self.jobs[(page - 1) * 100 : page * 100],
+        }
+
+
 class TestTheRun:
     def _retry(self, retry, *jobs, attempt=1, notes=None):
         notes = notes or {}
@@ -143,22 +185,51 @@ class TestTheRun:
     def test_it_reads_every_page_of_the_attempts_jobs_and_re_runs_failed_ones(
         self, retry
     ):
-        asked, ran = [], []
+        ran: list[str] = []
         jobs = [_job("success", id=n) for n in range(100)] + [_job("failure", id=200)]
-
-        def api(path):
-            asked.append(path)
-            if "/check-runs/200/annotations" in path:
-                return _LOST
-            page = int(path.rsplit("page=", 1)[1])
-            return {"total_count": 101, "jobs": jobs[(page - 1) * 100 : page * 100]}
+        api = _Api(jobs)
 
         assert retry.run(api, ran.append, "o/r", "77", 2) is True
         assert ran == ["repos/o/r/actions/runs/77/rerun-failed-jobs"]
         assert (
-            asked[0] == "repos/o/r/actions/runs/77/attempts/2/jobs?per_page=100&page=1"
+            "repos/o/r/actions/runs/77/attempts/2/jobs?per_page=100&page=1" in api.asked
         )
-        assert "repos/o/r/check-runs/200/annotations?per_page=100" in asked
+        assert "repos/o/r/check-runs/200/annotations?per_page=100" in api.asked
+
+    def _ran(self, retry, api) -> bool:
+        ran: list[str] = []
+        again = retry.run(api, ran.append, "o/r", "77", 1)
+        assert bool(ran) is again
+        return again
+
+    def test_only_the_newest_run_of_its_workflow_branch_and_event_is_re_run(
+        self, retry
+    ):
+        api = _Api([_job("failure", id=200)])
+        assert self._ran(retry, api)
+        (listed,) = [p for p in api.asked if "/workflows/" in p]
+        assert listed.startswith("repos/o/r/actions/workflows/5/runs?")
+        assert "branch=phase_1%2Fx" in listed and "event=push" in listed
+        # A newer commit's run is going: this re-run would cancel it.
+        api = _Api([_job("failure", id=200)], newer=True)
+        assert not self._ran(retry, api)
+
+    def test_a_release_commit_has_a_group_of_its_own_and_is_re_run(self, retry):
+        api = _Api(
+            [_job("failure", id=200)], newer=True, message="build: release 1.0.8\n\nx"
+        )
+        assert self._ran(retry, api)
+
+    @pytest.mark.parametrize("broken", ["/runs/77", "/workflows/", "/jobs", "/annot"])
+    def test_an_api_error_means_no_retry(self, retry, broken):
+        inner = _Api([_job("failure", id=200)])
+
+        def api(path):
+            if broken in path:
+                raise subprocess.CalledProcessError(1, "gh", stderr="502")
+            return inner(path)
+
+        assert not self._ran(retry, api)
 
     def test_the_download_steps_it_names_exist(self, retry):
         names = {

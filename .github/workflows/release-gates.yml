@@ -31,10 +31,10 @@ on:
 # pull requests, manual runs): the newest push wins, and a push cancels the run still going for
 # an older commit, so a busy branch does not queue hours of runs for commits already superseded.
 # `main` and tags never cancel: every commit there keeps its own full result. A push whose head
-# commit is `build: release ...` has a group of its own (its SHA), so a later push never cancels
+# commit is `build: release ...` has a group of its own (its ref and SHA), so a later push never cancels
 # the release candidate.
 concurrency:
-  group: "${{ github.workflow }}-${{ startsWith(github.event.head_commit.message, 'build: release') && github.sha || github.ref }}"
+  group: "${{ github.workflow }}-${{ startsWith(github.event.head_commit.message, 'build: release') && format('{0}-{1}', github.ref, github.sha) || github.ref }}"
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:

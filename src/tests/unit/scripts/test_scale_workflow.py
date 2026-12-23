@@ -67,7 +67,8 @@ class TestTriggers:
         assert concurrency["cancel-in-progress"] == "${{ github.event_name == 'push' }}"
         assert (
             "startsWith(github.event.head_commit.message, 'build: release') "
-            "&& github.sha || github.ref" in concurrency["group"]
+            "&& format('{0}-{1}', github.ref, github.sha) || github.ref"
+            in concurrency["group"]
         )
         # Not `github.workflow`: called from release.yml that is the caller's name, which the
         # build workflow's group would share.

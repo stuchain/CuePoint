@@ -27,10 +27,10 @@ permissions:
 
 # One run at a time per ref. Everything except `main` and tags cancels: the newest push wins, and a
 # push cancels the run still going for an older commit. `main` and tags never cancel. A push whose
-# head commit is `build: release ...` has a group of its own (its SHA), so a later push never
+# head commit is `build: release ...` has a group of its own (its ref and SHA), so a later push never
 # cancels the release candidate.
 concurrency:
-  group: "${{ github.workflow }}-${{ startsWith(github.event.head_commit.message, 'build: release') && github.sha || github.ref }}${{ inputs.full && '-full' || '' }}"
+  group: "${{ github.workflow }}-${{ startsWith(github.event.head_commit.message, 'build: release') && format('{0}-{1}', github.ref, github.sha) || github.ref }}${{ inputs.full && '-full' || '' }}"
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
