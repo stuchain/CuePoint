@@ -8,6 +8,9 @@ name: Website
 
 on:
   push:
+    # Branches only: with `branches` and no `tags`, a tag push starts nothing (a release tags a
+    # commit whose branch push already ran this; the release itself deploys by dispatch).
+    branches: ['**']
     paths:
       - 'apps/website/**'
       - 'docs/user-guide/**'

@@ -2,6 +2,7 @@
 # bundle, ruff, mypy gate, the Qt and dead-code guards and file sizes on every PR and push;
 # the unit, integration and system tests on Linux (Python 3.11 and 3.12), macOS and
 # Windows (3.12) on push only. This is the one place the Python suite runs per push.
+# A push to `main` of a commit whose push to `feature` already passed all of this skips the tests.
 name: Release Gates
 
 on:
@@ -35,10 +36,40 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  # `main` only takes commits from `feature`. When this very SHA already has a successful run of
+  # this workflow for its push to `feature`, the tests below would repeat it, so they skip. Any
+  # error, or no such run (still going, cancelled, red), answers no and everything runs.
+  already-passed:
+    name: Already passed on feature?
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.ask.outputs.passed }}
+    steps:
+      - name: Ask for a successful run of this commit on feature
+        id: ask
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          query="head_sha=${GITHUB_SHA}&branch=feature&event=push&status=success&per_page=1"
+          count="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/release-gates.yml/runs?${query}" --jq '.total_count')" || count=""
+          if [[ "$count" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::notice::${GITHUB_SHA} already passed Release Gates on feature; the tests are not repeated."
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test-gates:
     name: Test Gates
-    # Covered on pull requests by test.yml; see the trigger comment above.
-    if: github.event_name != 'pull_request'
+    needs: already-passed
+    # Covered on pull requests by test.yml; see the trigger comment above. `!cancelled()` so that
+    # the question being skipped (not `main`) or failing does not skip these.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.already-passed.outputs.passed != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

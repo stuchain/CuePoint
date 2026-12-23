@@ -7,6 +7,10 @@ draft, upload, and only then publish.
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -709,3 +713,118 @@ class TestParallelUnitTests:
             _step_named(job, "Upload coverage")["if"]
             == "matrix.python-version != '3.11'"
         )
+
+
+class TestAPushToMainDoesNotRepeatFeaturesRun:
+    """main only gets feature's commits: a SHA already green on feature skips the heavy jobs."""
+
+    _IF = (
+        "${{ !cancelled() && github.event_name != 'pull_request' "
+        "&& needs.already-passed.outputs.passed != 'true' }}"
+    )
+
+    def _job(self, release_gates):
+        return release_gates["jobs"]["already-passed"]
+
+    def test_the_question_is_asked_on_a_push_to_main_only(self, release_gates):
+        job = self._job(release_gates)
+        assert job["if"] == (
+            "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+        )
+        assert job["permissions"] == {"actions": "read"}
+        assert job["timeout-minutes"] <= 10
+        assert "needs" not in job
+        assert job["outputs"] == {"passed": "${{ steps.ask.outputs.passed }}"}
+
+    def test_the_test_jobs_skip_only_on_a_yes(self, release_gates):
+        # `!cancelled()`: a skipped or failed question must not skip the tests (fail safe).
+        job = release_gates["jobs"]["test-gates"]
+        assert job["needs"] == "already-passed"
+        assert job["if"] == self._IF
+
+    def test_the_cheap_gates_always_run(self, release_gates):
+        job = release_gates["jobs"]["code-quality-gates"]
+        assert "needs" not in job and "if" not in job
+
+    def _ask(self, release_gates, tmp_path, *, answer: str, code: int = 0):
+        step = next(
+            s for s in self._job(release_gates)["steps"] if s.get("id") == "ask"
+        )
+        assert step["shell"] == "bash"
+        assert step["env"]["GH_TOKEN"] == "${{ github.token }}"
+        assert "${{" not in step["run"]
+        gh = tmp_path / "gh"
+        gh.write_text(
+            '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$CALLS"\n'
+            'printf "%s" "$ANSWER"\nexit "$CODE"\n'
+        )
+        gh.chmod(0o755)
+        script = tmp_path / "step.sh"
+        script.write_text(step["run"])
+        env = dict(os.environ)
+        env.update(
+            PATH=f"{tmp_path}{os.pathsep}{env['PATH']}",
+            CALLS=str(tmp_path / "calls"),
+            ANSWER=answer,
+            CODE=str(code),
+            GITHUB_OUTPUT=str(tmp_path / "out"),
+            GITHUB_REPOSITORY="o/r",
+            GITHUB_SHA="abc123",
+        )
+        # The flags GitHub gives `shell: bash`.
+        done = subprocess.run(
+            [shutil.which("bash"), "-eo", "pipefail", str(script)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+        calls = (tmp_path / "calls").read_text()
+        return (tmp_path / "out").read_text().strip(), calls
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="a stand-in `gh` shell script")
+    @pytest.mark.parametrize(
+        ("answer", "code", "passed"),
+        [
+            ("1", 0, "true"),
+            ("3", 0, "true"),
+            ("0", 0, "false"),
+            ("", 0, "false"),
+            ("null", 0, "false"),
+            ('{"message":"Not Found"}', 1, "false"),
+            ("1", 1, "false"),
+        ],
+    )
+    def test_only_a_successful_feature_push_run_of_this_sha_counts(
+        self, release_gates, tmp_path, answer, code, passed
+    ):
+        out, calls = self._ask(release_gates, tmp_path, answer=answer, code=code)
+        assert out == f"passed={passed}"
+        assert "repos/o/r/actions/workflows/release-gates.yml/runs?" in calls
+        for needed in (
+            "head_sha=abc123",
+            "branch=feature",
+            "event=push",
+            "status=success",
+        ):
+            assert needed in calls
+
+
+class TestAReleaseTagDoesNotDeployTheWebsite:
+    def test_a_tag_push_starts_no_website_run_and_branches_keep_their_paths(self):
+        on = _load("website.yml")["on"]
+        # With `branches` and no `tags`, GitHub starts nothing for a tag push.
+        assert on["push"]["branches"] == ["**"]
+        assert "tags" not in on["push"] and "tags-ignore" not in on["push"]
+        assert on["push"]["paths"] == on["pull_request"]["paths"]
+        assert "apps/website/**" in on["push"]["paths"]
+        assert "docs/release/CHANGELOG.md" in on["push"]["paths"]
+
+    def test_the_releases_own_dispatch_still_deploys(self, release):
+        website = _load("website.yml")
+        assert "workflow_dispatch" in website["on"]
+        assert "gh workflow run website.yml --ref website" in _runs(
+            release["jobs"]["publish"]
+        )
+        assert "github.ref == 'refs/heads/website'" in website["jobs"]["deploy"]["if"]

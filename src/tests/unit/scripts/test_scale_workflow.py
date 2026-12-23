@@ -5,6 +5,9 @@ Nothing here runs a workflow; it reads the YAML, as the other workflow tests do.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -169,6 +172,34 @@ class TestBenches:
         assert len(benches) >= 12
         for step in benches:
             assert "!cancelled()" in step["if"]
+
+
+class TestWaveformAnalysisSize:
+    @pytest.mark.skipif(sys.platform == "win32", reason="runs the step's bash")
+    @pytest.mark.parametrize(
+        ("leg", "tracks"),
+        [
+            ("windows-x64", "5000"),
+            ("linux-x64", "5000"),
+            ("macos-arm64", "1000"),
+            ("macos-x64", "1000"),
+        ],
+    )
+    def test_the_macs_analyse_1000_copies_and_the_others_5000(self, job, leg, tracks):
+        run = _step(job, "Bench the waveform analysis")["run"]
+        script = 'python() { echo "$@"; }\n' + run.replace("${{ matrix.leg }}", leg)
+        assert "${{" not in script
+        done = subprocess.run(
+            [shutil.which("bash"), "-eo", "pipefail", "-c", script],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert done.stdout.split()[:3] == [
+            "scripts/bench_waveform_analysis.py",
+            "--tracks",
+            tracks,
+        ]
 
 
 class TestPackagedApp:

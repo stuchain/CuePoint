@@ -218,11 +218,12 @@ jobs:
       - name: Bench the waveform analysis
         if: ${{ !cancelled() }}
         shell: bash
-        # The Intel runner pays about 0.5 s more per file (63 s per 100 against 7 on Linux in the
-        # first run), so it analyses 1,000 copies instead of 5,000: 58 minutes become about 12.
+        # The Macs analyse 1,000 copies instead of 5,000: the budget is a ratio, which the count does
+        # not move, and both are the slowest runners (the Intel one pays 63 s per 100 files against
+        # 7 on Linux in the first run, so 5,000 took 58 minutes there).
         run: |
           tracks=5000
-          if [ "${{ matrix.leg }}" = "macos-x64" ]; then tracks=1000; fi
+          case "${{ matrix.leg }}" in macos-*) tracks=1000 ;; esac
           python scripts/bench_waveform_analysis.py --tracks "$tracks" --json scale-out/waveform_analysis.json
 
       # The packaged engine (built above) on a full library: first answer, launch backup, ready.
