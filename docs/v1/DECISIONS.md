@@ -8940,3 +8940,13 @@ A newer push cancels the run in progress everywhere except on `main` and tags. P
 **Reason**: CI runs the end-to-end suite against the packaged app on all four systems, and 1.0.1 to 1.0.5 shipped the same way. 1.0.6 carries fixes for crashes a Windows tester keeps reporting through Sentry (PYTHON-1P, ELECTRON-G/H/J, PYTHON-1E, ELECTRON-8), which should reach users soon.
 
 **Decided with**: User (picks page, 18 Dec 2026, 09:38 Athens: "Ship now, defer them to 1.0.7"; flow "I looked at it and I'm happy: ship it in 1.0.6") · **Date**: 2026-12-18
+
+## DEC-326 — 1.0.7 Ships Without the by-Hand Acceptance Checks (Amends DEC-325)
+
+**Status**: Accepted · **Related**: DEC-309, DEC-313, DEC-314, DEC-316, DEC-320, DEC-322, DEC-325, `docs/release/v1-acceptance.md`, `docs/release/known-issues.md`
+
+**Decision**: `v1.0.7` is tagged without running the by-hand and Remote Control rows that DEC-325 deferred to 1.0.7. They are run before 1.0.8. The rows keep their recorded result; `v1-acceptance.md` says the deferral now runs to 1.0.8, and the known-issues page says the checks were not run by a person before 1.0.0 to 1.0.7. Rows whose How is `CI` still need a green run. Before the tag, a fresh install, an install over 1.0.6 and one Beatport sign-in in the installed app are tried in a throwaway copy of Windows, never on the owner's own library.
+
+**Reason**: Windows copies on 1.0.5 and 1.0.6 cannot update themselves (ELECTRON-F) and the fix reaches users only in 1.0.7. CI runs the end-to-end suite against the packaged app on all four systems. The whole suite also passed on the owner's Windows PC at 8a0c8733, development build and packaged app, with everything but the three checks named above covered.
+
+**Decided with**: User (picks page, 23 Dec 2026, 09:16 Athens: both recommended options) · **Date**: 2026-12-23

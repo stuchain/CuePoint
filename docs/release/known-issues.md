@@ -1,6 +1,6 @@
-# Known Issues in 1.0.6
+# Known Issues in 1.0.7
 
-What is known not to work as well as it should in CuePoint 1.0.6, and what to do meanwhile. None of these loses data or stops the app being used. Each was checked against the code of this release before it was listed. If you find something that is not here, [open an issue](https://github.com/stuchain/CuePoint/issues/new?template=bug_report.yml) or use **Help > Get help** in the app.
+What is known not to work as well as it should in CuePoint 1.0.7, and what to do meanwhile. None of these loses data or stops the app being used. Each was checked against the code of this release before it was listed. If you find something that is not here, [open an issue](https://github.com/stuchain/CuePoint/issues/new?template=bug_report.yml) or use **Help > Get help** in the app.
 
 ## In the app
 
@@ -32,7 +32,7 @@ Both are listed under `above_spec` in `scripts/budgets.json`. Neither is somethi
 
 ### Some checks were not run by hand on this release
 
-Everything the automated builds test passed on Windows, both Macs and Linux. The checks that need a person at the machine (a screen reader walk-through, unplugging a sound interface, opening an export in Rekordbox, installing over an older copy) were not run by hand before 1.0.0, 1.0.1, 1.0.2, 1.0.3, 1.0.4, 1.0.5 or 1.0.6, and are done before 1.0.7 (DEC-309, DEC-313, DEC-314, DEC-316, DEC-320, DEC-322, DEC-325). If something in those areas does not work for you, please tell us.
+Everything the automated builds test passed on Windows, both Macs and Linux. The checks that need a person at the machine (a screen reader walk-through, unplugging a sound interface, opening an export in Rekordbox, installing over an older copy) were not run by hand before 1.0.0, 1.0.1, 1.0.2, 1.0.3, 1.0.4, 1.0.5, 1.0.6 or 1.0.7, and are done before 1.0.8 (DEC-309, DEC-313, DEC-314, DEC-316, DEC-320, DEC-322, DEC-325, DEC-326). If something in those areas does not work for you, please tell us.
 
 ### The Intel Mac is covered by CI, not by hand
 

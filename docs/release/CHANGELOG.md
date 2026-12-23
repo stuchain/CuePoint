@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-23
+
+**CuePoint 1.0.7 makes updates on Windows install again, and fixes 121 bugs found in a full check of the app.** Matches that could write a wrong key without asking (another DJ's remix, "Son of Sun" taken for "Sun", Part I for Part II) now wait for your review. Ratings and Collections stay with the right file when Rekordbox renumbers its tracks. Play Next, reordering the queue and pressing Pause while a track loads do what you asked. Titles in Cyrillic, Greek, Japanese and other scripts can match.
+
+**On Windows with 1.0.5 or 1.0.6, you need to download this update yourself, once.** The updater in those two versions cannot install it: **Restart now** leaves the old version in place, and CuePoint then offers **Download**. Get the installer that way or from this page and run it over your current version; your library and settings stay. Later updates install by themselves again. Macs, and Windows copies on 1.0.0 to 1.0.4, offer the update on their own. On Linux, download the new AppImage.
+
+**Known issues.** What 1.0.7 ships with, and what to do about each, is in [Known issues](https://github.com/stuchain/CuePoint/blob/main/docs/release/known-issues.md).
+
 ### Fixed
 - **A dig set to the longest window (366 days of new releases) can now be continued.** "N days" now means N calendar days counting today, so a dig set to 1 day reads today only (Z4).
 - **A fan's chart no longer counts as your artist's chart in a dig** when CuePoint knows that artist's Beatport id. An account is matched by name only for artists with no known id, the same rule as artist charts (Z3).
