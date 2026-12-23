@@ -172,3 +172,67 @@ class TestCommandLine:
             tags=None,
         )
         assert done.returncode != 0 and not done.stdout
+
+
+class TestScalePlan:
+    def _plan(self, ci, **kwargs):
+        facts = dict(
+            event="push",
+            ref="refs/heads/feature",
+            sha=SHA,
+            version="1.0.8",
+            tags="",
+            above="",
+        )
+        facts.update(kwargs)
+        out = ci.scale_outputs(**facts)
+        rows = json.loads(out["matrix"])
+        return sorted({(r["leg"], r["half"]) for r in rows}), out["big"], rows
+
+    _ALL = ["linux-x64", "macos-arm64", "macos-x64", "windows-x64"]
+
+    def _halves(self, legs):
+        return sorted((leg, half) for leg in legs for half in ("library", "rest"))
+
+    def test_a_candidate_push_measures_linux_and_windows_at_50000(self, ci):
+        legs, big, rows = self._plan(ci)
+        assert legs == self._halves(["linux-x64", "windows-x64"])
+        assert big == "false"
+        for row in rows:
+            assert {k: row[k] for k in ci.LEGS[row["leg"]]} == ci.LEGS[row["leg"]]
+
+    def test_any_other_push_ends_at_the_plan(self, ci):
+        legs, big, _ = self._plan(ci, tags=_tags(v1_0_8=OTHER))
+        assert legs == [] and big == "false"
+        assert self._plan(ci, ref="refs/heads/phase_19")[0] == []
+
+    def test_the_weekly_run_measures_all_four_and_100000(self, ci):
+        legs, big, _ = self._plan(ci, event="schedule", ref="refs/heads/main")
+        assert legs == self._halves(self._ALL)
+        assert big == "true"
+
+    @pytest.mark.parametrize(("above", "big"), [("true", "true"), ("false", "false")])
+    def test_a_dispatch_measures_all_four_and_100000_as_asked(self, ci, above, big):
+        legs, got, _ = self._plan(ci, event="workflow_dispatch", above=above)
+        assert legs == self._halves(self._ALL)
+        assert got == big
+
+    def test_the_command_line(self, tmp_path):
+        (tmp_path / "tags.txt").write_text("")
+        done = subprocess.run(
+            [
+                sys.executable,
+                str(_SCRIPT),
+                "scale",
+                "--event=schedule",
+                "--ref=refs/heads/main",
+                f"--sha={SHA}",
+                "--above=",
+                f"--tags-file={tmp_path / 'tags.txt'}",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        out = dict(line.split("=", 1) for line in done.stdout.splitlines())
+        assert set(out) == {"matrix", "big"}

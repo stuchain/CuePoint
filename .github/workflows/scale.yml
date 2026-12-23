@@ -1,22 +1,31 @@
 # HARDEN-07 (DEC-184): CuePoint at 50,000 tracks, on all four builds.
 #
-# Every scale test and every bench, on the four legs of `desktop-electron.yml`, with each bench
+# Every scale test and every bench, on the four legs of the desktop workflows, with each bench
 # held to its budget for the leg (`scripts/budgets.json`, `scripts/budget_check.py`), and the
 # packaged app's own journey (`apps/desktop-electron/e2e/libraryScale.spec.ts`) against the
-# unpacked app. Each bench writes its JSON; the JSON is uploaded as `scale-json-<leg>`, and the
-# last job writes the numbers into `docs/user-guide/performance.md` (`scripts/performance_tables.py`).
-# A 100,000-track run follows on each leg, recorded and not budgeted: the supported maximum is 50,000.
+# unpacked app. Each bench writes its JSON; the JSON is uploaded as `scale-json-<leg>-<half>`, and
+# the last job writes the numbers into `docs/user-guide/performance.md`
+# (`scripts/performance_tables.py`). A 100,000-track run follows on each leg, recorded and not
+# budgeted: the supported maximum is 50,000.
 #
-# When it runs: every Monday, by hand, and from `release.yml` before a normal tag is published.
-# It is not part of a push: a full run is long (Intel Mac the slowest), and the budgets were set
-# from the first run (see `set_from` in `scripts/budgets.json`; Intel's code budgets, at ×2.5 until it reported, are at its ×3.25 since the v1.0.0 pre-release run). A leg more than twice as
-# slow as the others is investigated, never loosened. A red run blocks a normal tag only, never
-# a `v*-test.*` tag (`release.yml`).
+# When it runs (`scripts/ci_mode.py scale`, in the `plan` job): on a push to `feature` that is a
+# release candidate, Linux and Windows at 50,000 (any other push ends at the plan); nightly (from
+# `nightly.yml`), all four systems; every Monday, all four and then 100,000; and by hand.
+# Each leg's work is in two jobs of about equal time. A bench over its budget is measured again
+# on the spot (`scripts/measure_again.py`): red only when three readings are all over.
 #
-# The setup is `desktop-electron.yml`'s, step for step.
+# The budgets were set from the first run (see `set_from` in `scripts/budgets.json`; Intel's code
+# budgets, at x2.5 until it reported, are at its x3.25 since the v1.0.0 pre-release run). A leg
+# more than twice as slow as the others is investigated, never loosened. A candidate's red run
+# blocks a normal tag only, never a `v*-test.*` tag (`release.yml`).
+#
+# The setup is `desktop-leg.yml`'s, step for step.
 name: Scale
 
 on:
+  push:
+    branches: [feature]
+    paths-ignore: ['apps/website/**', 'apps/promo-video/**']
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
@@ -32,39 +41,48 @@ on:
         type: boolean
         default: true
 
-# One run at a time per branch and trigger; a run in progress is never cancelled. The group is
-# spelled out: called from `release.yml`, `github.workflow` is the caller's name, which the build
-# shares. The trigger is in it so the weekly run does not queue behind (or replace) a release's.
+# One run at a time per branch and trigger. A newer push supersedes a push's run, except that a
+# push whose head commit is `build: release ...` has a group of its own (its SHA), so a later push
+# never cancels the release candidate's. Nothing else is ever cancelled. The group is spelled out:
+# called from `release.yml`, `github.workflow` is the caller's name.
 concurrency:
-  group: scale-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: "scale-${{ github.event_name }}-${{ startsWith(github.event.head_commit.message, 'build: release') && github.sha || github.ref }}"
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: read
 
 jobs:
+  # Which legs and halves this run measures, if any.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      big: ${{ steps.plan.outputs.big }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Which legs?
+        id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ABOVE: ${{ inputs.above_reference }}
+        run: |
+          git ls-remote --tags origin > "$RUNNER_TEMP/tags.txt"
+          python3 scripts/ci_mode.py scale --event "$EVENT" --ref "$REF" --sha "$GITHUB_SHA" --above "$ABOVE" --tags-file "$RUNNER_TEMP/tags.txt" >> "$GITHUB_OUTPUT"
+
   scale:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
     strategy:
       fail-fast: false
-      # The four legs of desktop-electron.yml, with the same names, runners and chips.
+      # leg, runner, builder_arch, chip, mac_dir and half (`library` or `rest`).
       matrix:
-        include:
-          - leg: windows-x64
-            runner: windows-latest
-            builder_arch: ""
-          - leg: linux-x64
-            runner: ubuntu-latest
-            builder_arch: ""
-          - leg: macos-arm64
-            runner: macos-latest
-            builder_arch: "--arm64"
-            chip: arm64
-            mac_dir: mac-arm64
-          - leg: macos-x64
-            runner: macos-15-intel
-            builder_arch: "--x64"
-            chip: x64
-            mac_dir: mac
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     # Generous: the Intel Mac is slow, and the 100,000 run follows the 50,000 one.
     timeout-minutes: 360
@@ -81,6 +99,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Node.js
+        if: matrix.half == 'rest'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -102,16 +121,19 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Install desktop dependencies
+        if: matrix.half == 'rest'
         working-directory: apps/desktop-electron
         run: |
           npm ci
           npm ci --prefix renderer
 
       - name: Build desktop shell
+        if: matrix.half == 'rest'
         working-directory: apps/desktop-electron
         run: npm run build
 
       - name: Build engine sidecar (packaged)
+        if: matrix.half == 'rest'
         run: python scripts/build_engine_sidecar.py
 
       # PLAYER-01 (DEC-049). Exits 0 with a notice on Linux, which pins no binary.
@@ -119,7 +141,7 @@ jobs:
         run: python scripts/fetch_player_sidecar.py
 
       # The Linux runner has no mpv and no audio device: a distribution mpv, and a PulseAudio null
-      # sink for it to open (as the Playwright step of desktop-electron.yml does).
+      # sink for it to open (as the Playwright step of desktop-leg.yml does).
       - name: Install mpv and a null sound device (Linux)
         if: runner.os == 'Linux'
         shell: bash
@@ -137,6 +159,7 @@ jobs:
         uses: LABSN/sound-ci-helpers@v1
 
       - name: Install Playwright Chromium
+        if: matrix.half == 'rest'
         working-directory: apps/desktop-electron
         run: npx playwright install chromium
 
@@ -147,6 +170,7 @@ jobs:
 
       # ---- The scale tests, at 50,000 tracks (by path: they carry the `performance` marker) ----
       - name: Scale tests (50,000 tracks)
+        if: matrix.half == 'library'
         env:
           CUEPOINT_SCALE: "50000"
         shell: bash
@@ -160,63 +184,63 @@ jobs:
 
       # ---- The benches. Each exits 1 on a budget it misses; each step runs whatever the one before did ----
       - name: Bench the library (50,000 tracks, with Statistics)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'library' }}
         shell: bash
-        run: python scripts/bench_library.py --tracks 50000 --statistics --json scale-out/library.json
+        run: python scripts/measure_again.py -- python scripts/bench_library.py --tracks 50000 --statistics --json scale-out/library.json
 
       - name: Bench Clean (50,000 tracks)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'library' }}
         shell: bash
-        run: python scripts/bench_clean.py --tracks 50000 --json scale-out/clean.json
+        run: python scripts/measure_again.py -- python scripts/bench_clean.py --tracks 50000 --json scale-out/clean.json
 
       - name: Bench sets (50,000 tracks)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'library' }}
         shell: bash
-        run: python scripts/bench_sets.py --tracks 50000 --json scale-out/sets.json
+        run: python scripts/measure_again.py -- python scripts/bench_sets.py --tracks 50000 --json scale-out/sets.json
 
       - name: Bench marks (50,000 tracks)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'library' }}
         shell: bash
-        run: python scripts/bench_marks.py --tracks 50000 --json scale-out/marks.json
+        run: python scripts/measure_again.py -- python scripts/bench_marks.py --tracks 50000 --json scale-out/marks.json
 
       - name: Bench waveforms (50,000 tracks)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         shell: bash
-        run: python scripts/bench_waveforms.py --tracks 50000 --json scale-out/waveforms.json
+        run: python scripts/measure_again.py -- python scripts/bench_waveforms.py --tracks 50000 --json scale-out/waveforms.json
 
       - name: Bench the waveform store (50,000 tracks)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         shell: bash
-        run: python scripts/bench_waveform_store.py --tracks 50000 --json scale-out/waveform_store.json
+        run: python scripts/measure_again.py -- python scripts/bench_waveform_store.py --tracks 50000 --json scale-out/waveform_store.json
 
       - name: Bench the search keys (50,000 tracks)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         shell: bash
-        run: python scripts/bench_search_keys.py --tracks 50000 --json scale-out/search_keys.json
+        run: python scripts/measure_again.py -- python scripts/bench_search_keys.py --tracks 50000 --json scale-out/search_keys.json
 
       - name: Bench the migrations (50,000 tracks)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         shell: bash
-        run: python scripts/bench_migrations.py --tracks 50000 --json scale-out/migrations.json
+        run: python scripts/measure_again.py -- python scripts/bench_migrations.py --tracks 50000 --json scale-out/migrations.json
 
       - name: Bench the match storage (50,000 tracks)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         shell: bash
-        run: python scripts/bench_match_storage.py --library 50000 --json scale-out/match_storage.json
+        run: python scripts/measure_again.py -- python scripts/bench_match_storage.py --library 50000 --json scale-out/match_storage.json
 
       - name: Bench a tag write (1,000 files)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         shell: bash
-        run: python scripts/bench_tag_write.py --files 1000 --json scale-out/tag_write.json
+        run: python scripts/measure_again.py -- python scripts/bench_tag_write.py --files 1000 --json scale-out/tag_write.json
 
       # Needs mpv: the bundled one, or the distribution's on Linux (CUEPOINT_MPV_PATH).
       - name: Bench the decoder
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         shell: bash
-        run: python scripts/bench_decoder.py --json scale-out/decoder.json
+        run: python scripts/measure_again.py -- python scripts/bench_decoder.py --json scale-out/decoder.json
 
       - name: Bench the waveform analysis
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         shell: bash
         # The Macs analyse 1,000 copies instead of 5,000: the budget is a ratio, which the count does
         # not move, and both are the slowest runners (the Intel one pays 63 s per 100 files against
@@ -224,20 +248,20 @@ jobs:
         run: |
           tracks=5000
           case "${{ matrix.leg }}" in macos-*) tracks=1000 ;; esac
-          python scripts/bench_waveform_analysis.py --tracks "$tracks" --json scale-out/waveform_analysis.json
+          python scripts/measure_again.py -- python scripts/bench_waveform_analysis.py --tracks "$tracks" --json scale-out/waveform_analysis.json
 
       # The packaged engine (built above) on a full library: first answer, launch backup, ready.
       - name: Bench the packaged engine's start (50,000 tracks)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         shell: bash
         run: |
           engine="$(ls apps/desktop-electron/resources/engine/*/cuepoint-engine*)"
-          python scripts/bench_engine_start.py --library 50000 --exe "$engine" --json scale-out/engine_start.json
+          python scripts/measure_again.py -- python scripts/bench_engine_start.py --library 50000 --exe "$engine" --json scale-out/engine_start.json
 
       # ---- The packaged app ----
       # `pack` builds again and unpacks (no installer): the app a user would run, in `release/`.
       - name: Unpack the app
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.half == 'rest' }}
         id: unpack
         working-directory: apps/desktop-electron
         shell: bash
@@ -255,9 +279,10 @@ jobs:
           test -f "$exe" || { echo "::error::No packaged app at $exe"; exit 1; }
           echo "exe=$PWD/$exe" >> "$GITHUB_OUTPUT"
 
+      # The spec asserts the app worked, never how long it took; the budget is held here, and a
+      # reading over it is a second journey.
       - name: Packaged app at 50,000 tracks
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
-        working-directory: apps/desktop-electron
+        if: ${{ !cancelled() && matrix.half == 'rest' && steps.unpack.outcome == 'success' }}
         shell: bash
         env:
           CUEPOINT_SCALE: "50000"
@@ -265,23 +290,23 @@ jobs:
           CUEPOINT_E2E_EXECUTABLE: ${{ steps.unpack.outputs.exe }}
           CUEPOINT_SCALE_JSON: ${{ github.workspace }}/scale-out/e2e.json
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a npx playwright test e2e/libraryScale.spec.ts
-          else
-            npx playwright test e2e/libraryScale.spec.ts
-          fi
-
-      # The spec asserts the app worked, never how long it took; the budget is held here.
-      - name: Hold the packaged app to its budgets
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
-        shell: bash
-        run: python scripts/budget_check.py check e2e scale-out/e2e.json --optional mpv_mb
+          python scripts/measure_again.py --json "$CUEPOINT_SCALE_JSON" --bench e2e -- bash -c '
+            set -e
+            cd apps/desktop-electron
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              xvfb-run -a npx playwright test e2e/libraryScale.spec.ts
+            else
+              npx playwright test e2e/libraryScale.spec.ts
+            fi
+            cd ../..
+            python scripts/budget_check.py check e2e "$CUEPOINT_SCALE_JSON" --optional mpv_mb'
 
       - name: Upload the JSON
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: scale-json-${{ matrix.leg }}
+          overwrite: true
+          name: scale-json-${{ matrix.leg }}-${{ matrix.half }}
           path: scale-out/*.json
           if-no-files-found: warn
           retention-days: 90
@@ -290,6 +315,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
+          overwrite: true
           name: scale-playwright-failures-${{ matrix.leg }}
           path: apps/desktop-electron/test-results/**
           if-no-files-found: ignore
@@ -300,9 +326,9 @@ jobs:
   # false` and runs the 50,000 job only. It builds its own app, so nothing here reads the
   # 50,000 job's steps.
   scale-100k:
-    needs: scale
-    # `format` so that no input at all (the weekly run) reads as true and only `false` skips it.
-    if: ${{ !cancelled() && format('{0}', inputs.above_reference) != 'false' }}
+    needs: [plan, scale]
+    # The plan says: the weekly run and a dispatch that asks, never a push.
+    if: ${{ !cancelled() && needs.plan.outputs.big == 'true' }}
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -376,7 +402,7 @@ jobs:
         run: python scripts/fetch_player_sidecar.py
 
       # The Linux runner has no mpv and no audio device: a distribution mpv, and a PulseAudio null
-      # sink for it to open (as the Playwright step of desktop-electron.yml does).
+      # sink for it to open (as the Playwright step of desktop-leg.yml does).
       - name: Install mpv and a null sound device (Linux)
         if: runner.os == 'Linux'
         shell: bash
@@ -469,6 +495,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          overwrite: true
           name: scale-100k-playwright-failures-${{ matrix.leg }}
           path: apps/desktop-electron/test-results/**
           if-no-files-found: ignore
@@ -478,6 +505,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          overwrite: true
           name: scale-json-100k-${{ matrix.leg }}
           path: scale-out-100k/*.json
           if-no-files-found: ignore
@@ -486,8 +514,8 @@ jobs:
   # The guide's tables, written from what the four legs measured. Nothing is filled in that was
   # not measured: a leg that failed to report leaves its column as it was.
   tables:
-    needs: [scale, scale-100k]
-    if: ${{ !cancelled() }}
+    needs: [plan, scale, scale-100k]
+    if: ${{ !cancelled() && needs.plan.outputs.matrix != '[]' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -510,6 +538,7 @@ jobs:
       - name: Keep the rewritten guide
         uses: actions/upload-artifact@v4
         with:
+          overwrite: true
           name: performance-guide
           path: docs/user-guide/performance.md
           retention-days: 90

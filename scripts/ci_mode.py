@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decide what a desktop run does, from facts the workflow gathers.
+"""Decide what a desktop or scale run does, from facts the workflow gathers.
 
 ``desktop-leg.yml`` asks once per run and writes the lines this prints to ``GITHUB_OUTPUT``::
 
@@ -13,6 +13,9 @@
   release is made of.
 - ``full``: dispatched with ``full: true`` (the nightly).
 - ``push``: everything else. A Mac then runs its core specs only.
+
+``scale`` answers ``scale.yml``'s ``plan`` job the same way: a candidate push measures Linux and
+Windows at 50,000 tracks, any other push nothing, and every other run all four systems.
 """
 
 from __future__ import annotations
@@ -99,11 +102,33 @@ def desktop_outputs(leg: str, run_mode: str) -> dict[str, str]:
     }
 
 
+#: A release candidate's speed checks (DEC-184); the Macs are measured nightly.
+CANDIDATE_SCALE_LEGS = ("windows-x64", "linux-x64")
+#: Each leg's scale work is in two jobs of about equal time (``scale.yml`` says which is which).
+SCALE_HALVES = ("library", "rest")
+
+
+def scale_outputs(
+    *, event: str, ref: str, sha: str, version: str, tags: str, above: str
+) -> dict[str, str]:
+    """The legs and halves ``scale.yml`` runs, and whether 100,000 tracks follow."""
+    legs: tuple[str, ...] = tuple(LEGS)
+    big = above != "false"
+    if event == "push" and ref.startswith("refs/heads/"):
+        big = False
+        facts = dict(event=event, ref=ref, sha=sha, version=version, tags=tags)
+        candidate = mode(**facts, full=False) == "candidate"
+        legs = CANDIDATE_SCALE_LEGS if candidate else ()
+    rows = [
+        {"leg": leg, **LEGS[leg], "half": half} for leg in legs for half in SCALE_HALVES
+    ]
+    return {"matrix": json.dumps(rows), "big": "true" if big else "false"}
+
+
 def _facts(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--event", required=True)
     parser.add_argument("--ref", required=True)
     parser.add_argument("--sha", required=True)
-    parser.add_argument("--full", default="false")
     parser.add_argument(
         "--tags-file", required=True, type=Path, help="`git ls-remote --tags` output"
     )
@@ -114,22 +139,30 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     desktop = sub.add_parser("desktop", help="one leg of the desktop workflows")
     desktop.add_argument("--leg", required=True, choices=sorted(LEGS))
+    desktop.add_argument("--full", default="false")
     _facts(desktop)
+    scale = sub.add_parser("scale", help="the plan of scale.yml")
+    scale.add_argument("--above", default="", help="the above_reference input")
+    _facts(scale)
     args = parser.parse_args(argv)
 
     try:
-        run_mode = mode(
+        facts = dict(
             event=args.event,
             ref=args.ref,
             sha=args.sha,
             version=read_version(),
             tags=args.tags_file.read_text(encoding="utf-8"),
-            full=args.full == "true",
         )
+        if args.command == "scale":
+            outputs = scale_outputs(**facts, above=args.above)
+        else:
+            run_mode = mode(**facts, full=args.full == "true")
+            outputs = desktop_outputs(args.leg, run_mode)
     except (OSError, ValueError) as exc:
         print(f"::error::{exc}", file=sys.stderr)
         return 1
-    for key, value in desktop_outputs(args.leg, run_mode).items():
+    for key, value in outputs.items():
         print(f"{key}={value}")
     return 0
 
