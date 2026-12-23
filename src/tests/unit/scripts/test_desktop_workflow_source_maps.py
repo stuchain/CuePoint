@@ -9,7 +9,7 @@ import pytest
 import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
-_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "desktop-electron.yml"
+_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "desktop-leg.yml"
 
 
 def _job() -> dict:
@@ -42,7 +42,7 @@ class TestSourceMapSteps:
         assert "SENTRY_AUTH_TOKEN" not in step["run"]
         assert "secrets." not in step["run"]
 
-    def test_upload_is_for_pushes_with_the_secret_and_fails_the_build_only_on_a_release(
+    def test_upload_is_for_pushes_with_the_secret_and_fails_only_a_candidate(
         self,
     ):
         step = _job()["steps"][_index(_job()["steps"], "Upload source maps to Sentry")]
@@ -50,8 +50,10 @@ class TestSourceMapSteps:
             step["if"]
             == "github.event_name == 'push' && env.HAS_SENTRY_TOKEN == 'true'"
         )
-        # DIST-04: a release build (release.yml calls with `release: true`) must upload.
-        assert step["continue-on-error"] == "${{ !inputs.release }}"
+        # DIST-04: a release candidate's build (the files a release publishes) must upload.
+        assert step["continue-on-error"] == (
+            "${{ needs.mode.outputs.mode != 'candidate' }}"
+        )
 
     def test_the_upload_names_the_org_project_release_and_dist(self):
         step = _job()["steps"][_index(_job()["steps"], "Upload source maps to Sentry")]

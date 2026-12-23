@@ -1,0 +1,579 @@
+# One system's desktop build and test (DIST-02): renderer lint and typecheck, the Electron main
+# process, the Python engine sidecar and the mpv player sidecar (format and waveform checks,
+# bundled licences), the end-to-end suite, the installers and the packaged app. This is the
+# packaging workflow. It is only called: `desktop-windows.yml`, `desktop-linux.yml`,
+# `desktop-macos-arm64.yml` and `desktop-macos-x64.yml` each run it for their leg, so each
+# system is a run of its own that finishes, fails and is re-run by itself.
+#
+# `scripts/ci_mode.py` decides what a run is (see the `mode` job): `candidate`, `full` or `push`.
+name: Desktop leg
+
+on:
+  workflow_call:
+    inputs:
+      leg:
+        description: windows-x64, linux-x64, macos-arm64 or macos-x64
+        type: string
+        required: true
+      full:
+        description: Run every end-to-end spec (the nightly)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# No `concurrency` here: in a called workflow `github.workflow` is the caller's name, so a group
+# would be the caller's own and the run would wait for itself. The callers hold it.
+jobs:
+  # What this run is. A tag list that cannot be read fails the run: guessing could skip building
+  # a release candidate, or build one for a version already released.
+  mode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      core: ${{ steps.mode.outputs.core }}
+      leg: ${{ steps.mode.outputs.leg }}
+      others: ${{ steps.mode.outputs.others }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Which run is this?
+        id: mode
+        shell: bash
+        env:
+          LEG: ${{ inputs.leg }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          FULL: ${{ inputs.full }}
+        run: |
+          git ls-remote --tags origin > "$RUNNER_TEMP/tags.txt"
+          python3 scripts/ci_mode.py desktop --leg "$LEG" --event "$EVENT" --ref "$REF" --sha "$GITHUB_SHA" --full "$FULL" --tags-file "$RUNNER_TEMP/tags.txt" >> "$GITHUB_OUTPUT"
+
+  desktop-electron:
+    needs: mode
+    strategy:
+      fail-fast: false
+      # One row, from `scripts/ci_mode.py` (LEGS): leg, runner, builder_arch, chip, mac_dir, parts.
+      # `parts`: how many parts of about equal time the leg's development-build suite runs in.
+      # The leg runs part 1; `desktop-e2e-part` below runs the others, side by side (DEC-310).
+      matrix:
+        include: ${{ fromJSON(needs.mode.outputs.leg) }}
+    runs-on: ${{ matrix.runner }}
+    # HARDEN-09: a hung app must not hold a runner for the 6 hours GitHub allows.
+    timeout-minutes: 150
+
+    env:
+      # The commit this build is made from: main and the engine sidecar record it, and it is
+      # Sentry's `dist` for all three processes (REPORT-07).
+      # On a pull request `github.sha` is a merge commit nobody can check out, so the head is used.
+      CUEPOINT_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Only whether the secret exists: `secrets.*` cannot be read in a step's `if:`, and the token
+      # itself is given to the one step that uses it, not to npm install scripts, pip, pytest or the app.
+      HAS_SENTRY_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            apps/desktop-electron/package-lock.json
+            apps/desktop-electron/renderer/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      # Electron's own download, electron-builder's tool downloads and Playwright's Chromium come
+      # from other hosts than npm, so `cache: npm` above does not hold them. Keyed on the lockfile
+      # (it pins the versions); an older entry still saves most of the download. Read-only safe on
+      # a release too, so it is not switched off there.
+      - name: Cache Electron, electron-builder and Playwright downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/.cache/ms-playwright
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/Library/Caches/ms-playwright
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+            ~/AppData/Local/ms-playwright
+          key: desktop-dl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop-electron/package-lock.json') }}
+          restore-keys: |
+            desktop-dl-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop-electron
+        run: |
+          npm ci
+          npm ci --prefix renderer
+
+      - name: Lint renderer
+        working-directory: apps/desktop-electron/renderer
+        run: npm run lint
+
+      - name: Typecheck renderer
+        working-directory: apps/desktop-electron/renderer
+        run: npm run typecheck
+
+      # The main process was never type-checked in CI, which is how five type
+      # errors survived in main.ts. It spawns the sidecars, owns the IPC surface
+      # and, per DEC-050, owns playback state.
+      - name: Typecheck Electron main process
+        working-directory: apps/desktop-electron
+        run: npm run typecheck
+
+      - name: Build desktop shell
+        working-directory: apps/desktop-electron
+        run: npm run build
+
+      # REPORT-07. Each OS leg builds its own bundles, so each uploads its own maps: the debug id
+      # that `inject` writes into every file and its map ties a stack frame to its map whatever the
+      # leg, so the same release and dist from three legs do not collide. Must run after the last
+      # `npm run build` (a rebuild would drop the debug ids) and before electron-builder packs. It
+      # runs straight after the build so a failing test or end-to-end step never holds the maps back.
+      - name: Upload source maps to Sentry
+        # Pushes only (a pull request builds from code nobody has merged), and only with the secret.
+        if: github.event_name == 'push' && env.HAS_SENTRY_TOKEN == 'true'
+        # A Sentry outage must not stop the installers; a candidate is what a release publishes, so it
+        # must succeed there.
+        continue-on-error: ${{ needs.mode.outputs.mode != 'candidate' }}
+        shell: bash
+        working-directory: apps/desktop-electron
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: cuepoint
+          SENTRY_PROJECT: electron
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          dist="${CUEPOINT_BUILD_COMMIT:0:7}"
+          npx sentry-cli sourcemaps inject electron-dist renderer/dist
+          npx sentry-cli sourcemaps upload --release "cuepoint@${version}" --dist "${dist}" electron-dist renderer/dist
+
+      - name: Build engine sidecar (packaged smoke)
+        run: python scripts/build_engine_sidecar.py
+
+      - name: Verify Qt has not come back
+        run: python scripts/check_no_qt.py
+
+      # PLAYER-01 (DEC-049). Exits 0 with a notice on Linux, which pins no
+      # binary, so the ubuntu leg of the matrix stays green.
+      - name: Fetch player sidecar (mpv)
+        run: python scripts/fetch_player_sidecar.py
+
+      # ELECTRON-5: on Windows mpv.exe must find every DLL it imports, shipped beside it or a
+      # system DLL. A no-op notice on the other systems.
+      - name: Player sidecar import check
+        run: python scripts/fetch_player_sidecar.py --check-imports
+
+      - name: Player sidecar format decode check
+        run: python scripts/fetch_player_sidecar.py --check-formats
+
+      # WAVE-01 (DEC-123): the waveform pipeline on the pinned binary. Exact
+      # length, band separation and channel order, proved with tones, because
+      # the macOS and Windows builds carry different FFmpeg versions.
+      - name: Player sidecar waveform analysis check
+        run: python scripts/fetch_player_sidecar.py --check-analysis
+
+      # C19g (DEC to come): the packaged engine (built above) starts its
+      # analysis worker, the worker reuses the engine's unpacked folder (no
+      # second unpack), and the bytes match the in-process computer's. Like the
+      # checks above it ends with a notice where no mpv is pinned (Linux).
+      - name: Frozen engine analysis worker check
+        run: python scripts/fetch_player_sidecar.py --check-analysis-worker auto
+
+      - name: Bundled component licences
+        run: python scripts/check_bundled_licenses.py
+
+      # PLAYER-02/03: main-process tests. Runs on all three OSes because the
+      # client speaks a named pipe on Windows and a unix socket elsewhere, and
+      # only the matrix exercises both. The PLAYER-03 integration tests drive
+      # the real mpv binary fetched above, and skip themselves on Linux, which
+      # pins none.
+      - name: Unit test Electron main process
+        working-directory: apps/desktop-electron
+        run: npm test
+
+      - name: Player sidecar tests
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m pytest src/tests/unit/scripts/test_fetch_player_sidecar.py src/tests/unit/scripts/test_check_bundled_licenses.py src/tests/integration/test_player_sidecar_binary.py src/tests/unit/data/test_audio_decode.py src/tests/integration/test_audio_decode_binary.py src/tests/integration/test_waveform_service_binary.py src/tests/integration/test_waveform_analysis_binary.py -q --tb=short
+
+      # The engine's unit tests are not run here: release-gates.yml runs all of src/tests/unit/ on
+      # Linux, macOS and Windows for the same commit, so a third run in every leg added 4 to 8
+      # minutes and found nothing new. The smoke below starts the engine this leg built.
+      - name: Engine health smoke
+        env:
+          PYTHONPATH: src
+        run: python scripts/smoke_engine_health.py
+
+      - name: Desktop version coupling
+        env:
+          PYTHONPATH: src
+        run: python scripts/check_desktop_version_coupling.py
+
+      - name: App icons match their sources
+        run: python scripts/build_app_icons.py --check
+
+      # The Windows runner has no sound device, so mpv opens no output and every player test
+      # fails; Scream is a virtual one.
+      - name: Give the Windows runner a sound device
+        if: runner.os == 'Windows'
+        uses: LABSN/sound-ci-helpers@v1
+
+      - name: Install Playwright Chromium
+        working-directory: apps/desktop-electron
+        run: npx playwright install chromium
+
+      # The Linux runner has no mpv and no audio device: a distribution mpv (no mpv ships for Linux;
+      # a distribution mpv via CUEPOINT_MPV_PATH is the documented path) and a PulseAudio null sink
+      # for it to open. Its own step, so the packaged run below has them too. Playwright's browser is
+      # installed above without `--with-deps`, which must not be used on Ubuntu 26.04.
+      - name: Install mpv and a null sound device (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mpv pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci_null
+          pactl set-default-sink ci_null
+          echo "CUEPOINT_MPV_PATH=/usr/bin/mpv" >> "$GITHUB_ENV"
+
+      # The Linux runner has no display. Without one Electron exits at once, but Playwright waits out
+      # its whole launch timeout for each test, so the step ran for hours; Xvfb gives it a screen.
+      # The suite against the development build, in parts: this is part 1 (`scripts/e2e_parts.py`),
+      # `desktop-e2e-part` runs the rest. All specs, except on a Mac on an ordinary push, which runs
+      # its core specs only (`core` in `e2e_timings.json`; the nightly and candidates run the rest).
+      # `@dom-only` specs (axe over the window's DOM, the same on every system) run on Linux only.
+      # `test -n`: given no file, Playwright would run the whole suite.
+      - name: Playwright Electron smoke
+        working-directory: apps/desktop-electron
+        shell: bash
+        env:
+          CORE: ${{ needs.mode.outputs.core }}
+        run: |
+          dom=""
+          if [ "$RUNNER_OS" != "Linux" ]; then dom="--without-dom-only"; fi
+          core=""
+          if [ "$CORE" = "true" ]; then core="--core"; fi
+          specs="$(python ../../scripts/e2e_parts.py --leg ${{ matrix.leg }} --part 1/${{ matrix.parts }} $dom $core)"
+          test -n "$specs"
+          # One argument per spec path, so $specs is split on purpose.
+          # shellcheck disable=SC2086
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npm run test:e2e -- $specs
+          else
+            npm run test:e2e -- --grep-invert @dom-only $specs
+          fi
+
+      # Each failure's error-context.md holds what the page showed, which the log does not.
+      - name: Upload Playwright failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: playwright-failures-${{ matrix.leg }}
+          path: apps/desktop-electron/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The same snapshots in the log, for readers who cannot download artifacts.
+      - name: Print Playwright failure snapshots
+        if: failure()
+        shell: bash
+        working-directory: apps/desktop-electron
+        run: |
+          find test-results -name error-context.md 2>/dev/null | sort | while read -r f; do
+            echo "::group::$f"
+            head -c 20000 "$f"
+            echo "::endgroup::"
+          done
+
+      # No map ships: electron-builder's `files` excludes them too, and this keeps them off the disk
+      # that is packed from, uploaded or not.
+      - name: Delete source maps
+        if: always()
+        shell: bash
+        working-directory: apps/desktop-electron
+        run: |
+          node -e "const fs=require('fs'),p=require('path');const w=d=>{if(!fs.existsSync(d))return;for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=p.join(d,e.name);if(e.isDirectory())w(f);else if(f.endsWith('.map'))fs.rmSync(f)}};['electron-dist','renderer/dist'].forEach(w)"
+
+      # `package`, not `dist`: `dist` builds again first, which would replace the files that
+      # carry the debug ids.
+      #
+      # `!cancelled()`: under the default `success()` a red development suite skipped this step, and
+      # with it every packaged step after it, so a leg never showed whether its installer or its
+      # packaged app worked. A green run runs exactly what it ran before.
+      - name: Build Electron installers + artifacts
+        id: package
+        if: ${{ !cancelled() }}
+        working-directory: apps/desktop-electron
+        run: npm run package -- ${{ matrix.builder_arch }}
+
+      # DIST-02. Unsigned, so no `--expect-hardened-runtime`: the structural checks only.
+      - name: Check bundle architecture
+        if: startsWith(matrix.leg, 'macos')
+        run: python scripts/check_bundle_arch.py apps/desktop-electron/release/${{ matrix.mac_dir }}/CuePoint.app --arch ${{ matrix.chip }}
+
+      - name: Verify macOS bundle
+        if: startsWith(matrix.leg, 'macos')
+        run: python scripts/verify_macos_bundle.py apps/desktop-electron/release/${{ matrix.mac_dir }}/CuePoint.app
+
+      # HARDEN-09. The app electron-builder just made, on every leg: the folder it leaves beside the
+      # installer, found the way `scale.yml` finds it. `build.linux.executableName` names the Linux
+      # file; the Windows one is `win-unpacked`; a Mac's is the .app in the leg's `mac_dir`.
+      - name: Locate the packaged app
+        id: app
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        working-directory: apps/desktop-electron
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) exe="release/win-unpacked/CuePoint.exe" ;;
+            macOS) exe="release/${{ matrix.mac_dir }}/CuePoint.app/Contents/MacOS/CuePoint" ;;
+            Linux)
+              name="$(node -p "require('./package.json').build.linux.executableName")"
+              exe="release/linux-unpacked/${name}"
+              ;;
+          esac
+          test -f "$exe" || { echo "::error::No packaged app at $exe"; ls -la release; exit 1; }
+          echo "exe=$PWD/$exe" >> "$GITHUB_OUTPUT"
+
+      # REPORT-07 (PHASE13_REPORTING.md): the source maps went to Sentry and were deleted before
+      # packing, so none ships. Looked for in the app's archive and beside it.
+      - name: Check no source map ships
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        working-directory: apps/desktop-electron
+        shell: bash
+        env:
+          APP_EXE: ${{ steps.app.outputs.exe }}
+        run: |
+          case "$RUNNER_OS" in
+            macOS) resources="$(dirname "$APP_EXE")/../Resources" ;;
+            *) resources="$(dirname "$APP_EXE")/resources" ;;
+          esac
+          test -f "$resources/app.asar" || { echo "::error::No app.asar in $resources"; exit 1; }
+          # Listed to a file first: a failed `asar list` must fail the step, not read as "no maps".
+          npx asar list "$resources/app.asar" > "$RUNNER_TEMP/asar-list.txt" || { echo "::error::asar list failed"; exit 1; }
+          inside="$(grep -c '\.map$' "$RUNNER_TEMP/asar-list.txt" || true)"
+          beside="$(find "$resources" -name '*.map' | wc -l | tr -d ' ')"
+          echo "source maps in app.asar: $inside, beside it: $beside"
+          test "$inside" = "0" && test "$beside" = "0" || { echo "::error::A source map ships in the package"; exit 1; }
+
+      # The source run above leaves its
+      # profiles and engine homes in the temp folder (`cuepoint-*`, `cp-*`), and the Windows runner ran
+      # out of disk in the packaged release run that follows (test.5, 10-30). Nothing reads them again,
+      # so they go, and the free space is printed before and after.
+      - name: Free the source run's temp folders
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        shell: bash
+        run: |
+          tmp="$(node -p "require('os').tmpdir()")"
+          df -h "$tmp" || true
+          find "$tmp" -maxdepth 1 \( -name 'cuepoint-*' -o -name 'cp-*' -o -name 'showcase-*' \) -exec rm -rf {} + 2>/dev/null || true
+          rm -rf apps/desktop-electron/test-results
+          df -h "$tmp" || true
+
+      # HARDEN-09. The end-to-end suite against that app, not the source tree: `CUEPOINT_E2E_EXECUTABLE`
+      # is read by `e2e/support/launchApp.ts`, which every spec starts the app through. A push runs
+      # the specs tagged `@packaged-smoke` (start, import, play, export, quit). The Linux runner
+      # needs the same screen and sound device as above.
+      - name: Packaged app end-to-end
+        id: packaged-e2e
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        timeout-minutes: 30
+        working-directory: apps/desktop-electron
+        env:
+          CUEPOINT_E2E_EXECUTABLE: ${{ steps.app.outputs.exe }}
+        shell: bash
+        run: |
+          filter="--grep @packaged-smoke"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npx playwright test $filter
+          else
+            npx playwright test $filter
+          fi
+
+      # The packaged run's own snapshots: the ones printed above were taken before it ran.
+      - name: Print the packaged run's failure snapshots
+        if: failure() && steps.packaged-e2e.outcome == 'failure'
+        shell: bash
+        working-directory: apps/desktop-electron
+        run: |
+          find test-results -name error-context.md 2>/dev/null | sort | while read -r f; do
+            echo "::group::$f"
+            head -c 20000 "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Upload the packaged run's failures
+        if: failure() && steps.packaged-e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: playwright-packaged-failures-${{ matrix.leg }}
+          path: apps/desktop-electron/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # A failed Mac check keeps the leg's files, so the app that failed it can be downloaded.
+      - name: Generate SHA256SUMS
+        if: always() && steps.package.outcome == 'success'
+        working-directory: apps/desktop-electron
+        run: python ../../scripts/generate_sha256_sums.py release --leg ${{ matrix.leg }}
+
+      - name: Upload Electron artifacts
+        if: always() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: desktop-electron-${{ matrix.leg }}
+          path: apps/desktop-electron/release/**
+
+  # DEC-310 (D7): the other parts of the leg's development-build suite, each on a runner of its own
+  # beside the leg, which runs part 1. `scripts/e2e_parts.py` picks the spec files by the time they
+  # took in real runs. Only the setup the development suite needs: no packaging, no packaged run.
+  desktop-e2e-part:
+    needs: mode
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.mode.outputs.others) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      CUEPOINT_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            apps/desktop-electron/package-lock.json
+            apps/desktop-electron/renderer/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Cache Electron, electron-builder and Playwright downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/.cache/ms-playwright
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/Library/Caches/ms-playwright
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+            ~/AppData/Local/ms-playwright
+          key: desktop-dl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop-electron/package-lock.json') }}
+          restore-keys: |
+            desktop-dl-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop-electron
+        run: |
+          npm ci
+          npm ci --prefix renderer
+
+      - name: Build desktop shell
+        working-directory: apps/desktop-electron
+        run: npm run build
+
+      - name: Fetch player sidecar (mpv)
+        run: python scripts/fetch_player_sidecar.py
+
+      - name: Give the Windows runner a sound device
+        if: runner.os == 'Windows'
+        uses: LABSN/sound-ci-helpers@v1
+
+      - name: Install Playwright Chromium
+        working-directory: apps/desktop-electron
+        run: npx playwright install chromium
+
+      - name: Install mpv and a null sound device (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mpv pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci_null
+          pactl set-default-sink ci_null
+          echo "CUEPOINT_MPV_PATH=/usr/bin/mpv" >> "$GITHUB_ENV"
+
+      - name: Playwright Electron smoke (one part)
+        working-directory: apps/desktop-electron
+        shell: bash
+        env:
+          CORE: ${{ needs.mode.outputs.core }}
+        run: |
+          dom=""
+          if [ "$RUNNER_OS" != "Linux" ]; then dom="--without-dom-only"; fi
+          core=""
+          if [ "$CORE" = "true" ]; then core="--core"; fi
+          specs="$(python ../../scripts/e2e_parts.py --leg ${{ matrix.leg }} --part ${{ matrix.part }}/${{ matrix.parts }} $dom $core)"
+          test -n "$specs"
+          # One argument per spec path, so $specs is split on purpose.
+          # shellcheck disable=SC2086
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npm run test:e2e -- $specs
+          else
+            npm run test:e2e -- --grep-invert @dom-only $specs
+          fi
+
+      - name: Upload Playwright failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: playwright-failures-${{ matrix.leg }}-part-${{ matrix.part }}
+          path: apps/desktop-electron/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Print Playwright failure snapshots
+        if: failure()
+        shell: bash
+        working-directory: apps/desktop-electron
+        run: |
+          find test-results -name error-context.md 2>/dev/null | sort | while read -r f; do
+            echo "::group::$f"
+            head -c 20000 "$f"
+            echo "::endgroup::"
+          done

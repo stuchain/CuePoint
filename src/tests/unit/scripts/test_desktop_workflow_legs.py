@@ -1,7 +1,11 @@
-"""The desktop workflow builds four legs named by system and chip (DIST-02, DEC-129)."""
+"""The desktop workflows build four legs named by system and chip (DIST-02, DEC-129).
+
+`desktop-leg.yml` holds one leg's jobs; four callers, one per system, run it.
+"""
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
@@ -14,16 +18,30 @@ import pytest
 import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
-_WORKFLOW = (
-    Path(__file__).resolve().parents[4]
-    / ".github"
-    / "workflows"
-    / "desktop-electron.yml"
-)
+_WORKFLOWS = _REPO_ROOT / ".github" / "workflows"
+_WORKFLOW = _WORKFLOWS / "desktop-leg.yml"
+_CALLERS = {
+    "windows-x64": ("desktop-windows.yml", "Desktop Windows"),
+    "linux-x64": ("desktop-linux.yml", "Desktop Linux"),
+    "macos-arm64": ("desktop-macos-arm64.yml", "Desktop macOS arm64"),
+    "macos-x64": ("desktop-macos-x64.yml", "Desktop macOS x64"),
+}
+
+
+def _load(path: Path) -> dict:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    # PyYAML reads the bare key `on` as the boolean True.
+    if True in data:
+        data["on"] = data.pop(True)
+    return data
 
 
 def _jobs() -> dict:
-    return yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    return _load(_WORKFLOW)["jobs"]
+
+
+def _caller(leg: str) -> dict:
+    return _load(_WORKFLOWS / _CALLERS[leg][0])
 
 
 def _job() -> dict:
@@ -37,7 +55,13 @@ def _part_step(name: str) -> dict:
 
 
 def _legs() -> dict[str, dict]:
-    return {leg["leg"]: leg for leg in _job()["strategy"]["matrix"]["include"]}
+    """The matrix rows `scripts/ci_mode.py` gives the leg's job, by leg."""
+    spec = importlib.util.spec_from_file_location(
+        "ci_mode", _REPO_ROOT / "scripts" / "ci_mode.py"
+    )
+    ci = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ci)
+    return ci.LEGS
 
 
 def _step(name: str) -> dict:
@@ -46,23 +70,13 @@ def _step(name: str) -> dict:
 
 @pytest.mark.unit
 class TestLegs:
-    def test_four_legs_with_runners_and_chips(self):
-        legs = _legs()
-        assert {k: (v["runner"], v["builder_arch"]) for k, v in legs.items()} == {
-            "windows-x64": ("windows-latest", ""),
-            "linux-x64": ("ubuntu-latest", ""),
-            "macos-arm64": ("macos-latest", "--arm64"),
-            "macos-x64": ("macos-15-intel", "--x64"),
-        }
-
-    def test_mac_legs_name_their_output_folder(self):
-        legs = _legs()
-        assert legs["macos-arm64"]["mac_dir"] == "mac-arm64"
-        assert legs["macos-x64"]["mac_dir"] == "mac"
-
-    def test_fail_fast_is_off_and_runner_and_artifact_come_from_the_leg(self):
+    def test_the_legs_row_comes_from_the_mode_job(self):
         job = _job()
+        assert job["needs"] == "mode"
         assert job["strategy"]["fail-fast"] is False
+        assert job["strategy"]["matrix"] == {
+            "include": "${{ fromJSON(needs.mode.outputs.leg) }}"
+        }
         assert job["runs-on"] == "${{ matrix.runner }}"
         upload = _step("Upload Electron artifacts")
         assert upload["with"]["name"] == "desktop-electron-${{ matrix.leg }}"
@@ -71,6 +85,145 @@ class TestLegs:
         assert _step("Build Electron installers + artifacts")["run"] == (
             "npm run package -- ${{ matrix.builder_arch }}"
         )
+
+    def test_every_upload_can_be_made_again_by_a_re_run(self):
+        # A re-run of failed jobs keeps the run's artifacts, and a second upload of a name fails.
+        uploads = [
+            step
+            for job in _jobs().values()
+            for step in job["steps"]
+            if "upload-artifact" in step.get("uses", "")
+        ]
+        assert uploads and all(s["with"]["overwrite"] is True for s in uploads)
+
+
+@pytest.mark.unit
+class TestTheModeJob:
+    def _step(self) -> dict:
+        return next(s for s in _jobs()["mode"]["steps"] if s.get("id") == "mode")
+
+    def test_it_asks_ci_mode_with_the_facts_and_passes_them_through_env(self):
+        job = _jobs()["mode"]
+        assert job["runs-on"] == "ubuntu-latest" and job["timeout-minutes"] <= 10
+        assert job["outputs"] == {
+            key: "${{ steps.mode.outputs.%s }}" % key
+            for key in ("mode", "core", "leg", "others")
+        }
+        step = self._step()
+        assert step["shell"] == "bash"
+        assert step["env"] == {
+            "LEG": "${{ inputs.leg }}",
+            "EVENT": "${{ github.event_name }}",
+            "REF": "${{ github.ref }}",
+            "FULL": "${{ inputs.full }}",
+        }
+        assert "${{" not in step["run"]
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="runs the step's bash")
+    @pytest.mark.parametrize("code", [0, 128])
+    def test_a_tag_list_that_cannot_be_read_stops_the_job(self, tmp_path, code):
+        done = subprocess.run(
+            [
+                shutil.which("bash"),
+                "-eo",
+                "pipefail",
+                "-c",
+                f"git() {{ return {code}; }}\n" + self._step()["run"],
+            ],
+            cwd=_REPO_ROOT,
+            env={
+                **os.environ,
+                "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
+                "LEG": "macos-x64",
+                "EVENT": "pull_request",
+                "REF": "refs/pull/1/merge",
+                "FULL": "false",
+                "GITHUB_SHA": "a" * 40,
+                "RUNNER_TEMP": str(tmp_path),
+                "GITHUB_OUTPUT": str(tmp_path / "out"),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        out = tmp_path / "out"
+        if code:
+            assert done.returncode != 0 and not (out.exists() and out.read_text())
+        else:
+            assert done.returncode == 0, done.stderr
+            assert "mode=push\n" in out.read_text()
+
+
+@pytest.mark.unit
+class TestTheCallers:
+    @pytest.mark.parametrize("leg", sorted(_CALLERS))
+    def test_each_runs_its_own_leg(self, leg):
+        workflow = _caller(leg)
+        assert workflow["name"] == _CALLERS[leg][1]
+        jobs = workflow["jobs"]
+        assert jobs["leg"] == {
+            "uses": "./.github/workflows/desktop-leg.yml",
+            "with": {"leg": leg, "full": "${{ inputs.full == true }}"},
+            "secrets": "inherit",
+        }
+        assert set(jobs) == (
+            {"leg", "renderer-unit"} if leg == "linux-x64" else {"leg"}
+        )
+
+    @pytest.mark.parametrize("leg", sorted(_CALLERS))
+    def test_triggers_as_before_plus_a_dispatch_with_full(self, leg):
+        workflow = _caller(leg)
+        on = workflow["on"]
+        assert set(on) == {"push", "pull_request", "workflow_dispatch"}
+        ignored = ["apps/website/**", "apps/promo-video/**"]
+        assert on["push"] == {
+            "branches": ["feature", "phase_*"],
+            "paths-ignore": ignored,
+        }
+        assert on["pull_request"] == {
+            "branches": ["main", "feature"],
+            "paths-ignore": ignored,
+        }
+        full = on["workflow_dispatch"]["inputs"]["full"]
+        assert full["type"] == "boolean" and full["default"] is False
+        assert workflow["permissions"] == {"contents": "read"}
+        # A full dispatch is told apart by its name, which the nightly looks for.
+        assert workflow["run-name"] == (
+            "${{ inputs.full && '%s: full suite' || '' }}" % _CALLERS[leg][1]
+        )
+
+    @pytest.mark.parametrize("leg", sorted(_CALLERS))
+    def test_a_newer_push_cancels_except_on_main_and_tags(self, leg):
+        concurrency = _caller(leg)["concurrency"]
+        assert concurrency["cancel-in-progress"] == (
+            "${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}"
+        )
+        assert concurrency["group"].startswith("${{ github.workflow }}-")
+        assert "github.ref" in concurrency["group"]
+
+    def test_the_leg_itself_has_no_concurrency_of_its_own(self):
+        # In a called workflow `github.workflow` is the caller's name: a group here would be the
+        # caller's own group, and the run would wait for itself.
+        workflow = _load(_WORKFLOW)
+        assert "concurrency" not in workflow
+        assert not any("concurrency" in job for job in workflow["jobs"].values())
+        assert workflow["permissions"] == {"contents": "read"}
+        assert workflow["on"]["workflow_call"]["inputs"] == {
+            "leg": {
+                "description": workflow["on"]["workflow_call"]["inputs"]["leg"][
+                    "description"
+                ],
+                "type": "string",
+                "required": True,
+            },
+            "full": {
+                "description": workflow["on"]["workflow_call"]["inputs"]["full"][
+                    "description"
+                ],
+                "type": "boolean",
+                "default": False,
+            },
+        }
 
 
 @pytest.mark.unit
@@ -158,14 +311,8 @@ class TestPackagedRun:
         assert step["env"]["CUEPOINT_E2E_EXECUTABLE"] == "${{ steps.app.outputs.exe }}"
         assert step["shell"] == "bash"
 
-    def test_a_push_runs_the_smoke_subset_and_a_release_the_whole_suite(self):
-        step = _step("Packaged app end-to-end")
-        assert (
-            step["env"]["RELEASE_RUN"] == "${{ inputs.release && 'true' || 'false' }}"
-        )
-        run = step["run"]
-        assert 'if [ "$RELEASE_RUN" = "true" ]' in run
-        assert 'filter=""' in run
+    def test_a_push_runs_the_smoke_subset(self):
+        run = _step("Packaged app end-to-end")["run"]
         assert 'filter="--grep @packaged-smoke"' in run
         assert "playwright test $filter" in run
 
@@ -234,9 +381,9 @@ class TestPackagedRun:
         self,
     ):
         # They are plain JavaScript in jsdom, the same on every system, so one Linux job of
-        # their own runs them, on a release too. Lint still runs everywhere, and the Intel
+        # their own runs them, in the Linux caller. Lint still runs everywhere, and the Intel
         # leg still runs the packaged app.
-        job = _jobs()["renderer-unit"]
+        job = _caller("linux-x64")["jobs"]["renderer-unit"]
         assert job["runs-on"] == "ubuntu-latest"
         assert "if" not in job and "needs" not in job
         unit = next(s for s in job["steps"] if s.get("name") == "Unit test renderer")
@@ -250,7 +397,8 @@ class TestPackagedRun:
             assert next(s for s in job["steps"] if s.get("name") == needed) == _step(
                 needed
             )
-        assert "Unit test renderer" not in [s.get("name") for s in _job()["steps"]]
+        for other in _jobs().values():
+            assert "Unit test renderer" not in [s.get("name") for s in other["steps"]]
         assert "if" not in _step("Lint renderer")
         assert _step("Lint renderer")["run"] == "npm run lint"
         assert "macos-x64" in _legs()
@@ -259,13 +407,8 @@ class TestPackagedRun:
 
     def test_the_job_and_the_packaged_run_have_a_timeout(self):
         job = _job()
-        # A release gets longer (the v1.0.0 Intel leg ran out of 150 minutes); both stay
-        # far under the 6 hours GitHub allows.
-        limits = re.findall(r"\d+", str(job["timeout-minutes"]))
-        assert "inputs.release" in job["timeout-minutes"]
-        assert limits and all(60 <= int(n) <= 360 for n in limits)
-        step_timeout = _step("Packaged app end-to-end")["timeout-minutes"]
-        assert "inputs.release" in step_timeout
+        assert 60 <= job["timeout-minutes"] <= 210
+        assert 10 <= _step("Packaged app end-to-end")["timeout-minutes"] <= 75
 
     def test_the_packaged_run_keeps_its_failures(self):
         for name in (
@@ -283,12 +426,6 @@ class TestPackagedRun:
         assert (
             _step("Install Playwright Chromium")["run"]
             == "npx playwright install chromium"
-        )
-
-    def test_a_run_in_progress_is_cancelled_except_on_main_and_tags(self):
-        workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
-        assert workflow["concurrency"]["cancel-in-progress"] == (
-            "${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}"
         )
 
     def test_every_spec_starts_the_app_through_the_helper(self):
@@ -351,12 +488,9 @@ class TestChecksums:
         assert "generate_sha256_sums.py release --leg ${{ matrix.leg }}" in run
 
 
-#: Parts per leg: about equal minutes of the development-build suite in each.
-_PARTS = {"linux-x64": 3, "windows-x64": 3, "macos-arm64": 2, "macos-x64": 2}
-
-
-def _part_rows() -> list[dict]:
-    return _jobs()["desktop-e2e-part"]["strategy"]["matrix"]["include"]
+#: Parts per leg in a full run, and on a push (where a Mac runs its core specs only).
+_PARTS = {"linux-x64": 3, "windows-x64": 3, "macos-arm64": 2, "macos-x64": 3}
+_PUSH_PARTS = {**_PARTS, "macos-x64": 2}
 
 
 @pytest.mark.unit
@@ -364,20 +498,14 @@ class TestSuiteInEqualParts:
     """The development-build suite runs in parts side by side (`scripts/e2e_parts.py`)."""
 
     def test_the_packaging_leg_runs_part_1_and_a_slim_job_each_other_part(self):
-        legs = _legs()
-        assert {k: v["e2e_parts"] for k, v in legs.items()} == _PARTS
-        assert sorted(
-            (row["leg"], row["runner"], row["part"], row["parts"])
-            for row in _part_rows()
-        ) == sorted(
-            (leg, legs[leg]["runner"], part, n)
-            for leg, n in _PARTS.items()
-            for part in range(2, n + 1)
-        )
-
-    def test_the_slim_job_runs_on_a_push_only_and_never_stops_its_siblings(self):
         job = _jobs()["desktop-e2e-part"]
-        assert job["if"] == "${{ !inputs.release }}"
+        assert job["needs"] == "mode"
+        assert job["strategy"]["matrix"] == {
+            "include": "${{ fromJSON(needs.mode.outputs.others) }}"
+        }
+
+    def test_the_slim_job_never_stops_its_siblings(self):
+        job = _jobs()["desktop-e2e-part"]
         assert job["strategy"]["fail-fast"] is False
         assert job["runs-on"] == "${{ matrix.runner }}"
         assert 60 <= job["timeout-minutes"] <= 150
@@ -417,7 +545,7 @@ class TestSuiteInEqualParts:
         )
 
 
-def _playwright_args(run: str, leg: str, runner_os: str) -> list[str]:
+def _playwright_args(run: str, runner_os: str, core: str) -> list[str]:
     """Run a step's bash with `npm` and `xvfb-run` standing in; what Playwright was asked."""
     python = Path(sys.executable).as_posix()
     script = (
@@ -428,7 +556,7 @@ def _playwright_args(run: str, leg: str, runner_os: str) -> list[str]:
     done = subprocess.run(
         [shutil.which("bash"), "-eo", "pipefail", "-c", script],
         cwd=_REPO_ROOT / "apps" / "desktop-electron",
-        env={**os.environ, "RUNNER_OS": runner_os},
+        env={**os.environ, "RUNNER_OS": runner_os, "CORE": core},
         capture_output=True,
         text=True,
         check=True,
@@ -440,6 +568,7 @@ def _playwright_args(run: str, leg: str, runner_os: str) -> list[str]:
 @pytest.mark.unit
 @pytest.mark.skipif(sys.platform == "win32", reason="runs the steps' bash")
 class TestThePartsRunEverySpecOnce:
+    @pytest.mark.parametrize("push", [False, True])
     @pytest.mark.parametrize(
         ("leg", "runner_os"),
         [
@@ -449,32 +578,29 @@ class TestThePartsRunEverySpecOnce:
             ("macos-x64", "macOS"),
         ],
     )
-    def test_the_leg_and_its_parts_together_run_the_whole_suite(self, leg, runner_os):
+    def test_the_leg_and_its_parts_together_run_the_suite(self, leg, runner_os, push):
         e2e = _REPO_ROOT / "apps" / "desktop-electron" / "e2e"
         every = sorted(f"e2e/{p.name}" for p in e2e.glob("*.spec.ts"))
+        core = push and runner_os == "macOS"
+        if core:
+            timings = _REPO_ROOT / "scripts" / "e2e_timings.json"
+            every = [f"e2e/{n}" for n in json.loads(timings.read_text())["core"]]
+        parts = (_PUSH_PARTS if push else _PARTS)[leg]
 
         def filled(run: str, part: int) -> str:
-            values = {
-                "matrix.leg": leg,
-                "matrix.e2e_parts": _PARTS[leg],
-                "matrix.parts": _PARTS[leg],
-                "matrix.part": part,
-            }
+            values = {"matrix.leg": leg, "matrix.parts": parts, "matrix.part": part}
             for key, value in values.items():
                 run = run.replace("${{ %s }}" % key, str(value))
             assert "${{" not in run
             return run
 
         runs = [filled(_step("Playwright Electron smoke")["run"], 1)] + [
-            filled(
-                _part_step("Playwright Electron smoke (one part)")["run"], row["part"]
-            )
-            for row in _part_rows()
-            if row["leg"] == leg
+            filled(_part_step("Playwright Electron smoke (one part)")["run"], part)
+            for part in range(2, parts + 1)
         ]
         asked: list[str] = []
         for run in runs:
-            words = _playwright_args(run, leg, runner_os)
+            words = _playwright_args(run, runner_os, "true" if core else "false")
             paths = [w for w in words if w.endswith(".spec.ts")]
             assert paths, words
             rest = " ".join(w for w in words if not w.endswith(".spec.ts"))
@@ -484,5 +610,11 @@ class TestThePartsRunEverySpecOnce:
                 else "npm run test:e2e -- --grep-invert @dom-only"
             )
             asked += paths
-        assert len(runs) == _PARTS[leg]
         assert sorted(asked) == every
+
+    def test_both_suite_steps_take_core_from_the_mode_job(self):
+        for step in (
+            _step("Playwright Electron smoke"),
+            _part_step("Playwright Electron smoke (one part)"),
+        ):
+            assert step["env"] == {"CORE": "${{ needs.mode.outputs.core }}"}

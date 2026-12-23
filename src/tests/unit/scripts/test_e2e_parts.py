@@ -23,8 +23,8 @@ _SCRIPT = _ROOT / "scripts" / "e2e_parts.py"
 _TIMINGS = _ROOT / "scripts" / "e2e_timings.json"
 _DESKTOP = _ROOT / "apps" / "desktop-electron"
 _LEGS = ("windows-x64", "linux-x64", "macos-arm64", "macos-x64")
-#: The number of parts `desktop-electron.yml` runs on each leg.
-_PARTS = {"linux-x64": 3, "windows-x64": 3, "macos-arm64": 2, "macos-x64": 2}
+#: The number of parts each leg's suite runs in (`scripts/ci_mode.py`, PARTS).
+_PARTS = {"linux-x64": 3, "windows-x64": 3, "macos-arm64": 2, "macos-x64": 3}
 
 
 def _load():
@@ -194,3 +194,76 @@ def test_it_prints_one_path_per_line_with_no_carriage_return(parts):
 def test_a_wrong_request_fails_and_prints_no_path(args):
     done = _run(*args)
     assert done.returncode != 0 and done.stdout == b""
+
+
+#: What a Mac runs on an ordinary push: the player, sound and the waveform's playback, windows and
+#: the shell, files (import, export, backups), sign-in, crashes and the engine's lifetime.
+_CORE = {
+    "backups.spec.ts",
+    "beatportSignIn.spec.ts",
+    "crash.spec.ts",
+    "engineLifetime.spec.ts",
+    "engineStartup.spec.ts",
+    "libraryImport.spec.ts",
+    "libraryPlayback.spec.ts",
+    "libraryRecovery.spec.ts",
+    "libraryRefresh.spec.ts",
+    "playback.spec.ts",
+    "playerAudio.spec.ts",
+    "playerBar.spec.ts",
+    "playerFailures.spec.ts",
+    "playerOrder.spec.ts",
+    "playerQueue.spec.ts",
+    "playerQueuePanel.spec.ts",
+    "rekordboxExport.spec.ts",
+    "shell.spec.ts",
+    "smoke.spec.ts",
+    "trackMarks.spec.ts",
+    "unicodePaths.spec.ts",
+    "waveformDetail.spec.ts",
+}
+
+
+class TestTheMacCoreSpecs:
+    def test_every_listed_spec_exists_and_the_rest_are_named(self, parts, timings):
+        core = timings["core"]
+        names = [s.removeprefix("e2e/") for s in parts.find_specs()]
+        missing = sorted(set(core) - set(names))
+        assert not missing, f"core specs that do not exist: {missing}"
+        assert core == sorted(set(core))
+        left_out = sorted(set(names) - set(core))
+        print("Specs a Mac push does not run (the nightly and candidates do):")
+        print("\n".join(f"  {name}" for name in left_out))
+        assert left_out
+
+    def test_the_areas_the_list_covers(self, timings):
+        assert set(timings["core"]) == _CORE
+
+    @pytest.mark.parametrize("leg", ["macos-arm64", "macos-x64"])
+    def test_the_parts_of_a_core_run_are_the_core_specs_once(self, parts, leg):
+        split = _split(parts, leg, 2, core=True, without_dom_only=True)
+        every = [path for part in split for path in part]
+        assert sorted(every) == sorted(f"e2e/{name}" for name in _CORE)
+        assert all(split), "given no file, Playwright would run everything"
+
+    def test_no_part_is_left_empty_by_a_heavy_packaging_job(self, parts):
+        weights = {"e2e/a": 3, "e2e/b": 2, "e2e/c": 1}
+        assert parts.split(weights, 2, part_1_extra=100) == [
+            ["e2e/c"],
+            ["e2e/a", "e2e/b"],
+        ]
+
+    def test_a_core_spec_that_is_gone_stops_the_run(self, parts, monkeypatch):
+        monkeypatch.setattr(parts, "find_specs", lambda: ["e2e/smoke.spec.ts"])
+        with pytest.raises(ValueError, match="backups.spec.ts"):
+            parts.part("macos-arm64", 1, 1, core=True)
+
+    def test_the_command_line_names_what_it_leaves_out(self):
+        done = subprocess.run(
+            [sys.executable, str(_SCRIPT), "--leg=macos-x64", "--part=1/1", "--core"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert sorted(done.stdout.splitlines()) == sorted(f"e2e/{n}" for n in _CORE)
+        assert "a11y.spec.ts" in done.stderr

@@ -2,7 +2,32 @@
  "_about": [
   "Seconds each e2e spec file takes on each system, for scripts/e2e_parts.py.",
   "From the logs of the feature push run 51072890672 (development build). The @dom-only spec (a11y) is left out of that run on Windows and macOS, so its seconds there are from release run 50264836061.",
+  "core: the specs a Mac runs on an ordinary push; every other run and system runs all of them.",
   "part_1_extra: about how many seconds longer the leg that runs part 1 takes for everything else (it also builds, checks and packages the app) than the jobs of the other parts."
+ ],
+ "core": [
+  "backups.spec.ts",
+  "beatportSignIn.spec.ts",
+  "crash.spec.ts",
+  "engineLifetime.spec.ts",
+  "engineStartup.spec.ts",
+  "libraryImport.spec.ts",
+  "libraryPlayback.spec.ts",
+  "libraryRecovery.spec.ts",
+  "libraryRefresh.spec.ts",
+  "playback.spec.ts",
+  "playerAudio.spec.ts",
+  "playerBar.spec.ts",
+  "playerFailures.spec.ts",
+  "playerOrder.spec.ts",
+  "playerQueue.spec.ts",
+  "playerQueuePanel.spec.ts",
+  "rekordboxExport.spec.ts",
+  "shell.spec.ts",
+  "smoke.spec.ts",
+  "trackMarks.spec.ts",
+  "unicodePaths.spec.ts",
+  "waveformDetail.spec.ts"
  ],
  "dom_only": [
   "a11y.spec.ts"

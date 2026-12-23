@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Split the desktop end-to-end specs into parts that take about the same time.
 
-``desktop-electron.yml`` runs the development-build suite in parts side by side, one runner
+``desktop-leg.yml`` runs the development-build suite in parts side by side, one runner
 each. This prints the spec files of one part, one path per line, relative to
 ``apps/desktop-electron``, for ``npm run test:e2e -- <paths>``::
 
@@ -11,6 +11,9 @@ The seconds each spec file takes on each system are in ``e2e_timings.json``, rea
 run logs. Longest first, each spec goes to the part with the least so far, so the same files
 and timings always give the same parts. A spec with no timing counts as that system's median:
 a new spec is run, and runs somewhere sensible, before anybody has timed it.
+
+``--core`` keeps only the specs listed under ``core`` in ``e2e_timings.json``: what a Mac runs
+on an ordinary push. The others are named on stderr; the nightly and release candidates run them.
 """
 
 from __future__ import annotations
@@ -60,15 +63,39 @@ def split(
         index = min(range(parts), key=lambda i: (totals[i], len(result[i]), i))
         totals[index] += seconds[spec]
         result[index].append(spec)
+    # A heavy `part_1_extra` can leave part 1 with nothing, and Playwright given no file runs the
+    # whole suite: the lightest spec of the fullest part goes there.
+    for empty in result:
+        fullest = max(result, key=len)
+        if not empty and len(fullest) > 1:
+            empty.append(min(fullest, key=lambda s: (seconds[s], s)))
+            fullest.remove(empty[0])
     return [sorted(part) for part in result]
 
 
+def core_specs(data: dict, specs: list[str]) -> list[str]:
+    """``specs`` that are in the core list; a listed spec that is not there is an error."""
+    listed = {f"e2e/{name}" for name in data["core"]}
+    missing = sorted(listed - set(specs))
+    if missing:
+        raise ValueError(f"core specs that do not exist: {', '.join(missing)}")
+    return [spec for spec in specs if spec in listed]
+
+
 def part(
-    leg: str, index: int, parts: int, *, without_dom_only: bool = False
+    leg: str,
+    index: int,
+    parts: int,
+    *,
+    without_dom_only: bool = False,
+    core: bool = False,
 ) -> list[str]:
     """The specs of part ``index`` (from 1) of ``parts`` on ``leg``."""
     data = json.loads(TIMINGS.read_text(encoding="utf-8"))
-    seconds = weights(leg, data, find_specs(), without_dom_only=without_dom_only)
+    specs = find_specs()
+    if core:
+        specs = core_specs(data, specs)
+    seconds = weights(leg, data, specs, without_dom_only=without_dom_only)
     extra = data["part_1_extra"][leg]
     return split(seconds, parts, part_1_extra=extra)[index - 1]
 
@@ -83,6 +110,9 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="the run leaves out @dom-only tests, so weigh their specs as nothing",
     )
+    parser.add_argument(
+        "--core", action="store_true", help="the core specs only (a Mac on a push)"
+    )
     args = parser.parse_args(argv)
     try:
         index, parts = (int(piece) for piece in args.part.split("/"))
@@ -90,7 +120,21 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"--part must be i/n, not {args.part!r}")
     if not 1 <= index <= parts:
         parser.error(f"--part {args.part}: i must be from 1 to n")
-    chosen = part(args.leg, index, parts, without_dom_only=args.without_dom_only)
+    try:
+        chosen = part(
+            args.leg,
+            index,
+            parts,
+            without_dom_only=args.without_dom_only,
+            core=args.core,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.core:
+        core = json.loads(TIMINGS.read_text(encoding="utf-8"))["core"]
+        kept = {f"e2e/{name}" for name in core}
+        for spec in (s for s in find_specs() if s not in kept):
+            print(f"not in the core run: {spec}", file=sys.stderr)
     if not chosen:
         # Given no file, Playwright would run the whole suite.
         parser.error(f"part {args.part} holds no spec")

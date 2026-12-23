@@ -1,0 +1,70 @@
+# Linux's desktop build and tests: the jobs are `desktop-leg.yml`'s (leg `linux-x64`).
+name: Desktop Linux
+run-name: "${{ inputs.full && 'Desktop Linux: full suite' || '' }}"
+
+on:
+  # No `main`: main only gets merges for a release, whose files were built by `feature`'s push.
+  # A pull request into main still builds.
+  push:
+    branches: [feature, 'phase_*']
+    # Docs still start it: tests read docs. A workflow skipped by `paths-ignore` reports no check at
+    # all, so if any of these ever becomes a required check, a website-only pull request would wait
+    # for it forever.
+    paths-ignore: ['apps/website/**', 'apps/promo-video/**']
+  pull_request:
+    branches: [main, feature]
+    paths-ignore: ['apps/website/**', 'apps/promo-video/**']
+  # `nightly.yml` dispatches it on `feature` with `full`.
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run every end-to-end spec
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run at a time per ref. Everything except `main` and tags cancels: the newest push wins, and a
+# push cancels the run still going for an older commit. `main` and tags never cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  leg:
+    uses: ./.github/workflows/desktop-leg.yml
+    with:
+      leg: linux-x64
+      full: ${{ inputs.full == true }}
+    secrets: inherit
+
+  # The renderer's unit tests are plain JavaScript in jsdom: the same on every system and chip,
+  # so one Linux job runs them, beside the legs. Linux is the fastest runner (6 minutes against
+  # 7 to 11 elsewhere), and the slow Intel Mac once timed out and missed findBy queries that pass
+  # elsewhere. A release runs it too: `release.yml` publishes only when this whole workflow passed.
+  renderer-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            apps/desktop-electron/package-lock.json
+            apps/desktop-electron/renderer/package-lock.json
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop-electron
+        run: |
+          npm ci
+          npm ci --prefix renderer
+
+      - name: Unit test renderer
+        working-directory: apps/desktop-electron/renderer
+        run: npm test
