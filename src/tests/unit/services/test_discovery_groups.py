@@ -29,6 +29,8 @@ from cuepoint.models.discovery_run import (
     OWNED_ONLY,
 )
 from cuepoint.persistence.discovery_repository import DiscoveryRepository
+from cuepoint.services import beatport_api
+from cuepoint.services.beatport_api import BeatportApi
 from cuepoint.services.discovery_service import (
     charts_mode,
 )
@@ -505,6 +507,34 @@ class TestPicturesAndLimits:
         service = make(db, world)
         run = service.run(request(service, artists=["Mara Veil"], labels=[]))
         assert service.run_notes(run.id) == []
+
+    def test_a_genre_with_too_many_charts_says_so(
+        self, db, library, world, monkeypatch
+    ):
+        read = BeatportApi.charts
+
+        def cut_house(self, genre_id, since, until, **options):
+            if genre_id == 5:
+                options["on_cut"]()
+            return read(self, genre_id, since, until, **options)
+
+        monkeypatch.setattr(BeatportApi, "charts", cut_house)
+        service = make(db, world)
+        run = service.run(request(service, artists=[], labels=[]))
+        (note,) = service.run_notes(run.id)
+        assert "1 genre has more than 20,000 charts" in note
+
+    def test_a_dig_can_be_stopped_between_two_pages_of_charts(
+        self, db, library, world, monkeypatch
+    ):
+        monkeypatch.setattr(beatport_api, "MAX_PER_PAGE", 1)
+        service = make(db, world)
+        run = service.run(
+            request(service, artists=[], labels=[]),
+            should_cancel=lambda: bool(world.paths("catalog/charts")),
+        )
+        assert run.outcome == "cancelled"
+        assert len(world.paths("catalog/charts")) == 1
 
 
 class TestTickingCards:

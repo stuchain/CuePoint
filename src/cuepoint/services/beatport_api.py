@@ -61,6 +61,10 @@ _logger = logging.getLogger(__name__)
 MAX_PER_PAGE = 100
 #: Most pages one listing reads, so one call cannot page forever.
 MAX_LISTING_PAGES = 10
+#: Most pages a chart listing reads for one genre and window. A busy genre has
+#: over a thousand charts a month, users' charts included, so this is only a
+#: guard against a listing that never ends, not a limit a dig should meet.
+MAX_CHART_PAGES = 200
 #: Ids asked for in one batched track lookup.
 TRACK_BATCH_SIZE = MAX_PER_PAGE
 
@@ -775,7 +779,9 @@ class BeatportApi:
         genre_id: Optional[int],
         since: date,
         until: date,
-        max_pages: int = MAX_LISTING_PAGES,
+        max_pages: int = MAX_CHART_PAGES,
+        on_page: Optional[Callable[[], None]] = None,
+        on_cut: Optional[Callable[[], None]] = None,
     ) -> List[CatalogChart]:
         """Charts published from ``since`` to ``until``, newest first (DISCOVER-05).
 
@@ -786,6 +792,9 @@ class BeatportApi:
         or not Beatport honours them: a chart dated outside the window, or
         naming genres none of which is ``genre_id``, is left out. A chart
         with no date or no genres is kept, as the filtered listing gave it.
+
+        ``on_page`` is called after each page, and may raise to stop reading;
+        ``on_cut`` is called when ``max_pages`` left charts unread.
         """
         first, last = since.isoformat(), until.isoformat()
         params: Dict[str, Any] = {
@@ -797,7 +806,9 @@ class BeatportApi:
             params["genre_id"] = wanted_genre
         charts: List[CatalogChart] = []
         seen: set = set()
-        for item in self._paginate("/catalog/charts/", params, max_pages):
+        for item in self._paginate(
+            "/catalog/charts/", params, max_pages, on_page=on_page, on_cut=on_cut
+        ):
             chart = parse_catalog_chart(item)
             if chart is None or chart.id in seen:
                 continue
@@ -936,8 +947,12 @@ class BeatportApi:
         params: Dict[str, Any],
         max_pages: int,
         request_options: Optional[Dict[str, Any]] = None,
+        on_page: Optional[Callable[[], None]] = None,
+        on_cut: Optional[Callable[[], None]] = None,
     ) -> Iterator[Dict[str, Any]]:
-        for page in self._paginate_pages(path, params, max_pages, request_options):
+        for page in self._paginate_pages(
+            path, params, max_pages, request_options, on_page, on_cut
+        ):
             yield from page
 
     def _paginate_pages(
@@ -946,6 +961,8 @@ class BeatportApi:
         params: Dict[str, Any],
         max_pages: int,
         request_options: Optional[Dict[str, Any]] = None,
+        on_page: Optional[Callable[[], None]] = None,
+        on_cut: Optional[Callable[[], None]] = None,
     ) -> Iterator[List[Dict[str, Any]]]:
         """Each page of a v4 listing, until ``next`` is null or the cap is hit."""
         for number in range(1, max(0, max_pages) + 1):
@@ -957,6 +974,10 @@ class BeatportApi:
                 yield items
             if not items or not has_next:
                 return
+            if on_page is not None:
+                on_page()
+        if on_cut is not None:
+            on_cut()
         _logger.info(
             "Beatport API: %s stopped at the %s-page cap with more pages left",
             path,

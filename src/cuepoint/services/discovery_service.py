@@ -120,6 +120,7 @@ from cuepoint.models.discovery_run import (
     GroupSelection,
     RunTracksPage,
 )
+from cuepoint.services.beatport_api import MAX_CHART_PAGES, MAX_PER_PAGE
 from cuepoint.services.beatport_api_client import (
     ERROR_FORBIDDEN,
     ERROR_NO_TOKEN,
@@ -210,9 +211,19 @@ class DiscoverySource(Protocol):
         ...
 
     def charts(
-        self, genre_id: Optional[int], since: date, until: date
+        self,
+        genre_id: Optional[int],
+        since: date,
+        until: date,
+        *,
+        on_page: Optional[Callable[[], None]] = None,
+        on_cut: Optional[Callable[[], None]] = None,
     ) -> List[CatalogChart]:
-        """Charts in a genre published in a window, newest first."""
+        """Charts in a genre published in a window, newest first.
+
+        ``on_page`` runs after each page and may raise to stop; ``on_cut`` runs
+        when charts were left unread.
+        """
         ...
 
     def chart_tracks(self, chart_id: int) -> List[CatalogTrack]:
@@ -373,6 +384,8 @@ class _State:
     done_charts: Set[int] = field(default_factory=set)
     done_artists: Set[str] = field(default_factory=set)
     done_labels: Set[str] = field(default_factory=set)
+    # Genres whose chart listing was too long to read to its end.
+    cut_genres: Set[int] = field(default_factory=set)
     progress_dirty: bool = False
 
     def progress(self) -> Dict[str, List[Any]]:
@@ -382,6 +395,7 @@ class _State:
             "charts": sorted(self.done_charts),
             "artists": sorted(self.done_artists),
             "labels": sorted(self.done_labels),
+            "charts_cut": sorted(self.cut_genres),
         }
 
     def mark(self, done: Set[Any], unit: Any) -> None:
@@ -833,6 +847,7 @@ class DiscoveryService(IDiscoveryService):
             done_charts={int(c) for c in done.get("charts", [])},
             done_artists={str(a) for a in done.get("artists", [])},
             done_labels={str(x) for x in done.get("labels", [])},
+            cut_genres={int(g) for g in done.get("charts_cut", [])},
         )
         # Every read happens before the run is reopened: a failure here leaves
         # it stopped, not "running" with nothing to end it.
@@ -968,6 +983,8 @@ class DiscoveryService(IDiscoveryService):
             raise _Cancelled()
         try:
             answer = call(*args)
+        except _Cancelled:
+            raise
         except Exception as exc:  # noqa: BLE001 — classified and counted
             kind = classify_beatport_error(exc)
             state.in_a_row += 1
@@ -1124,6 +1141,20 @@ class DiscoveryService(IDiscoveryService):
         genres = request.genre_ids if (artist_names or mode == CHARTS_GENRE) else ()
         progress(STAGE_CHARTS, 0, len(genres))
         seen: Set[int] = set(state.done_charts)
+
+        def check_cancel() -> None:
+            if cancel():
+                raise _Cancelled()
+
+        def charts_of(genre: int, since: date, until: date) -> List[CatalogChart]:
+            return self._beatport.charts(
+                genre,
+                since,
+                until,
+                on_page=check_cancel,
+                on_cut=lambda: state.mark(state.cut_genres, genre),
+            )
+
         for done, genre_id in enumerate(genres):
             if genre_id in state.done_genres:
                 progress(STAGE_CHARTS, done + 1, len(genres))
@@ -1132,7 +1163,7 @@ class DiscoveryService(IDiscoveryService):
             charts = self._ask(
                 state,
                 cancel,
-                self._beatport.charts,
+                charts_of,
                 genre_id,
                 request.charts_from,
                 request.charts_to,
@@ -1788,6 +1819,14 @@ class DiscoveryService(IDiscoveryService):
             notes.append(
                 f"Only the first {kept:,} of the {asked:,} artists you chose were looked up: "
                 f"a dig reads at most {MAX_PICKED_ARTISTS:,}."
+            )
+        progress = params.get("progress")
+        cut = progress.get("charts_cut") if isinstance(progress, dict) else None
+        if isinstance(cut, list) and cut:
+            notes.append(
+                f"Not every chart was read: {_count(len(cut), 'genre has', 'genres have')} "
+                f"more than {MAX_CHART_PAGES * MAX_PER_PAGE:,} charts in these dates. "
+                "Choose fewer days to read them all."
             )
         return notes
 

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **A dig now reads every chart in the dates you chose.** It used to stop after the first 1,000 charts Beatport lists for a genre, users' charts included, so a month of House lost its oldest days without a word. Busy genres take a little longer. A stop remains at 20,000 charts per genre, and the dig says so if it is ever reached.
+
 ## [1.0.7] - 2026-12-23
 
 **CuePoint 1.0.7 makes updates on Windows install again, and fixes 121 bugs found in a full check of the app.** Matches that could write a wrong key without asking (another DJ's remix, "Son of Sun" taken for "Sun", Part I for Part II) now wait for your review. Ratings and Collections stay with the right file when Rekordbox renumbers its tracks. Play Next, reordering the queue and pressing Pause while a track loads do what you asked. Titles in Cyrillic, Greek, Japanese and other scripts can match.

@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 import pytest
 
 from cuepoint.services.beatport_api_models import CatalogArtist, CatalogChart
-from cuepoint.services.beatport_api import MAX_LISTING_PAGES, BeatportApi
+from cuepoint.services.beatport_api import MAX_CHART_PAGES, BeatportApi
 from cuepoint.services.beatport_catalog import chart_web_url, parse_catalog_chart
 
 RECORDED = Path(__file__).resolve().parents[2] / "fixtures" / "beatport_v4" / "recorded"
@@ -197,13 +197,40 @@ class TestTheListing:
         charts = BeatportApi(ListingClient([[item]])).charts(5, self.SINCE, self.UNTIL)
         assert [(c.id, c.publish_date) for c in charts] == [(1, None)]
 
-    def test_it_stops_at_the_page_cap(self):
-        client = ListingClient(
-            [[chart_item(i, "2026-09-05")] for i in range(1, 50)], endless=True
+    def test_a_month_of_over_a_thousand_charts_is_read_to_its_end(self):
+        """A busy genre: the old ten-page stop lost its oldest days."""
+        client = ListingClient([[chart_item(i, "2026-09-05")] for i in range(1, 14)])
+        cut: List[bool] = []
+        charts = BeatportApi(client).charts(
+            5, self.SINCE, self.UNTIL, on_cut=lambda: cut.append(True)
         )
-        charts = BeatportApi(client).charts(5, self.SINCE, self.UNTIL)
-        assert len(client.asked) == MAX_LISTING_PAGES
-        assert len(charts) == MAX_LISTING_PAGES
+        assert len(client.asked) == 13
+        assert len(charts) == 13
+        assert cut == []
+
+    def test_a_listing_that_never_ends_stops_and_says_so(self):
+        client = ListingClient(
+            [[chart_item(i, "2026-09-05")] for i in range(1, MAX_CHART_PAGES + 50)],
+            endless=True,
+        )
+        cut: List[bool] = []
+        charts = BeatportApi(client).charts(
+            5, self.SINCE, self.UNTIL, on_cut=lambda: cut.append(True)
+        )
+        assert len(client.asked) == len(charts) == MAX_CHART_PAGES
+        assert cut == [True]
+
+    def test_a_page_callback_can_stop_the_listing(self):
+        class Stop(Exception):
+            pass
+
+        def stop() -> None:
+            raise Stop()
+
+        client = ListingClient([[chart_item(i, "2026-09-05")] for i in range(1, 5)])
+        with pytest.raises(Stop):
+            BeatportApi(client).charts(5, self.SINCE, self.UNTIL, on_page=stop)
+        assert len(client.asked) == 1
 
     def test_an_empty_listing(self):
         assert BeatportApi(ListingClient([[]])).charts(5, self.SINCE, self.UNTIL) == []
