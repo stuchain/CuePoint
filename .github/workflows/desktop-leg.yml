@@ -6,6 +6,8 @@
 # system is a run of its own that finishes, fails and is re-run by itself.
 #
 # `scripts/ci_mode.py` decides what a run is (see the `mode` job): `candidate`, `full` or `push`.
+# A candidate builds what a release publishes: the Sentry upload is required, the whole suite runs
+# on the packed app, and the leg keeps `release-<leg>`, the files `release.yml` downloads for a tag.
 name: Desktop leg
 
 on:
@@ -62,8 +64,10 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.mode.outputs.leg) }}
     runs-on: ${{ matrix.runner }}
-    # HARDEN-09: a hung app must not hold a runner for the 6 hours GitHub allows.
-    timeout-minutes: 150
+    # HARDEN-09: a hung app must not hold a runner for the 6 hours GitHub allows. A candidate runs
+    # a whole part of the suite packed on top of the build; the v1.0.0 Intel release leg ran out of
+    # 150 minutes with the whole of it.
+    timeout-minutes: ${{ needs.mode.outputs.mode == 'candidate' && 210 || 150 }}
 
     env:
       # The commit this build is made from: main and the engine sidecar record it, and it is
@@ -144,6 +148,15 @@ jobs:
       - name: Build desktop shell
         working-directory: apps/desktop-electron
         run: npm run build
+
+      # DIST-04. What a release publishes keeps its source-map upload (REPORT-07): without the
+      # secret the leg fails here, before the installers are built.
+      - name: Require the Sentry token for a release candidate
+        if: needs.mode.outputs.mode == 'candidate' && env.HAS_SENTRY_TOKEN != 'true'
+        shell: bash
+        run: |
+          echo "::error::A release candidate needs the SENTRY_AUTH_TOKEN secret, so its source maps are uploaded (REPORT-07). Add the repository secret and re-run."
+          exit 1
 
       # REPORT-07. Each OS leg builds its own bundles, so each uploads its own maps: the debug id
       # that `inject` writes into every file and its map ties a stack frame to its map whatever the
@@ -267,6 +280,7 @@ jobs:
       # `@dom-only` specs (axe over the window's DOM, the same on every system) run on Linux only.
       # `test -n`: given no file, Playwright would run the whole suite.
       - name: Playwright Electron smoke
+        if: needs.mode.outputs.mode != 'candidate'
         working-directory: apps/desktop-electron
         shell: bash
         env:
@@ -284,6 +298,19 @@ jobs:
             xvfb-run -a npm run test:e2e -- $specs
           else
             npm run test:e2e -- --grep-invert @dom-only $specs
+          fi
+
+      # A candidate runs the suite on the packed app (below), where the specs that need the sign-in
+      # stand-in skip themselves: it is honoured only by an unpackaged app. So they run here too.
+      - name: Beatport sign-in on the development build
+        if: needs.mode.outputs.mode == 'candidate' && runner.os != 'macOS'
+        working-directory: apps/desktop-electron
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npm run test:e2e -- e2e/beatportSignIn.spec.ts
+          else
+            npm run test:e2e -- e2e/beatportSignIn.spec.ts
           fi
 
       # Each failure's error-context.md holds what the page showed, which the log does not.
@@ -394,20 +421,79 @@ jobs:
           rm -rf apps/desktop-electron/test-results
           df -h "$tmp" || true
 
+      # The other parts of a candidate run this very app: one tar, so symlinks and permissions
+      # (which a plain artifact upload drops) survive. Relative paths: GNU tar reads `D:` as a host.
+      - name: Pack the unpacked app for the other parts
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && needs.mode.outputs.mode == 'candidate' }}
+        working-directory: apps/desktop-electron
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) folder="win-unpacked" ;;
+            macOS) folder="${{ matrix.mac_dir }}" ;;
+            Linux) folder="linux-unpacked" ;;
+          esac
+          tar -cf packed-app.tar -C release "$folder"
+
+      - name: Upload the packed app
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && needs.mode.outputs.mode == 'candidate' }}
+        uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: packed-app-${{ matrix.leg }}
+          path: apps/desktop-electron/packed-app.tar
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 3
+
+      # Windows only, a candidate only: every program on the runner started failing with 0xC0000142
+      # (DLL init failed) partway through the packaged run of the v1.0.3 release, twice. A sampler,
+      # started before the run so it keeps going when nothing new can start, writes the process
+      # count, handles, free memory and the most numerous processes every 15 s; printed below.
+      - name: Watch the runner's processes (Windows release)
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && runner.os == 'Windows' && needs.mode.outputs.mode == 'candidate' }}
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'proc-watch.log'
+          $script = @'
+          param($log)
+          while ($true) {
+            try {
+              $p = Get-Process
+              $os = Get-CimInstance Win32_OperatingSystem
+              $handles = ($p | Measure-Object HandleCount -Sum).Sum
+              "{0} procs={1} handles={2} freeMB={3} freeVirtMB={4}" -f (Get-Date -Format HH:mm:ss), $p.Count, $handles, [int]($os.FreePhysicalMemory / 1024), [int]($os.FreeVirtualMemory / 1024) | Add-Content $log
+              $p | Group-Object ProcessName | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object { "  {0} {1}" -f $_.Count, $_.Name } | Add-Content $log
+            } catch { "sample failed: $_" | Add-Content $log }
+            Start-Sleep -Seconds 15
+          }
+          '@
+          $file = Join-Path $env:RUNNER_TEMP 'proc-watch.ps1'
+          Set-Content -Path $file -Value $script
+          Start-Process pwsh -ArgumentList '-NoProfile', '-File', $file, $log -WindowStyle Hidden
+
       # HARDEN-09. The end-to-end suite against that app, not the source tree: `CUEPOINT_E2E_EXECUTABLE`
-      # is read by `e2e/support/launchApp.ts`, which every spec starts the app through. A push runs
-      # the specs tagged `@packaged-smoke` (start, import, play, export, quit). The Linux runner
-      # needs the same screen and sound device as above.
+      # is read by `e2e/support/launchApp.ts`, which every spec starts the app through. A push or a
+      # full run runs the specs tagged `@packaged-smoke` (start, import, play, export, quit). A
+      # candidate runs part 1 of the whole suite, unfiltered; `desktop-packed-part` runs the rest.
+      # The Linux runner needs the same screen and sound device as above.
       - name: Packaged app end-to-end
         id: packaged-e2e
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        timeout-minutes: 30
+        timeout-minutes: ${{ needs.mode.outputs.mode == 'candidate' && 75 || 30 }}
         working-directory: apps/desktop-electron
         env:
           CUEPOINT_E2E_EXECUTABLE: ${{ steps.app.outputs.exe }}
+          MODE: ${{ needs.mode.outputs.mode }}
         shell: bash
         run: |
           filter="--grep @packaged-smoke"
+          if [ "$MODE" = "candidate" ]; then
+            filter="$(python ../../scripts/e2e_parts.py --leg ${{ matrix.leg }} --part 1/${{ matrix.parts }})"
+            test -n "$filter"
+          fi
+          # One argument per word, so $filter is split on purpose.
+          # shellcheck disable=SC2086
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a npx playwright test $filter
           else
@@ -425,6 +511,13 @@ jobs:
             head -c 20000 "$f"
             echo "::endgroup::"
           done
+
+      - name: Print the runner's process samples (Windows release)
+        if: ${{ always() && runner.os == 'Windows' && needs.mode.outputs.mode == 'candidate' }}
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/proc-watch.log"
+          if [ -f "$log" ]; then tail -n 2000 "$log"; else echo "no samples"; fi
 
       - name: Upload the packaged run's failures
         if: failure() && steps.packaged-e2e.outcome == 'failure'
@@ -450,11 +543,32 @@ jobs:
           name: desktop-electron-${{ matrix.leg }}
           path: apps/desktop-electron/release/**
 
+      # DIST-04. Only what a release holds, at the top of `release/`: the installer, dmg, zip or
+      # AppImage (`CuePoint-*`, which also names the block maps), the update manifests and this leg's
+      # checksums. Not the unpacked app folders, `builder-debug.yml` or `builder-effective-config.yaml`.
+      # `release.yml` downloads them when the tag is pushed, so they are kept two weeks.
+      - name: Upload release files
+        if: needs.mode.outputs.mode == 'candidate'
+        uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: release-${{ matrix.leg }}
+          path: |
+            apps/desktop-electron/release/CuePoint-*
+            apps/desktop-electron/release/*.blockmap
+            apps/desktop-electron/release/latest*.yml
+            apps/desktop-electron/release/SHA256SUMS-${{ matrix.leg }}.txt
+          if-no-files-found: error
+          retention-days: 14
+
   # DEC-310 (D7): the other parts of the leg's development-build suite, each on a runner of its own
   # beside the leg, which runs part 1. `scripts/e2e_parts.py` picks the spec files by the time they
   # took in real runs. Only the setup the development suite needs: no packaging, no packaged run.
   desktop-e2e-part:
     needs: mode
+    if: >-
+      needs.mode.outputs.mode != 'candidate'
+      && needs.mode.outputs.others != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -577,3 +691,187 @@ jobs:
             head -c 20000 "$f"
             echo "::endgroup::"
           done
+
+  # A candidate's other parts, on the app the leg packed. After the leg, as they need its app, and
+  # even when its own part failed. A leg that packed nothing fails them at the download.
+  desktop-packed-part:
+    needs: [mode, desktop-electron]
+    if: ${{ !cancelled() && needs.mode.outputs.mode == 'candidate' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.mode.outputs.others) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      CUEPOINT_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download the packed app
+        uses: actions/download-artifact@v4
+        with:
+          name: packed-app-${{ matrix.leg }}
+          path: apps/desktop-electron/packed
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            apps/desktop-electron/package-lock.json
+            apps/desktop-electron/renderer/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Cache Electron, electron-builder and Playwright downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/.cache/ms-playwright
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/Library/Caches/ms-playwright
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+            ~/AppData/Local/ms-playwright
+          key: desktop-dl-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop-electron/package-lock.json') }}
+          restore-keys: |
+            desktop-dl-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop-electron
+        run: |
+          npm ci
+          npm ci --prefix renderer
+
+      - name: Build desktop shell
+        working-directory: apps/desktop-electron
+        run: npm run build
+
+      - name: Fetch player sidecar (mpv)
+        run: python scripts/fetch_player_sidecar.py
+
+      - name: Give the Windows runner a sound device
+        if: runner.os == 'Windows'
+        uses: LABSN/sound-ci-helpers@v1
+
+      - name: Install Playwright Chromium
+        working-directory: apps/desktop-electron
+        run: npx playwright install chromium
+
+      - name: Install mpv and a null sound device (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mpv pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci_null
+          pactl set-default-sink ci_null
+          echo "CUEPOINT_MPV_PATH=/usr/bin/mpv" >> "$GITHUB_ENV"
+
+      - name: Unpack the packed app
+        working-directory: apps/desktop-electron
+        shell: bash
+        run: |
+          mkdir -p release
+          tar -xf packed/packed-app.tar -C release
+
+      - name: Locate the packaged app
+        id: app
+        working-directory: apps/desktop-electron
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) exe="release/win-unpacked/CuePoint.exe" ;;
+            macOS) exe="release/${{ matrix.mac_dir }}/CuePoint.app/Contents/MacOS/CuePoint" ;;
+            Linux)
+              name="$(node -p "require('./package.json').build.linux.executableName")"
+              exe="release/linux-unpacked/${name}"
+              ;;
+          esac
+          test -f "$exe" || { echo "::error::No packaged app at $exe"; ls -la release; exit 1; }
+          echo "exe=$PWD/$exe" >> "$GITHUB_OUTPUT"
+
+      - name: Watch the runner's processes (Windows release)
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && runner.os == 'Windows' && needs.mode.outputs.mode == 'candidate' }}
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'proc-watch.log'
+          $script = @'
+          param($log)
+          while ($true) {
+            try {
+              $p = Get-Process
+              $os = Get-CimInstance Win32_OperatingSystem
+              $handles = ($p | Measure-Object HandleCount -Sum).Sum
+              "{0} procs={1} handles={2} freeMB={3} freeVirtMB={4}" -f (Get-Date -Format HH:mm:ss), $p.Count, $handles, [int]($os.FreePhysicalMemory / 1024), [int]($os.FreeVirtualMemory / 1024) | Add-Content $log
+              $p | Group-Object ProcessName | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object { "  {0} {1}" -f $_.Count, $_.Name } | Add-Content $log
+            } catch { "sample failed: $_" | Add-Content $log }
+            Start-Sleep -Seconds 15
+          }
+          '@
+          $file = Join-Path $env:RUNNER_TEMP 'proc-watch.ps1'
+          Set-Content -Path $file -Value $script
+          Start-Process pwsh -ArgumentList '-NoProfile', '-File', $file, $log -WindowStyle Hidden
+
+      - name: Packed app end-to-end (one part)
+        id: packaged-e2e
+        timeout-minutes: 75
+        working-directory: apps/desktop-electron
+        env:
+          CUEPOINT_E2E_EXECUTABLE: ${{ steps.app.outputs.exe }}
+        shell: bash
+        run: |
+          specs="$(python ../../scripts/e2e_parts.py --leg ${{ matrix.leg }} --part ${{ matrix.part }}/${{ matrix.parts }})"
+          test -n "$specs"
+          # One argument per spec path, so $specs is split on purpose.
+          # shellcheck disable=SC2086
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a npx playwright test $specs
+          else
+            npx playwright test $specs
+          fi
+
+      - name: Print the packaged run's failure snapshots
+        if: failure() && steps.packaged-e2e.outcome == 'failure'
+        shell: bash
+        working-directory: apps/desktop-electron
+        run: |
+          find test-results -name error-context.md 2>/dev/null | sort | while read -r f; do
+            echo "::group::$f"
+            head -c 20000 "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Print the runner's process samples (Windows release)
+        if: ${{ always() && runner.os == 'Windows' && needs.mode.outputs.mode == 'candidate' }}
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/proc-watch.log"
+          if [ -f "$log" ]; then tail -n 2000 "$log"; else echo "no samples"; fi
+
+      - name: Upload the packed run's failures
+        if: failure() && steps.packaged-e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          overwrite: true
+          name: playwright-packaged-failures-${{ matrix.leg }}-part-${{ matrix.part }}
+          path: apps/desktop-electron/test-results/**
+          if-no-files-found: ignore
+          retention-days: 7

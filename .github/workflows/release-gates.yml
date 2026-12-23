@@ -30,9 +30,11 @@ on:
 # One run at a time per ref. Everything except `main` and tags cancels (`feature`, `phase_*`,
 # pull requests, manual runs): the newest push wins, and a push cancels the run still going for
 # an older commit, so a busy branch does not queue hours of runs for commits already superseded.
-# `main` and tags never cancel: every commit there keeps its own full result.
+# `main` and tags never cancel: every commit there keeps its own full result. A push whose head
+# commit is `build: release ...` has a group of its own (its SHA), so a later push never cancels
+# the release candidate.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: "${{ github.workflow }}-${{ startsWith(github.event.head_commit.message, 'build: release') && github.sha || github.ref }}"
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:

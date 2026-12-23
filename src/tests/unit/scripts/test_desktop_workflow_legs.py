@@ -407,8 +407,11 @@ class TestPackagedRun:
 
     def test_the_job_and_the_packaged_run_have_a_timeout(self):
         job = _job()
-        assert 60 <= job["timeout-minutes"] <= 210
-        assert 10 <= _step("Packaged app end-to-end")["timeout-minutes"] <= 75
+        candidate = "${{ needs.mode.outputs.mode == 'candidate' && %d || %d }}"
+        # A candidate builds what is released and runs a whole part packed: longer limits.
+        assert job["timeout-minutes"] == candidate % (210, 150)
+        step = _step("Packaged app end-to-end")
+        assert step["timeout-minutes"] == candidate % (75, 30)
 
     def test_the_packaged_run_keeps_its_failures(self):
         for name in (
@@ -618,3 +621,209 @@ class TestThePartsRunEverySpecOnce:
             _part_step("Playwright Electron smoke (one part)"),
         ):
             assert step["env"] == {"CORE": "${{ needs.mode.outputs.core }}"}
+
+
+_CANDIDATE = "needs.mode.outputs.mode == 'candidate'"
+
+
+def _packed_step(name: str) -> dict:
+    return next(
+        s for s in _jobs()["desktop-packed-part"]["steps"] if s.get("name") == name
+    )
+
+
+@pytest.mark.unit
+class TestACandidate:
+    """A push to `feature` of an untagged version builds what the release publishes."""
+
+    def test_it_needs_the_sentry_token_before_it_uploads_maps(self):
+        step = _step("Require the Sentry token for a release candidate")
+        assert step["if"] == f"{_CANDIDATE} && env.HAS_SENTRY_TOKEN != 'true'"
+        assert "exit 1" in step["run"]
+        names = [s.get("name") for s in _job()["steps"]]
+        assert names.index(step["name"]) < names.index("Upload source maps to Sentry")
+
+    def test_the_release_files_are_kept_14_days_and_only_the_distributables(self):
+        step = _step("Upload release files")
+        # No status function: a leg that failed a check keeps no release files.
+        assert step["if"] == _CANDIDATE
+        assert step["with"]["name"] == "release-${{ matrix.leg }}"
+        assert step["with"]["retention-days"] == 14
+        assert step["with"]["if-no-files-found"] == "error"
+        paths = step["with"]["path"]
+        for needed in (
+            "*.blockmap",
+            "latest*.yml",
+            "SHA256SUMS-${{ matrix.leg }}.txt",
+            "CuePoint-*",
+        ):
+            assert needed in paths
+        assert "**" not in paths
+
+    def test_the_development_suite_is_left_to_the_packed_app(self):
+        assert _step("Playwright Electron smoke")["if"] == (
+            "needs.mode.outputs.mode != 'candidate'"
+        )
+        job = _jobs()["desktop-e2e-part"]
+        assert " ".join(job["if"].split()) == (
+            "needs.mode.outputs.mode != 'candidate' "
+            "&& needs.mode.outputs.others != '[]'"
+        )
+
+    def test_the_sign_in_stand_in_still_runs_on_the_development_build(self):
+        # The stand-in is honoured only by an unpackaged app; its specs skip on a packed one.
+        step = _step("Beatport sign-in on the development build")
+        assert step["if"] == f"{_CANDIDATE} && runner.os != 'macOS'"
+        assert (
+            "xvfb-run -a npm run test:e2e -- e2e/beatportSignIn.spec.ts" in step["run"]
+        )
+        assert (
+            "npm run test:e2e -- e2e/beatportSignIn.spec.ts"
+            in step["run"].split("else")[1]
+        )
+        names = [s.get("name") for s in _job()["steps"]]
+        assert names.index(step["name"]) < names.index("Upload Playwright failures")
+
+    def test_the_leg_hands_the_unpacked_app_on_as_one_tar(self):
+        pack = _step("Pack the unpacked app for the other parts")
+        upload = _step("Upload the packed app")
+        for step in (pack, upload):
+            assert " ".join(step["if"].split()) == (
+                "${{ !cancelled() && steps.app.outcome == 'success' && "
+                f"{_CANDIDATE} }}}}"
+            )
+        # A tar keeps symlinks and permissions; relative paths, as GNU tar reads `D:` as a host.
+        assert 'tar -cf packed-app.tar -C release "$folder"' in pack["run"]
+        assert upload["with"]["name"] == "packed-app-${{ matrix.leg }}"
+        assert upload["with"]["path"] == "apps/desktop-electron/packed-app.tar"
+        assert upload["with"]["if-no-files-found"] == "error"
+        names = [s.get("name") for s in _job()["steps"]]
+        assert (
+            names.index("Locate the packaged app")
+            < names.index(pack["name"])
+            < names.index(upload["name"])
+            < names.index("Packaged app end-to-end")
+        )
+
+    def test_the_other_parts_wait_for_the_leg_and_run_even_if_it_failed_part_1(self):
+        job = _jobs()["desktop-packed-part"]
+        assert job["needs"] == ["mode", "desktop-electron"]
+        assert job["if"] == f"${{{{ !cancelled() && {_CANDIDATE} }}}}"
+        assert job["strategy"] == {
+            "fail-fast": False,
+            "matrix": {"include": "${{ fromJSON(needs.mode.outputs.others) }}"},
+        }
+        assert job["runs-on"] == "${{ matrix.runner }}"
+        assert 60 <= job["timeout-minutes"] <= 210
+
+    def test_the_other_parts_unpack_that_app_and_find_it_as_the_leg_does(self):
+        names = [s.get("name") for s in _jobs()["desktop-packed-part"]["steps"]]
+        download = _packed_step("Download the packed app")
+        assert download["with"] == {
+            "name": "packed-app-${{ matrix.leg }}",
+            "path": "apps/desktop-electron/packed",
+        }
+        # First, so a leg that built no app costs the part seconds.
+        assert names.index("Download the packed app") == 1
+        unpack = _packed_step("Unpack the packed app")
+        assert "tar -xf packed/packed-app.tar -C release" in unpack["run"]
+        locate = _packed_step("Locate the packaged app")
+        assert locate["run"] == _step("Locate the packaged app")["run"]
+        suite = names.index("Packed app end-to-end (one part)")
+        for needed in (
+            "Checkout code",
+            "Set up Node.js",
+            "Set up Python",
+            "Install Python dependencies",
+            "Cache Electron, electron-builder and Playwright downloads",
+            "Install desktop dependencies",
+            "Build desktop shell",
+            "Fetch player sidecar (mpv)",
+            "Give the Windows runner a sound device",
+            "Install Playwright Chromium",
+            "Install mpv and a null sound device (Linux)",
+        ):
+            assert _packed_step(needed) == _step(needed), needed
+            assert names.index(needed) < suite, needed
+        step = _packed_step("Packed app end-to-end (one part)")
+        assert step["env"] == {
+            "CUEPOINT_E2E_EXECUTABLE": "${{ steps.app.outputs.exe }}"
+        }
+        assert _packed_step("Upload the packed run's failures")["with"]["name"] == (
+            "playwright-packaged-failures-${{ matrix.leg }}-part-${{ matrix.part }}"
+        )
+
+    def test_a_windows_candidate_watches_the_runners_processes(self):
+        for step in (
+            _step("Watch the runner's processes (Windows release)"),
+            _packed_step("Watch the runner's processes (Windows release)"),
+        ):
+            assert "runner.os == 'Windows'" in step["if"]
+            assert _CANDIDATE in step["if"]
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="runs the steps' bash")
+    @pytest.mark.parametrize(
+        ("leg", "runner_os"),
+        [
+            ("linux-x64", "Linux"),
+            ("windows-x64", "Windows"),
+            ("macos-arm64", "macOS"),
+            ("macos-x64", "macOS"),
+        ],
+    )
+    def test_the_leg_and_its_parts_run_every_spec_on_the_packed_app(
+        self, leg, runner_os
+    ):
+        e2e = _REPO_ROOT / "apps" / "desktop-electron" / "e2e"
+        every = sorted(f"e2e/{p.name}" for p in e2e.glob("*.spec.ts"))
+        parts = _PARTS[leg]
+
+        def asked(run: str, part: int) -> list[str]:
+            for key, value in (("leg", leg), ("parts", parts), ("part", part)):
+                run = run.replace("${{ matrix.%s }}" % key, str(value))
+            assert "${{" not in run
+            python = Path(sys.executable).as_posix()
+            done = subprocess.run(
+                [
+                    shutil.which("bash"),
+                    "-eo",
+                    "pipefail",
+                    "-c",
+                    f'python() {{ "{python}" "$@"; }}\n'
+                    'npx() { echo "$@"; }\n'
+                    'xvfb-run() { shift; "$@"; }\n' + run,
+                ],
+                cwd=_REPO_ROOT / "apps" / "desktop-electron",
+                env={**os.environ, "RUNNER_OS": runner_os, "MODE": "candidate"},
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            words = done.stdout.split()
+            assert words[:2] == ["playwright", "test"]
+            # No filter: the whole suite, `@dom-only` included, on every system.
+            assert words[2:] and all(w.endswith(".spec.ts") for w in words[2:])
+            return words[2:]
+
+        leg_step = _step("Packaged app end-to-end")
+        assert leg_step["env"]["MODE"] == "${{ needs.mode.outputs.mode }}"
+        ran = asked(leg_step["run"], 1)
+        for part in range(2, parts + 1):
+            ran += asked(_packed_step("Packed app end-to-end (one part)")["run"], part)
+        assert sorted(ran) == every
+
+
+@pytest.mark.unit
+class TestAReleaseCommitIsNeverCancelled:
+    """A push whose head commit is `build: release ...` has a concurrency group of its own."""
+
+    _GROUP = (
+        "${{ github.workflow }}-${{ startsWith(github.event.head_commit.message, "
+        "'build: release') && github.sha || github.ref }}"
+    )
+
+    @pytest.mark.parametrize(
+        "name", [*(c[0] for c in _CALLERS.values()), "release-gates.yml"]
+    )
+    def test_its_group_is_its_sha(self, name):
+        assert _load(_WORKFLOWS / name)["concurrency"]["group"] == self._GROUP
