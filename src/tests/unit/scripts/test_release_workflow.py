@@ -1,8 +1,8 @@
 """Tests for the release workflows (DIST-04, DEC-170, DEC-177, DEC-178).
 
 Nothing here runs a workflow; it reads the YAML and holds the order and the
-rules that make a tag publish a release safely: gate, build, check the Macs,
-draft, upload, and only then publish.
+rules that make a tag publish a release safely: gate, collect the files `feature`'s
+runs built, check the Macs, draft, upload, and only then publish. A release never builds.
 """
 
 from __future__ import annotations
@@ -35,9 +35,17 @@ def release() -> dict:
     return _load("release.yml")
 
 
+_CALLERS = (
+    "desktop-windows.yml",
+    "desktop-linux.yml",
+    "desktop-macos-arm64.yml",
+    "desktop-macos-x64.yml",
+)
+
+
 @pytest.fixture(scope="module")
 def build_workflow() -> dict:
-    return _load("desktop-electron.yml")
+    return _load("desktop-leg.yml")
 
 
 def _runs(job: dict) -> str:
@@ -90,48 +98,112 @@ class TestTrigger:
 
 
 class TestJobOrder:
-    def test_gate_build_check_publish(self, release):
+    def test_gate_collect_check_publish(self, release):
         jobs = release["jobs"]
+        assert set(jobs) == {"gate", "collect", "acceptance", "check-macs", "publish"}
         assert "needs" not in jobs["gate"]
-        assert jobs["build"]["needs"] == "gate"
-        assert jobs["check-macs"]["needs"] == "build"
-        assert jobs["scale"]["needs"] == "gate"
+        assert jobs["collect"]["needs"] == "gate"
+        assert jobs["check-macs"]["needs"] == "collect"
         assert jobs["acceptance"]["needs"] == "gate"
         assert set(jobs["publish"]["needs"]) == {
             "gate",
+            "collect",
             "check-macs",
-            "scale",
             "acceptance",
         }
 
-    def test_scale_runs_before_a_normal_tag_is_published_and_not_for_a_test_tag(
-        self, release
+    def test_a_release_never_builds(self, release):
+        for name, job in release["jobs"].items():
+            assert "uses" not in job, name
+            text = _runs(job)
+            for builds in ("npm ", "electron-builder", "build_engine_sidecar"):
+                assert builds not in text, (name, builds)
+        assert not (_WORKFLOWS / "desktop-electron.yml").exists()
+
+
+class TestCollect:
+    LEGS = ("windows-x64", "linux-x64", "macos-arm64", "macos-x64")
+
+    @pytest.fixture()
+    def job(self, release):
+        return release["jobs"]["collect"]
+
+    def _wait(self, job):
+        return next(s for s in job["steps"] if s.get("id") == "runs")
+
+    def test_it_can_read_runs_and_nothing_more_and_has_time_to_wait(self, job):
+        assert job["permissions"] == {"contents": "read", "actions": "read"}
+        assert 120 < job["timeout-minutes"] <= 150
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="runs the step's bash")
+    @pytest.mark.parametrize(
+        ("prerelease", "scale"), [("false", True), ("true", False)]
+    )
+    def test_a_normal_tag_asks_for_the_scale_run_and_a_test_tag_does_not(
+        self, job, tmp_path, prerelease, scale
     ):
-        scale = release["jobs"]["scale"]
-        assert scale["uses"] == "./.github/workflows/scale.yml"
-        # The gate's `prerelease` is true for `-test.` tags: no scale run for those.
-        assert scale["if"] == "${{ needs.gate.outputs.prerelease != 'true' }}"
-        assert scale["permissions"] == {"contents": "read"}
-
-    def test_a_red_scale_run_stops_a_normal_tag_and_never_a_test_tag(self, release):
-        # A skipped need would skip `publish`, so the condition is spelled out: scale green, or
-        # skipped on a test tag. A red or cancelled scale run on a normal tag publishes nothing.
-        condition = " ".join(release["jobs"]["publish"]["if"].split())
-        assert "!cancelled()" in condition
-        assert "needs.gate.result == 'success'" in condition
-        assert "needs.check-macs.result == 'success'" in condition
-        assert "needs.scale.result == 'success'" in condition
-        assert (
-            "needs.scale.result == 'skipped' && needs.gate.outputs.prerelease == 'true'"
-            in condition
+        step = self._wait(job)
+        assert step["env"] == {
+            "GH_TOKEN": "${{ github.token }}",
+            "PRERELEASE": "${{ needs.gate.outputs.prerelease }}",
+        }
+        assert "${{" not in step["run"]
+        done = subprocess.run(
+            [
+                shutil.which("bash"),
+                "-eo",
+                "pipefail",
+                "-c",
+                'python() { echo "$@"; }\n' + step["run"],
+            ],
+            env={
+                **os.environ,
+                "PRERELEASE": prerelease,
+                "GITHUB_REPOSITORY": "o/r",
+                "GITHUB_SHA": "abc",
+                "GITHUB_OUTPUT": str(tmp_path / "out"),
+            },
+            capture_output=True,
+            text=True,
+            check=True,
         )
-        assert "needs.scale.result != 'failure'" not in condition
+        words = (tmp_path / "out").read_text().split()
+        assert not done.stdout
+        assert words[:5] == [
+            "scripts/release_collect.py",
+            "--repo",
+            "o/r",
+            "--sha",
+            "abc",
+        ]
+        assert words[5:] == (["--scale"] if scale else [])
 
-    def test_build_calls_the_build_workflow_as_a_release(self, release):
-        build = release["jobs"]["build"]
-        assert build["uses"] == "./.github/workflows/desktop-electron.yml"
-        assert build["with"] == {"release": True}
-        assert build["secrets"] == "inherit"
+    @pytest.mark.parametrize("leg", LEGS)
+    def test_each_legs_files_come_from_that_run_and_go_on_to_publish(self, job, leg):
+        steps = job["steps"]
+        down = next(
+            i
+            for i, s in enumerate(steps)
+            if "download-artifact" in s.get("uses", "")
+            and s["with"]["name"] == f"release-{leg}"
+        )
+        assert steps[down]["with"] == {
+            "name": f"release-{leg}",
+            "path": f"collected/release-{leg}",
+            "run-id": "${{ steps.runs.outputs.%s }}" % leg,
+            "github-token": "${{ github.token }}",
+        }
+        up = next(
+            i
+            for i, s in enumerate(steps)
+            if "upload-artifact" in s.get("uses", "")
+            and s["with"]["name"] == f"release-{leg}"
+        )
+        assert down < up
+        assert steps[up]["with"]["path"] == f"collected/release-{leg}"
+        assert steps[up]["with"]["if-no-files-found"] == "error"
+        assert steps[up]["with"]["overwrite"] is True
+        assert steps.index(self._wait(job)) < down
 
 
 class TestGate:
@@ -282,57 +354,6 @@ class TestPublish:
         assert job["env"]["GH_TOKEN"] == "${{ github.token }}"
 
 
-class TestBuildWorkflow:
-    def test_is_callable_with_a_release_flag_and_keeps_its_triggers(
-        self, build_workflow
-    ):
-        on = build_workflow["on"]
-        assert "push" in on
-        assert "pull_request" in on
-        release_input = on["workflow_call"]["inputs"]["release"]
-        assert release_input["type"] == "boolean"
-        assert release_input["default"] is False
-
-    def _step(self, wf, name):
-        return next(
-            s for s in wf["jobs"]["desktop-electron"]["steps"] if s.get("name") == name
-        )
-
-    def test_sentry_upload_is_required_for_a_release(self, build_workflow):
-        step = self._step(build_workflow, "Upload source maps to Sentry")
-        assert "inputs.release" in str(step["continue-on-error"])
-        # A tag push reaches here as the caller's event: 'push'.
-        assert "github.event_name == 'push'" in step["if"]
-        assert "HAS_SENTRY_TOKEN" in step["if"]
-
-    def test_a_release_without_the_sentry_secret_fails_the_leg(self, build_workflow):
-        step = self._step(build_workflow, "Require the Sentry token for a release")
-        assert "inputs.release" in step["if"]
-        assert "HAS_SENTRY_TOKEN" in step["if"]
-        assert "exit 1" in step["run"]
-        names = [
-            s.get("name") for s in build_workflow["jobs"]["desktop-electron"]["steps"]
-        ]
-        assert names.index("Require the Sentry token for a release") < names.index(
-            "Upload source maps to Sentry"
-        )
-
-    def test_release_artifact_holds_only_the_distributables(self, build_workflow):
-        step = self._step(build_workflow, "Upload release files")
-        assert "inputs.release" in step["if"]
-        assert step["with"]["name"] == "release-${{ matrix.leg }}"
-        assert step["with"]["retention-days"] <= 14
-        paths = step["with"]["path"]
-        for needed in (
-            "*.blockmap",
-            "latest*.yml",
-            "SHA256SUMS-${{ matrix.leg }}.txt",
-            "CuePoint-*",
-        ):
-            assert needed in paths
-        assert "**" not in paths
-
-
 def _holds(
     expression: str, *, results: dict, prerelease: bool, cancelled: bool
 ) -> bool:
@@ -356,7 +377,7 @@ def _holds(
 
 
 class TestPublishConditionTruthTable:
-    """A normal or a test tag, and the scale run succeeding, failing, skipped or cancelled."""
+    """A normal or a test tag, and collect or acceptance succeeding, failing, skipped or cancelled."""
 
     OUTCOMES = ("success", "failure", "skipped", "cancelled")
 
@@ -365,32 +386,29 @@ class TestPublishConditionTruthTable:
         release,
         *,
         test_tag: bool,
-        scale: str,
+        collect: str = "success",
         cancelled=False,
         acceptance: str = "success",
     ):
-        # The scale and acceptance jobs are skipped on a test tag whatever else happens (their own
-        # `if`, which the next tests pin), and run on a normal tag.
-        result = "skipped" if test_tag else scale
+        # The acceptance job is skipped on a test tag whatever else happens (its own `if`), and
+        # runs on a normal tag.
         return _holds(
             release["jobs"]["publish"]["if"],
             results={
                 "gate": "success",
+                "collect": collect,
                 "check-macs": "success",
-                "scale": result,
                 "acceptance": "skipped" if test_tag else acceptance,
             },
             prerelease=test_tag,
             cancelled=cancelled,
         )
 
-    @pytest.mark.parametrize("scale", OUTCOMES)
-    def test_a_test_tag_publishes_whatever_scale_would_have_done(self, release, scale):
-        assert self._publishes(release, test_tag=True, scale=scale) is True
-
-    def test_a_normal_tag_publishes_only_on_a_green_scale_run(self, release):
+    @pytest.mark.parametrize("test_tag", [False, True])
+    def test_only_collected_files_are_published(self, release, test_tag):
         got = {
-            o: self._publishes(release, test_tag=False, scale=o) for o in self.OUTCOMES
+            o: self._publishes(release, test_tag=test_tag, collect=o)
+            for o in self.OUTCOMES
         }
         assert got == {
             "success": True,
@@ -401,19 +419,17 @@ class TestPublishConditionTruthTable:
 
     @pytest.mark.parametrize("test_tag", [False, True])
     def test_a_cancelled_run_publishes_nothing(self, release, test_tag):
-        assert not self._publishes(
-            release, test_tag=test_tag, scale="success", cancelled=True
-        )
+        assert not self._publishes(release, test_tag=test_tag, cancelled=True)
 
     @pytest.mark.parametrize("test_tag", [False, True])
-    @pytest.mark.parametrize("failed", ["gate", "check-macs"])
+    @pytest.mark.parametrize("failed", ["gate", "collect", "check-macs"])
     def test_a_failed_gate_or_mac_check_publishes_nothing(
         self, release, test_tag, failed
     ):
         results = {
             "gate": "success",
+            "collect": "success",
             "check-macs": "success",
-            "scale": "success",
             "acceptance": "success",
         }
         results[failed] = "failure"
@@ -424,29 +440,17 @@ class TestPublishConditionTruthTable:
             cancelled=False,
         )
 
-    def test_the_scale_job_is_skipped_exactly_for_a_test_tag(self, release):
-        assert (
-            release["jobs"]["scale"]["if"]
-            == "${{ needs.gate.outputs.prerelease != 'true' }}"
-        )
-
-    def test_a_release_runs_the_50000_job_only(self, release):
-        assert release["jobs"]["scale"]["with"] == {"above_reference": False}
-
     @pytest.mark.parametrize("outcome", OUTCOMES)
     def test_a_test_tag_publishes_whatever_the_acceptance_list_says(
         self, release, outcome
     ):
-        assert (
-            self._publishes(release, test_tag=True, scale="success", acceptance=outcome)
-            is True
-        )
+        assert self._publishes(release, test_tag=True, acceptance=outcome) is True
 
     def test_a_normal_tag_publishes_only_when_the_acceptance_list_is_clear(
         self, release
     ):
         got = {
-            o: self._publishes(release, test_tag=False, scale="success", acceptance=o)
+            o: self._publishes(release, test_tag=False, acceptance=o)
             for o in self.OUTCOMES
         }
         assert got == {
@@ -505,25 +509,12 @@ def _step_named(job: dict, name: str) -> dict:
 
 
 class TestDesktopEndToEndRunsOncePerRelease:
-    def test_the_dev_build_suite_is_skipped_on_a_release(self, build_workflow):
+    def test_the_dev_build_suite_is_skipped_on_a_candidate(self, build_workflow):
         job = build_workflow["jobs"]["desktop-electron"]
         step = _step_named(job, "Playwright Electron smoke")
-        assert "!inputs.release" in step["if"]
+        assert step["if"] == "needs.mode.outputs.mode != 'candidate'"
 
-    def test_the_packaged_run_is_unfiltered_on_a_release(self, build_workflow):
-        job = build_workflow["jobs"]["desktop-electron"]
-        step = _step_named(job, "Packaged app end-to-end")
-        assert step["if"] == "${{ !cancelled() && steps.app.outcome == 'success' }}"
-        assert (
-            step["env"]["RELEASE_RUN"] == "${{ inputs.release && 'true' || 'false' }}"
-        )
-        run = step["run"]
-        release_branch = run.split("else", 1)[0]
-        assert 'filter=""' in release_branch
-        assert "--grep" not in release_branch
-        assert "@dom-only" not in run
-
-    def test_a_release_still_builds_and_keeps_its_files_without_the_dev_run(
+    def test_a_candidate_still_builds_and_keeps_its_files_without_the_dev_run(
         self, build_workflow
     ):
         job = build_workflow["jobs"]["desktop-electron"]
@@ -531,7 +522,9 @@ class TestDesktopEndToEndRunsOncePerRelease:
             "!cancelled()"
             in _step_named(job, "Build Electron installers + artifacts")["if"]
         )
-        assert _step_named(job, "Upload release files")["if"] == "inputs.release"
+        assert _step_named(job, "Upload release files")["if"] == (
+            "needs.mode.outputs.mode == 'candidate'"
+        )
         names = [s.get("name") for s in job["steps"]]
         assert (
             names.index("Playwright Electron smoke")
@@ -544,7 +537,7 @@ class TestDesktopEndToEndRunsOncePerRelease:
         run = _step_named(job, "Playwright Electron smoke")["run"]
         assert "--grep-invert @dom-only" in run
         # Linux (under Xvfb) runs everything; the filter belongs to the other branch.
-        linux, other = run.split("else", 1)
+        linux, other = run.split('if [ "$RUNNER_OS" = "Linux" ]')[1].split("else", 1)
         assert "xvfb-run" in linux and "@dom-only" not in linux
         assert "@dom-only" in other
 
@@ -556,12 +549,13 @@ class TestDesktopEndToEndRunsOncePerRelease:
 
 
 class TestDesktopTriggersAndRepeatedTests:
-    def test_a_push_to_main_does_not_build_the_desktop_app(self, build_workflow):
-        branches = build_workflow["on"]["push"]["branches"]
-        assert "main" not in branches
-        assert "feature" in branches
+    @pytest.mark.parametrize("name", _CALLERS)
+    def test_a_push_to_main_does_not_build_the_desktop_app(self, name):
+        on = _load(name)["on"]
+        assert "main" not in on["push"]["branches"]
+        assert "feature" in on["push"]["branches"]
         # A pull request into main still builds.
-        assert "main" in build_workflow["on"]["pull_request"]["branches"]
+        assert "main" in on["pull_request"]["branches"]
 
     def test_engine_unit_tests_are_left_to_release_gates(self, build_workflow):
         job = build_workflow["jobs"]["desktop-electron"]
@@ -572,8 +566,9 @@ class TestDesktopTriggersAndRepeatedTests:
     def test_renderer_unit_tests_run_once_on_linux(self, build_workflow):
         holders = [
             job
-            for job in build_workflow["jobs"].values()
-            if any(s.get("name") == "Unit test renderer" for s in job["steps"])
+            for name in ("desktop-leg.yml", *_CALLERS)
+            for job in _load(name)["jobs"].values()
+            if any(s.get("name") == "Unit test renderer" for s in job.get("steps", []))
         ]
         assert [job["runs-on"] for job in holders] == ["ubuntu-latest"]
         assert "strategy" not in holders[0]
@@ -596,17 +591,13 @@ class TestDesktopTriggersAndRepeatedTests:
 
 
 class TestSupersededRunsAreCancelledExceptOnMainAndTags:
-    @pytest.mark.parametrize(
-        "name", ["desktop-electron.yml", "release-gates.yml", "test.yml"]
-    )
+    @pytest.mark.parametrize("name", [*_CALLERS, "release-gates.yml", "test.yml"])
     def test_concurrency(self, name):
         concurrency = _load(name)["concurrency"]
         assert concurrency["cancel-in-progress"] == _CANCEL
         assert "github.ref" in concurrency["group"]
 
-    @pytest.mark.parametrize(
-        "name", ["desktop-electron.yml", "release-gates.yml", "test.yml"]
-    )
+    @pytest.mark.parametrize("name", [*_CALLERS, "release-gates.yml", "test.yml"])
     def test_website_and_promo_video_pushes_start_nothing(self, name):
         on = _load(name)["on"]
         triggers = [t for t in ("push", "pull_request") if t in on]

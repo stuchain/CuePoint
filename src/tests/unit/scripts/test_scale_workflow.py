@@ -49,8 +49,9 @@ def _step(job: dict, name: str) -> dict:
 
 class TestTriggers:
     def test_weekly_by_hand_and_on_a_push_to_feature(self, scale):
+        # Nothing calls it: `release.yml` waits for the push's own run.
         on = scale["on"]
-        assert set(on) == {"schedule", "workflow_dispatch", "workflow_call", "push"}
+        assert set(on) == {"schedule", "workflow_dispatch", "push"}
         assert len(on["schedule"]) == 1
         assert on["schedule"][0]["cron"].split()[4] != "*"
 
@@ -371,8 +372,10 @@ class TestHundredThousand:
         for step in scale["jobs"]["scale"]["steps"]:
             assert "100,000" not in step.get("name", "").replace("100,000-track", "")
 
-    def test_a_release_leaves_it_out_and_an_input_less_run_keeps_it(self, scale, big):
-        for trigger in ("workflow_call", "workflow_dispatch"):
+    def test_a_dispatch_can_leave_it_out_and_an_input_less_run_keeps_it(
+        self, scale, big
+    ):
+        for trigger in ("workflow_dispatch",):
             option = scale["on"][trigger]["inputs"]["above_reference"]
             assert option["type"] == "boolean" and option["default"] is True
         # The plan says: the weekly run and a dispatch that asks, never a push.

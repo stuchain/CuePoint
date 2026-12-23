@@ -1015,7 +1015,7 @@ class TestTheRealRepository:
             check=False,
         )
         assert completed.returncode == 0, completed.stderr
-        assert "desktop-electron.yml" in completed.stdout
+        assert "desktop-leg.yml" in completed.stdout
 
     def test_the_repository_passes_the_guard(self):
         completed = subprocess.run(

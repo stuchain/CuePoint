@@ -10,6 +10,7 @@ not exist.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import sys
@@ -17,7 +18,6 @@ import time
 from pathlib import Path
 
 import pytest
-import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 _SCRIPTS = _REPO_ROOT / "scripts"
@@ -253,17 +253,13 @@ class TestTheRules:
 
 class TestTheBudgetsFile:
     def test_the_legs_are_the_desktop_workflows(self, data):
-        workflow = yaml.safe_load(
-            (_REPO_ROOT / ".github" / "workflows" / "desktop-electron.yml").read_text(
-                encoding="utf-8"
-            )
+        # `scripts/ci_mode.py` gives each desktop workflow its leg.
+        spec = importlib.util.spec_from_file_location(
+            "ci_mode", _REPO_ROOT / "scripts" / "ci_mode.py"
         )
-        matrix = workflow["jobs"]["desktop-electron"]["strategy"]["matrix"]["include"]
-        assert (
-            set(data["legs"])
-            == {leg["leg"] for leg in matrix}
-            == set(budget_check.LEGS)
-        )
+        ci = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ci)
+        assert set(data["legs"]) == set(ci.LEGS) == set(budget_check.LEGS)
 
     def test_the_intel_mac_has_the_largest_scale_windows_one_and_a_half_the_rest_one(
         self, data

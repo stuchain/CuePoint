@@ -17,7 +17,7 @@
 # The budgets were set from the first run (see `set_from` in `scripts/budgets.json`; Intel's code
 # budgets, at x2.5 until it reported, are at its x3.25 since the v1.0.0 pre-release run). A leg
 # more than twice as slow as the others is investigated, never loosened. A candidate's red run
-# blocks a normal tag only, never a `v*-test.*` tag (`release.yml`).
+# blocks a normal tag only, never a `v*-test.*` tag (`release.yml` waits for this run).
 #
 # The setup is `desktop-leg.yml`'s, step for step.
 name: Scale
@@ -34,17 +34,10 @@ on:
         description: Also run 100,000 tracks (recorded, never budgeted)
         type: boolean
         default: true
-  workflow_call:
-    inputs:
-      above_reference:
-        description: Also run 100,000 tracks (recorded, never budgeted); a release passes false
-        type: boolean
-        default: true
 
 # One run at a time per branch and trigger. A newer push supersedes a push's run, except that a
 # push whose head commit is `build: release ...` has a group of its own (its SHA), so a later push
-# never cancels the release candidate's. Nothing else is ever cancelled. The group is spelled out:
-# called from `release.yml`, `github.workflow` is the caller's name.
+# never cancels the release candidate's. Nothing else is ever cancelled.
 concurrency:
   group: "scale-${{ github.event_name }}-${{ startsWith(github.event.head_commit.message, 'build: release') && github.sha || github.ref }}"
   cancel-in-progress: ${{ github.event_name == 'push' }}

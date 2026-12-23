@@ -114,7 +114,7 @@ def scale_outputs(
     """The legs and halves ``scale.yml`` runs, and whether 100,000 tracks follow."""
     legs: tuple[str, ...] = tuple(LEGS)
     big = above != "false"
-    if event == "push" and ref.startswith("refs/heads/"):
+    if event == "push":
         big = False
         facts = dict(event=event, ref=ref, sha=sha, version=version, tags=tags)
         candidate = mode(**facts, full=False) == "candidate"
