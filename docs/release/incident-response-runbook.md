@@ -131,7 +131,7 @@ What to keep, and how to recover when a repository or a release is lost.
 **Release installers are lost**
 
 1. Check out the release tag: `git checkout vX.Y.Z`.
-2. Run the build as CI does (see [What CI builds](release-deployment-runbook.md#what-ci-builds)), or run the four desktop workflows by hand on a branch at that tag.
+2. Run the build as CI does (see [What CI builds](release-deployment-runbook.md#what-ci-builds)), or run the four desktop workflows by hand on a branch at that tag. Tags up to `v1.0.7` do not have those four workflows: for one of them, open a pull request (or push a `phase_*` branch) at that tag so `desktop-electron.yml` runs; it has no manual trigger.
 3. Re-sign and re-notarize the macOS build.
 4. Re-publish the installers and checksums to the GitHub release.
 

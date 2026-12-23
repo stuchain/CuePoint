@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   # The tag is `v` plus the version, in the scheme; the changelog has that version's section; and a
-  # normal tag is on a commit `main` contains. A test tag may be on any branch.
+  # normal tag is on a commit `main` contains. A test tag need not be, but its commit must have been
+  # pushed to `feature` as a candidate: `collect` takes only what that push built.
   gate:
     runs-on: ubuntu-latest
     outputs:
@@ -51,7 +52,7 @@ jobs:
       - name: A normal tag must be on main
         run: |
           if [[ "${GITHUB_REF_NAME}" == *-test.* ]]; then
-            echo "Test tag ${GITHUB_REF_NAME}: any branch is allowed."
+            echo "Test tag ${GITHUB_REF_NAME}: not asked to be on main; its commit must have been pushed to feature as a candidate."
             exit 0
           fi
           git fetch --no-tags origin main
