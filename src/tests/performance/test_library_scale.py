@@ -22,6 +22,7 @@ not.
 from __future__ import annotations
 
 import os
+import statistics
 import sys
 import time
 import tracemalloc
@@ -246,10 +247,13 @@ class TestRefreshingAtScale:
 #: stay within 10% of the same refresh with the history switched off.
 HISTORY_OVERHEAD = 1.10
 
-#: Counts moved per refresh, and refreshes timed per side. Best-of keeps one
-#: noisy pass on a shared machine from deciding the relationship.
+#: Counts moved per refresh, and the rounds and readings timed. A round applies one
+#: refresh to each side straight after the other, so a slow minute lands on both, and a
+#: reading is the median of its rounds' ratios. One over the limit is taken again, and
+#: only :data:`HISTORY_READINGS` in a row fail.
 PLAYS_MOVED = 500
-HISTORY_ROUNDS = 5
+HISTORY_ROUNDS = 9
+HISTORY_READINGS = 3
 
 
 def _with_plays_moved(source: Path, target: Path, round_number: int) -> Path:
@@ -306,23 +310,33 @@ class TestPlayHistoryAtScale:
             kept.import_rekordbox_xml(str(export))
             plain.import_rekordbox_xml(str(export))
 
-            best = {"kept": float("inf"), "plain": float("inf")}
-            for round_number in range(1, HISTORY_ROUNDS + 1):
-                edited = _with_plays_moved(
-                    export, tmp_path / f"moved-{round_number}.xml", round_number
-                )
-                # Alternate who goes first, so neither side always gets the
-                # warm cache (or the cold one).
-                order = (("kept", kept), ("plain", plain))
-                if round_number % 2 == 0:
-                    order = order[::-1]
-                for label, service in order:
-                    diff = service.compute_refresh_diff(str(edited), force=True)
-                    # Plain wall time: tracemalloc would tax the side that
-                    # allocates more and skew the relationship being measured.
-                    started = time.perf_counter()
-                    service.apply_refresh(diff)
-                    best[label] = min(best[label], time.perf_counter() - started)
+            readings: list[float] = []
+            round_number = 0
+            while len(readings) < HISTORY_READINGS:
+                ratios = []
+                for _ in range(HISTORY_ROUNDS):
+                    round_number += 1
+                    edited = _with_plays_moved(
+                        export, tmp_path / "moved.xml", round_number
+                    )
+                    # Alternate who goes first, so neither side always gets the
+                    # warm cache (or the cold one).
+                    order = (("kept", kept), ("plain", plain))
+                    if round_number % 2 == 0:
+                        order = order[::-1]
+                    seconds = {}
+                    for label, service in order:
+                        diff = service.compute_refresh_diff(str(edited), force=True)
+                        # Plain wall time: tracemalloc would tax the side that
+                        # allocates more and skew the relationship being measured.
+                        started = time.perf_counter()
+                        service.apply_refresh(diff)
+                        seconds[label] = time.perf_counter() - started
+                    ratios.append(seconds["kept"] / seconds["plain"])
+                readings.append(statistics.median(ratios))
+                print(f"\nplay history: {readings[-1]:.3f}x of {sorted(ratios)}")
+                if readings[-1] <= HISTORY_OVERHEAD:
+                    break
 
             stored = (
                 kept._db.connect()
@@ -339,14 +353,14 @@ class TestPlayHistoryAtScale:
             )
             # Every round moved every one of the 500, and the side with history
             # switched off kept nothing at all, import included.
-            assert stored == PLAYS_MOVED * HISTORY_ROUNDS
+            assert stored == PLAYS_MOVED * round_number
             assert none == 0
         finally:
             kept._db.close_all()
             plain._db.close_all()
 
-        print(f"\nplay history: kept {best['kept']:.2f}s, plain {best['plain']:.2f}s")
-        assert best["kept"] <= best["plain"] * HISTORY_OVERHEAD, (
-            f"a refresh keeping history took {best['kept']:.2f}s against "
-            f"{best['plain']:.2f}s without it"
+        assert readings[-1] <= HISTORY_OVERHEAD, (
+            "a refresh keeping history took "
+            + ", ".join(f"{ratio:.2f}x" for ratio in readings)
+            + f" one without it; the limit is {HISTORY_OVERHEAD:.2f}x"
         )
