@@ -231,7 +231,7 @@ class TestTheRun:
 
         assert not self._ran(retry, api)
 
-    def _follow(self, retry, *tries, refuse=False):
+    def _follow(self, retry, *tries, refuse=False, once=False):
         """What ``follow`` re-ran of a run whose tries end so: each a failed job's note, or None."""
         api, ran, waits = _Api([_job("failure", id=200)]), [], []
         api.run |= {"status": "in_progress", "run_attempt": 1, "conclusion": None}
@@ -262,13 +262,18 @@ class TestTheRun:
                     "conclusion": "success" if good else "failure",
                 }
 
-        retry.follow(ask, post, "o/r", ["77"], wait)
+        retry.follow(ask, post, "o/r", ["77"], wait, once=once)
         return ran
 
     def test_it_stays_with_a_run_until_it_is_green_or_out_of_tries(self, retry):
         assert self._follow(retry, None) == []
         assert self._follow(retry, _LOST, None) == [1]
         assert self._follow(retry, _LOST, _LOST, _LOST) == [1, 2]
+
+    def test_once_leaves_the_next_end_to_the_workflow_it_starts(self, retry):
+        assert self._follow(retry, _LOST, _LOST, once=True) == [1]
+        run = _load("ci-retry.yml")["jobs"]["retry"]["steps"][-1]["run"]
+        assert " --once " in run
 
     def test_it_leaves_a_run_whose_test_failed_or_that_is_going_again(self, retry):
         assert self._follow(retry, _EXIT) == []

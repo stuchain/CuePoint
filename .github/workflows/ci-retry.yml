@@ -24,8 +24,7 @@ jobs:
       contains(fromJSON('["failure", "cancelled", "timed_out"]'), github.event.workflow_run.conclusion)
       && github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
-    # It waits for the run it re-ran: nothing starts this workflow when such a run ends.
-    timeout-minutes: 350
+    timeout-minutes: 10
     permissions:
       actions: write
       checks: read
@@ -38,4 +37,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
-        run: python3 scripts/ci_retry.py --repo "$GITHUB_REPOSITORY" "$RUN_ID"
+        run: python3 scripts/ci_retry.py --repo "$GITHUB_REPOSITORY" --once "$RUN_ID"

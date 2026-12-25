@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Re-run a run's failed jobs when the only thing wrong was GitHub's.
 
-``ci-retry.yml`` calls this when a run ends without success, and ``nightly.yml`` for the runs it
-has started::
+``ci-retry.yml`` calls this each time a run ends without success, for that one end of it::
 
-    python scripts/ci_retry.py --repo owner/name <run id> [<run id> ...]
+    python scripts/ci_retry.py --repo owner/name --once <run id>
 
-It stays with each run until that run is green or not to be re-run, because GitHub tells no
-workflow about the end of a run that a workflow's own token started or re-ran.
+``nightly.yml`` calls it without ``--once`` for the runs it has started, and it stays with each
+until that run is green or not to be re-run: GitHub tells no workflow about the end of a run that
+a workflow's own token started. (Of a re-run of any other run it does tell.)
 
 Failed jobs are re-run only if **every** failed or cancelled job of the attempt was GitHub's
 fault, and the run has had fewer than three tries:
@@ -149,8 +149,11 @@ def follow(
     repo: str,
     run_ids: list[str],
     wait: Callable[[], None],
+    *,
+    once: bool = False,
 ) -> None:
-    """Stay with the runs, re-running what GitHub lost, until none has a try to come."""
+    """Stay with the runs, re-running what GitHub lost, until none has a try to come. ``once``:
+    only judge how each ended this time."""
     # The attempt last re-run: for a moment after, GitHub still shows that one, ended.
     judged = dict.fromkeys(run_ids, 0)
     while judged:
@@ -165,6 +168,8 @@ def follow(
             if run(api, post, repo, run_id, attempt):
                 print(f"{run_id}: re-running what failed in try {attempt}.", flush=True)
                 judged[run_id] = attempt
+                if once:
+                    del judged[run_id]
             else:
                 print(f"{run_id}: ended at try {attempt}, {this['conclusion']}.")  # type: ignore[index]
                 del judged[run_id]
@@ -182,6 +187,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--repo", required=True)
     parser.add_argument("runs", nargs="*", metavar="run", help="a run's id")
+    parser.add_argument(
+        "--once", action="store_true", help="do not wait for how a re-run ends"
+    )
     args = parser.parse_args(argv)
     follow(
         lambda path: json.loads(_gh(path)),
@@ -189,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
         args.repo,
         args.runs,
         lambda: time.sleep(POLL_SECONDS),
+        once=args.once,
     )
     return 0
 
