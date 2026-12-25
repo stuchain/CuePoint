@@ -5,9 +5,10 @@
 name: Nightly
 
 on:
-  # 02:30 in Athens in winter; GitHub's cron is UTC, so 03:30 in summer.
+  # 21:17 in Athens in winter (GitHub's cron is UTC). GitHub starts this repository's scheduled runs
+  # six to seven hours late, so in practice it is the small hours; at 00:30 UTC it was the morning.
   schedule:
-    - cron: "30 0 * * *"
+    - cron: "17 19 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -15,11 +16,16 @@ permissions: {}
 jobs:
   dispatch:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Longer than the runs it starts, which it stays with.
+    timeout-minutes: 350
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
       - name: Start what feature's head has no green night of
         shell: bash
         env:
@@ -47,3 +53,18 @@ jobs:
             start scale.yml above_reference=false || failed=1
           fi
           exit "$failed"
+
+      # `ci-retry.yml` never hears of these runs: GitHub starts no workflow for the end of a run that
+      # was started with this token.
+      - name: Re-run what GitHub loses of them
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 30  # A run just started is not listed at once.
+          query="branch=feature&event=workflow_dispatch&actor=github-actions%5Bbot%5D&per_page=20"
+          runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?${query}" --jq '.workflow_runs[] | select(.status != "completed") | .id')"
+          # One argument per run, so $runs is split on purpose.
+          # shellcheck disable=SC2086
+          python3 scripts/ci_retry.py --repo "$GITHUB_REPOSITORY" $runs

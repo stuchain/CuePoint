@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Re-run a run's failed jobs when the only thing wrong was GitHub's.
 
-``ci-retry.yml`` calls this when a run ends without success::
+``ci-retry.yml`` calls this when a run ends without success, and ``nightly.yml`` for the runs it
+has started::
 
-    python scripts/ci_retry.py --repo owner/name --run <id> --attempt <n>
+    python scripts/ci_retry.py --repo owner/name <run id> [<run id> ...]
+
+It stays with each run until that run is green or not to be re-run, because GitHub tells no
+workflow about the end of a run that a workflow's own token started or re-ran.
 
 Failed jobs are re-run only if **every** failed or cancelled job of the attempt was GitHub's
 fault, and the run has had fewer than three tries:
@@ -24,10 +28,12 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from typing import Callable
 from urllib.parse import urlencode
 
 MAX_ATTEMPTS = 3
+POLL_SECONDS = 60
 _NOT_ACQUIRED = "was not acquired by Runner of type hosted"
 _LOST = "lost communication with the server"
 _FINE = ("success", "skipped", "neutral")
@@ -128,8 +134,42 @@ def run(
         return False
     if not again:
         return False
-    post(f"repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs")
+    try:
+        post(f"repos/{repo}/actions/runs/{run_id}/rerun-failed-jobs")
+    except subprocess.CalledProcessError as exc:
+        # Somebody was quicker: GitHub refuses to re-run a run that is going again.
+        print(f"::warning::{run_id} was not re-run: {exc}", file=sys.stderr)
+        return False
     return True
+
+
+def follow(
+    api: Api,
+    post: Callable[[str], None],
+    repo: str,
+    run_ids: list[str],
+    wait: Callable[[], None],
+) -> None:
+    """Stay with the runs, re-running what GitHub lost, until none has a try to come."""
+    # The attempt last re-run: for a moment after, GitHub still shows that one, ended.
+    judged = dict.fromkeys(run_ids, 0)
+    while judged:
+        for run_id, last in list(judged.items()):
+            try:
+                this = api(f"repos/{repo}/actions/runs/{run_id}")
+                status, attempt = this["status"], this["run_attempt"]  # type: ignore[index]
+            except (subprocess.CalledProcessError, OSError, KeyError, ValueError):
+                continue  # Asked again after the wait; the job's own time limit ends it.
+            if status != "completed" or attempt <= last:
+                continue
+            if run(api, post, repo, run_id, attempt):
+                print(f"{run_id}: re-running what failed in try {attempt}.", flush=True)
+                judged[run_id] = attempt
+            else:
+                print(f"{run_id}: ended at try {attempt}, {this['conclusion']}.")  # type: ignore[index]
+                del judged[run_id]
+        if judged:
+            wait()
 
 
 def _gh(*args: str) -> str:
@@ -141,17 +181,15 @@ def _gh(*args: str) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--repo", required=True)
-    parser.add_argument("--run", required=True)
-    parser.add_argument("--attempt", required=True, type=int)
+    parser.add_argument("runs", nargs="*", metavar="run", help="a run's id")
     args = parser.parse_args(argv)
-    again = run(
+    follow(
         lambda path: json.loads(_gh(path)),
         lambda path: print(_gh("--method", "POST", path)),
         args.repo,
-        args.run,
-        args.attempt,
+        args.runs,
+        lambda: time.sleep(POLL_SECONDS),
     )
-    print("Re-running the failed jobs." if again else "Not re-run.")
     return 0
 
 

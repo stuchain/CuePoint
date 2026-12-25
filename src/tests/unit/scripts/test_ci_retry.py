@@ -231,6 +231,65 @@ class TestTheRun:
 
         assert not self._ran(retry, api)
 
+    def _follow(self, retry, *tries, refuse=False):
+        """What ``follow`` re-ran of a run whose tries end so: each a failed job's note, or None."""
+        api, ran, waits = _Api([_job("failure", id=200)]), [], []
+        api.run |= {"status": "in_progress", "run_attempt": 1, "conclusion": None}
+
+        def ask(path):
+            if "/annotations" in path:
+                return tries[api.run["run_attempt"] - 1]
+            return api(path)
+
+        def post(path):
+            if refuse:
+                raise subprocess.CalledProcessError(1, "gh", stderr="403")
+            ran.append(api.run["run_attempt"])
+
+        def wait():
+            waits.append(1)
+            assert len(waits) < 30, "it never stops"
+            # Two waits a try: GitHub shows the ended try for a moment after the re-run.
+            if len(waits) % 2 == 0:
+                if api.run["status"] == "completed":
+                    api.run |= {"status": "in_progress"}
+                    api.run["run_attempt"] += 1
+                note = tries[api.run["run_attempt"] - 1]
+                good = note is None
+                api.jobs = [_job("success" if good else "failure", id=200)]
+                api.run |= {
+                    "status": "completed",
+                    "conclusion": "success" if good else "failure",
+                }
+
+        retry.follow(ask, post, "o/r", ["77"], wait)
+        return ran
+
+    def test_it_stays_with_a_run_until_it_is_green_or_out_of_tries(self, retry):
+        assert self._follow(retry, None) == []
+        assert self._follow(retry, _LOST, None) == [1]
+        assert self._follow(retry, _LOST, _LOST, _LOST) == [1, 2]
+
+    def test_it_leaves_a_run_whose_test_failed_or_that_is_going_again(self, retry):
+        assert self._follow(retry, _EXIT) == []
+        assert self._follow(retry, _LOST, refuse=True) == []
+
+    def test_it_asks_again_when_the_api_does_not_answer(self, retry):
+        answers = [None, {"status": "completed", "run_attempt": 3, "conclusion": "x"}]
+
+        def api(path):
+            answer = answers.pop(0) if "/jobs" not in path else {"jobs": []}
+            if answer is None:
+                raise subprocess.CalledProcessError(1, "gh", stderr="502")
+            return answer | {"total_count": 0}
+
+        waits: list[int] = []
+        retry.follow(api, waits.append, "o/r", ["77"], lambda: waits.append(1))
+        assert waits == [1]
+
+    def test_no_runs_is_nothing_to_do(self, retry):
+        assert retry.main(["--repo", "o/r"]) == 0
+
     def test_the_download_steps_it_names_exist(self, retry):
         names = {
             step.get("name")
@@ -277,7 +336,6 @@ class TestTheRetryWorkflow:
         assert step["env"] == {
             "GH_TOKEN": "${{ github.token }}",
             "RUN_ID": "${{ github.event.workflow_run.id }}",
-            "RUN_ATTEMPT": "${{ github.event.workflow_run.run_attempt }}",
         }
         assert "${{" not in step["run"]
 
@@ -300,18 +358,24 @@ class TestTheNightly:
     def workflow(self):
         return _load("nightly.yml")
 
-    def test_at_half_past_two_athens_in_winter_and_by_hand(self, workflow):
+    def test_every_night_and_by_hand(self, workflow):
         assert workflow["on"] == {
-            "schedule": [{"cron": "30 0 * * *"}],
+            "schedule": [{"cron": "17 19 * * *"}],
             "workflow_dispatch": None,
         }
         assert workflow["permissions"] == {}
         (job,) = workflow["jobs"].values()
-        assert job["permissions"] == {"actions": "write", "contents": "read"}
+        assert job["permissions"] == {
+            "actions": "write",
+            "checks": "read",
+            "contents": "read",
+        }
+        # It stays with its runs: `ci-retry.yml` never hears of them.
+        assert "scripts/ci_retry.py" in job["steps"][-1]["run"]
 
     def _night(self, workflow, tmp_path, *, counts: dict[str, str], head_code=0):
         (job,) = workflow["jobs"].values()
-        (step,) = job["steps"]
+        _, step, _ = job["steps"]
         assert step["shell"] == "bash" and "${{" not in step["run"]
         cases = "\n".join(
             f'    *workflows/{name}/runs*) printf "%s" "{count}" ;;'

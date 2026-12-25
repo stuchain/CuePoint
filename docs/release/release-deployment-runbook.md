@@ -97,7 +97,7 @@ In order, a leg:
 
 `scale.yml` (the speed budgets) measures Windows and Linux at 50,000 tracks on a candidate push, and all four systems nightly, weekly and when run by hand; each leg's work is in two jobs. A reading that misses only its budget is taken again, up to three times in all (`scripts/measure_again.py`).
 
-`nightly.yml` (00:30 UTC) runs the two Mac workflows with `full: true`, and `scale.yml`, on `feature`'s head when that commit has no green night of them. `ci-retry.yml` re-runs a run's failed jobs, three tries at most, only when every one failed for GitHub's own reasons (no runner, a lost runner, a failed download step), and only for the newest run of its workflow, branch and event (a `build: release` commit's runs are exempt); a failed test is never re-run. Both work only from the default branch (`main`).
+`nightly.yml` (19:17 UTC, which GitHub starts some six hours late) runs the two Mac workflows with `full: true`, and `scale.yml`, on `feature`'s head when that commit has no green night of them. `ci-retry.yml` re-runs a run's failed jobs, three tries at most, only when every one failed for GitHub's own reasons (no runner, a lost runner, a failed download step), and only for the newest run of its workflow, branch and event (a `build: release` commit's runs are exempt); a failed test is never re-run. The nightly does the same for the runs it starts. Both work only from the default branch (`main`).
 
 Two other workflows gate the same commit:
 
