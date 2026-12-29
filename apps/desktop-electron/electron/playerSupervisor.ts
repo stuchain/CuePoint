@@ -6,6 +6,7 @@ import {
   CROWD_METER_LABEL,
   MPV_OBSERVED_PROPERTIES,
   MpvClient,
+  MpvTimeoutError,
   buildMpvArgs,
   createMpvSocketPath,
   type MpvEndFile,
@@ -278,6 +279,10 @@ const IDLE_PLAYBACK: PlaybackState = {
 
 /** How long a seek refused while a file opens waits for it to open. */
 const OPENING_WAIT_MS = 5_000;
+/** The second, longer wait for a pause mpv did not answer in its usual 5 s (ELECTRON-M). */
+export const PAUSE_RETRY_TIMEOUT_MS = 10_000;
+/** How many of mpv's last lines a pause that still got no answer reports. */
+const PAUSE_REPORT_OUTPUT_LINES = 20;
 /** How long after mpv answers a seek a `time-pos` far from the target is still held off. */
 const SEEK_SETTLE_MS = 750;
 /** A `time-pos` this close to the seek target counts as mpv having arrived. */
@@ -300,6 +305,8 @@ export class PlayerSupervisor {
   private unrecoverableExit = false;
   /** When the current process last became usable, for the stable-uptime rule. */
   private startedAt = 0;
+  /** When the current track was last given to mpv, 0 with none: a slow pause's report says how long after. */
+  private trackLoadedAt = 0;
   /** The executable last spawned, for the diagnosis of a loader failure. */
   private lastBinaryPath: string | null = null;
 
@@ -1362,6 +1369,7 @@ export class PlayerSupervisor {
     this.seekTarget = null;
     this.releasePause();
     this.trackEpoch += 1;
+    this.trackLoadedAt = Date.now();
     const pauseRequests = this.pauseRequests;
     this.playback = {
       ...this.playback,
@@ -1468,7 +1476,7 @@ export class PlayerSupervisor {
   private async setPaused(paused: boolean): Promise<void> {
     const client = this.requireClient();
     this.pauseRequests += 1;
-    await client.setPaused(paused);
+    await this.setPauseAnswered(client, paused);
     this.playback = { ...this.playback, paused, playing: !paused && this.playback.filePath !== null };
     if (paused) {
       await this.settlePause();
@@ -1476,6 +1484,35 @@ export class PlayerSupervisor {
     }
     this.releasePause();
     this.push(true);
+  }
+
+  /**
+   * Set mpv's pause, waiting longer once if it is slow to answer (ELECTRON-M: on one Windows PC
+   * mpv took over 5 s to answer a Pause 11 s into a track, then carried on). Setting pause twice
+   * is harmless and a late answer to the first ask is ignored. A second silence fails the button,
+   * carrying mpv's last lines and the timing for the report, since only those can say why.
+   */
+  private async setPauseAnswered(client: MpvClient, paused: boolean): Promise<void> {
+    try {
+      await client.setPaused(paused);
+      return;
+    } catch (error) {
+      if (!(error instanceof MpvTimeoutError)) throw error;
+    }
+    try {
+      await client.setPaused(paused, PAUSE_RETRY_TIMEOUT_MS);
+    } catch (error) {
+      if (error instanceof MpvTimeoutError) {
+        const now = Date.now();
+        error.reportExtra = {
+          pause_requested: paused,
+          since_track_loaded_ms: this.trackLoadedAt > 0 ? now - this.trackLoadedAt : null,
+          player_uptime_ms: this.startedAt > 0 ? now - this.startedAt : null,
+          player_output: this.output.slice(-PAUSE_REPORT_OUTPUT_LINES),
+        };
+      }
+      throw error;
+    }
   }
 
   async seek(seconds: number): Promise<void> {
@@ -1542,6 +1579,7 @@ export class PlayerSupervisor {
     this.seekTarget = null;
     this.releasePause();
     this.trackEpoch += 1;
+    this.trackLoadedAt = 0;
     const client = this.client;
     this.playback = { ...IDLE_PLAYBACK, volume: this.playback.volume, muted: this.playback.muted };
     this.push(true);

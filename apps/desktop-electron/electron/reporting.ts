@@ -309,6 +309,17 @@ export function teardownMainReporting(): void {
 export interface ReportContext {
   tags?: Record<string, string>;
   level?: "fatal" | "error" | "warning";
+  /** Sent as the event's extras, which REPORT-02's scrubber walks like any other. */
+  extra?: Record<string, unknown>;
+}
+
+/** An error's own details for its report (ELECTRON-M: `MpvTimeoutError.reportExtra`), when it carries any. */
+function reportExtraOf(error: unknown): Record<string, unknown> | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const extra = (error as { reportExtra?: unknown }).reportExtra;
+  return extra !== null && typeof extra === "object" && !Array.isArray(extra)
+    ? (extra as Record<string, unknown>)
+    : undefined;
 }
 
 /**
@@ -319,7 +330,12 @@ export function reportUnexpected(error: unknown, context: ReportContext = {}): s
   const on = enabledNow();
   if (on === null) return null;
   try {
-    return on.sdk.captureException(error, { level: context.level ?? "error", tags: context.tags ?? {} });
+    const extra = context.extra ?? reportExtraOf(error);
+    return on.sdk.captureException(error, {
+      level: context.level ?? "error",
+      tags: context.tags ?? {},
+      ...(extra ? { extra } : {}),
+    });
   } catch {
     return null;
   }

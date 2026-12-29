@@ -676,6 +676,25 @@ describe("the IPC wrapper", () => {
     expect(crumbs().at(-1)!.data).toEqual({ outcome: "failed" });
   });
 
+  it("sends an error's own report details as extras (ELECTRON-M)", async () => {
+    setup();
+    const failure = Object.assign(new Error("mpv did not answer"), {
+      reportExtra: { player_output: ["[ao/wasapi] device busy"], since_track_loaded_ms: 11_000 },
+    });
+    const handler = wrapIpcHandler("player:toggle", () => {
+      throw failure;
+    });
+
+    await handler(event).catch(() => undefined);
+    await flush();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.event.extra).toMatchObject({
+      player_output: ["[ao/wasapi] device busy"],
+      since_track_loaded_ms: 11_000,
+    });
+  });
+
   it("records nothing for a handler that returns a refusal as a value", async () => {
     setup();
     const handler = wrapIpcHandler("engine:startRekordboxExport", async () => ({

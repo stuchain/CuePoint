@@ -266,6 +266,9 @@ export class MpvCommandError extends Error {
 
 /** A command that never got a reply. */
 export class MpvTimeoutError extends Error {
+  /** What the caller knew when it gave up, for the report (ELECTRON-M); `reporting.ts` sends it as extras. */
+  reportExtra?: Record<string, unknown>;
+
   constructor(
     readonly command: readonly unknown[],
     readonly timeoutMs: number,
@@ -489,8 +492,8 @@ export class MpvClient extends EventEmitter<MpvClientEventMap> {
     return this.command<T>(["get_property", name], timeoutMs);
   }
 
-  async setProperty(name: string, value: unknown): Promise<void> {
-    await this.command(["set_property", name, value]);
+  async setProperty(name: string, value: unknown, timeoutMs?: number): Promise<void> {
+    await this.command(["set_property", name, value], timeoutMs);
   }
 
   /**
@@ -530,8 +533,8 @@ export class MpvClient extends EventEmitter<MpvClientEventMap> {
    * "property not found" in PLAYER-03 or PLAYER-06 instead of a compile error
    * here.
    */
-  async setPaused(paused: boolean): Promise<void> {
-    await this.setProperty("pause", paused);
+  async setPaused(paused: boolean, timeoutMs?: number): Promise<void> {
+    await this.setProperty("pause", paused, timeoutMs);
   }
 
   /** mpv's volume is 0-100, not 0-1. */

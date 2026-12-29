@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AUDIO_INIT_FAILURE,
   PLAYER_MISSING_DLL_MESSAGE,
+  PAUSE_RETRY_TIMEOUT_MS,
   PLAYER_OUTPUT_LINES,
   PlayerSupervisor,
   PlayerUnavailableError,
   exclusiveOutputSupported,
   isAudioOutputFailure,
 } from "./playerSupervisor";
-import { CROWD_METER_FILTERS } from "./mpvClient";
+import { CROWD_METER_FILTERS, MpvTimeoutError } from "./mpvClient";
 import type { ProcessIncident, ProcessReporter } from "./processWatch";
 
 /**
@@ -163,8 +164,16 @@ class FakeClient extends EventEmitter {
   async seek(seconds: number, mode = "absolute"): Promise<void> {
     this.commands.push(["seek", seconds, mode]);
   }
-  async setPaused(paused: boolean): Promise<void> {
+  /** What each pause write gets, in turn (then it answers): "timeout" fails it as an unanswered request. */
+  pauseScript: Array<"answer" | "timeout"> = [];
+  /** The request timeout each pause write was given. */
+  pauseTimeouts: Array<number | undefined> = [];
+  async setPaused(paused: boolean, timeoutMs?: number): Promise<void> {
     this.commands.push(["set_property", "pause", paused]);
+    this.pauseTimeouts.push(timeoutMs);
+    if (this.pauseScript.shift() === "timeout") {
+      throw new MpvTimeoutError(["set_property", "pause", paused], timeoutMs ?? 5000);
+    }
   }
   /** What mpv answers a `time-pos` read with; null by default, as before a position exists. */
   settledTimePos: number | null = null;
@@ -862,6 +871,45 @@ describe("transport", () => {
     expect(supervisor.getSnapshot().playback.paused).toBe(true);
     await supervisor.togglePause();
     expect(supervisor.getSnapshot().playback.paused).toBe(false);
+  });
+
+  describe("a pause mpv is slow to answer (ELECTRON-M)", () => {
+    it("asks once more with a longer wait instead of failing the button", async () => {
+      const { supervisor, clients } = track(harness());
+      await supervisor.play("/music/a.flac");
+      clients[0].pauseScript = ["timeout", "answer"];
+      clients[0].pauseTimeouts.length = 0;
+      await supervisor.togglePause();
+      expect(supervisor.getSnapshot().playback.paused).toBe(true);
+      expect(clients[0].pauseTimeouts).toEqual([undefined, PAUSE_RETRY_TIMEOUT_MS]);
+      expect(PAUSE_RETRY_TIMEOUT_MS).toBeGreaterThanOrEqual(10_000);
+    });
+
+    it("fails a second silence carrying mpv's own words and the timing for the report", async () => {
+      const { supervisor, clients, children } = track(harness());
+      await supervisor.play("/music/a.flac");
+      children[0].stderr.write("[ao/wasapi] device busy\n");
+      await settle();
+      clients[0].pauseScript = ["timeout", "timeout"];
+      const error = (await supervisor.togglePause().catch((e: unknown) => e)) as MpvTimeoutError;
+      expect(error).toBeInstanceOf(MpvTimeoutError);
+      expect(error.reportExtra).toMatchObject({
+        pause_requested: true,
+        player_output: expect.arrayContaining(["[ao/wasapi] device busy"]),
+      });
+      expect(typeof error.reportExtra?.since_track_loaded_ms).toBe("number");
+      expect(typeof error.reportExtra?.player_uptime_ms).toBe("number");
+      expect(supervisor.getSnapshot().playback.paused).toBe(false);
+    });
+
+    it("does not retry a refusal", async () => {
+      const { supervisor, clients } = track(harness());
+      await supervisor.play("/music/a.flac");
+      clients[0].setPaused = async () => {
+        throw new Error("property unavailable");
+      };
+      await expect(supervisor.togglePause()).rejects.toThrow("property unavailable");
+    });
   });
 
   it("seeks to an absolute position", async () => {

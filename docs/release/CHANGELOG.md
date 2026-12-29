@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Pause and Play no longer fail when the player is a few seconds slow to answer.** CuePoint now waits up to 10 seconds more before saying the button did not work, and a report of one that still gets no answer includes the player's own messages (ELECTRON-M).
 - **A dig now reads every chart in the dates you chose.** It used to stop after the first 1,000 charts Beatport lists for a genre, users' charts included, so a month of House lost its oldest days without a word. Busy genres take a little longer. A stop remains at 20,000 charts per genre, and the dig says so if it is ever reached.
 
 ### Changed
