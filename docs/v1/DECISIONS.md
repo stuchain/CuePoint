@@ -8971,3 +8971,13 @@ A newer push cancels the run in progress everywhere except on `main` and tags. P
 **Known limits**: `nightly.yml` and `ci-retry.yml` work only once they are on `main`. A release cannot be made from a commit older than 14 days or one that only touches the website.
 
 **Decided with**: User (23 Dec 2026, 12:37 Athens: all recommended) · **Date**: 2026-12-23
+
+## DEC-328 — 1.0.8 Ships Without the by-Hand Acceptance Checks (Amends DEC-326)
+
+**Status**: Accepted · **Related**: DEC-309, DEC-313, DEC-314, DEC-316, DEC-320, DEC-322, DEC-325, DEC-326, DEC-327, `docs/release/v1-acceptance.md`, `docs/release/known-issues.md`
+
+**Decision**: `v1.0.8` is tagged without running the by-hand and Remote Control rows that DEC-326 deferred to 1.0.8. They are run before 1.0.9. The rows keep their recorded result; `v1-acceptance.md` says the deferral now runs to 1.0.9, and the known-issues page says the checks were not run by a person before 1.0.0 to 1.0.8. Rows whose How is `CI` still need a green run. The update from 1.0.7 is checked after 1.0.8 is published.
+
+**Reason**: The app has two fixes since 1.0.7 (a dig reads every chart in its dates; Pause and Play wait for a slow player). A release candidate runs the whole end-to-end suite against the packaged app on all four systems (DEC-327).
+
+**Decided with**: User (decision card, 29 Dec 2026, 14:10 Athens: "Ship now, defer them to 1.0.9") · **Date**: 2026-12-29

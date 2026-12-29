@@ -73,6 +73,13 @@ result as written; read "deferred to 1.0.1" in them as deferred to 1.0.8, where 
 Installing 1.0.7, installing it over 1.0.6 and signing in to Beatport in the installed app are tried
 in a throwaway copy of Windows before the tag.
 
+## Owner's pick for 1.0.8: deferred again, to 1.0.9 (DEC-328)
+
+On 2026-12-29 the owner chose to ship 1.0.8 without these rows too. The rows keep their 2026-11-02
+result as written; read "deferred to 1.0.1" in them as deferred to 1.0.9, where they are run. The
+update from 1.0.7 to 1.0.8 is checked right after 1.0.8 is published, since it needs a published
+release.
+
 ## How to read the table
 
 - **Check:** what to do or what has to be true, in plain words.

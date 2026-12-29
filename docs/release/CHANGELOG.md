@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-29
+
+**CuePoint 1.0.8 reads every chart in a dig, and gives a slow player time to answer.** A dig used to stop after the first 1,000 charts in a genre, so in busy genres the oldest days of your dates were missing. To pick up what an earlier dig missed, start a new one with the same dates: **Continue** skips the genres already read. Pause and Play now wait longer before saying that they failed.
+
+**Getting the update.** On 1.0.7, CuePoint offers this update on its own on Windows and Mac. **On Windows with 1.0.5 or 1.0.6, download the installer yourself, once,** and run it over your current version; your library and settings stay. On Linux, download the new AppImage.
+
+**Known issues.** What 1.0.8 ships with, and what to do about each, is in [Known issues](https://github.com/stuchain/CuePoint/blob/main/docs/release/known-issues.md).
+
 ### Fixed
 - **Pause and Play no longer fail when the player is a few seconds slow to answer.** CuePoint now waits up to 10 seconds more before saying the button did not work, and a report of one that still gets no answer includes the player's own messages (ELECTRON-M).
 - **A dig now reads every chart in the dates you chose.** It used to stop after the first 1,000 charts Beatport lists for a genre, users' charts included, so a month of House lost its oldest days without a word. Busy genres take a little longer. A stop remains at 20,000 charts per genre, and the dig says so if it is ever reached.
